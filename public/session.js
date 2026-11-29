@@ -749,15 +749,20 @@
     const reader=response.body?.getReader();
     if(!reader)throw new Error("STREAM_UNAVAILABLE");
     let buffer="",output="",preview="",finished=false,ended=false;
-    const decoder=new TextDecoder("utf-8");
+    const decoder=new TextDecoder("utf-8",{fatal:true});
+    const decodeChunk=(value,options)=>{
+      try{return decoder.decode(value,options)}catch{
+        const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error;
+      }
+    };
     try{
       while(true){
         const {value,done}=await reader.read();
         // Decode the final bytes and process all complete frames before EOF.
         // A CRLF may be split across reader.read() calls: keep a trailing CR
         // until the following chunk is available.
-        if(done)buffer+=decoder.decode();
-        else buffer+=decoder.decode(value,{stream:true});
+        if(done)buffer+=decodeChunk();
+        else buffer+=decodeChunk(value,{stream:true});
 
         buffer=done?buffer.replace(/\r\n?/g,"\n")
           :buffer.replace(/\r\n/g,"\n").replace(/\r(?!$)/g,"\n");
@@ -769,7 +774,7 @@
           const event=lines.find(line=>line.startsWith("event:"))?.slice(6).trim()||"message";
           const data=lines.filter(line=>line.startsWith("data:")).map(line=>line.slice(5).trimStart()).join("\n");
           if(event==="done"){
-            if(finished||data!=="{}"){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
+            if(finished||preview||data!=="{}"){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
             finished=true;continue;
           }
           if(data==="[DONE]")continue; // upstream completion is not the server's final acknowledgement
@@ -1616,13 +1621,16 @@
         }
         return prompt;
       }
-      const capacity=make("p","session-helper-capacity");capacity.setAttribute("aria-live","polite");
+      const capacity=make("p","session-helper-capacity");capacity.id="sessionHelperCapacity";capacity.setAttribute("aria-live","polite");
+      field.setAttribute("aria-describedby",capacity.id);
       const updateCapacity=()=>{
         const prompt=buildPrompt(field.value);
         const tooLong=prompt!==null&&(prompt.length>8000||!latestFits(prompt));
         capacity.textContent=tooLong?uiText("Текст слишком длинный. Сократите описание."):"";
         capacity.hidden=!tooLong;
         field.setAttribute("aria-invalid",String(tooLong));
+        // Invalid requests must be corrected before preparation, including keyboard shortcuts.
+        prepare.disabled=tooLong;
       };
       field.addEventListener("input",updateCapacity);languageSelect?.addEventListener("change",updateCapacity);
       updateCapacity();body.append(capacity);
@@ -1630,7 +1638,7 @@
       picker.accept="text/*,.txt,.md,.csv,.json,.xml,.html,.css,.js,.ts,.py,.java,.kt,.c,.cpp,.h,.hpp,.rs,.go,.sql,.sh,.yaml,.yml,.log";
       const importButton=make("button","session-button",uiText("Загрузить текстовый файл"));importButton.type="button";
       body.append(picker,importButton);
-      let revision=0;
+      let revision=0,importSequence=0;
       field.addEventListener("input",()=>revision++);
       importButton.addEventListener("click",()=>{
         if(!field.isConnected)return;
@@ -1639,20 +1647,20 @@
       });
       picker.addEventListener("change",async()=>{
         const file=picker.files?.[0];picker.value="";if(!file||!field.isConnected)return;
-        const before=revision;importButton.disabled=true;
+        const before=revision,sequence=++importSequence;importButton.disabled=true;
         try{
           const text=await readHelperTextFile(file,field.maxLength);
           // Do not overwrite typing, a newly opened dialog or another chat.
-          if(!field.isConnected||selected()!==owner||revision!==before||field.value.length)return;
+          if(!field.isConnected||selected()!==owner||sequence!==importSequence||revision!==before||field.value.length)return;
           const prompt=buildPrompt(text);
           if(prompt===null||prompt.length>8000||!latestFits(prompt))throw new Error("FILE_SIZE");
           field.value=text;field.dispatchEvent(new Event("input",{bubbles:true}));field.focus();
           notify("Текст загружен. Проверьте его перед отправкой.");
         }catch(error){
-          if(field.isConnected&&selected()===owner){
+          if(field.isConnected&&selected()===owner&&sequence===importSequence&&revision===before){
             notify(error?.message==="FILE_SIZE"?"Текстовый файл слишком большой.":error?.message==="FILE_EMPTY"?"Текстовый файл пуст.": "Не удалось прочитать текстовый файл UTF-8.");
           }
-        }finally{if(importButton.isConnected)importButton.disabled=false}
+        }finally{if(importButton.isConnected&&sequence===importSequence)importButton.disabled=false}
       });
       // Ctrl/Cmd+Enter prepares text without sending it to GPT-OSS.
       field.addEventListener("keydown",event=>{

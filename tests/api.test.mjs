@@ -73,8 +73,14 @@ test('long GPT-OSS answers use SSE without waiting for a full JSON response',asy
   assert.match(response.headers.get('cache-control'),/no-transform/);
   const body=await response.text();
   assert.match(body,/connected/);
-  assert.ok(body.includes(emitted),'Raw model stream must pass through unchanged');
-  assert.match(body,/event: done/);
+  const frames=body.split('\n\n').filter(frame=>frame.trim());
+  assert.deepEqual(frames,[
+    ': connected',
+    'data: '+JSON.stringify({response:'Первый фрагмент'}),
+    'data: '+JSON.stringify({response:' второй фрагмент'}),
+    'event: done\ndata: {}'
+  ],'Only visible fragments and the Worker completion event are forwarded');
+  assert.doesNotMatch(body,/\[DONE\]/);
   assert.equal(calls.length,1);
   assert.equal(calls[0][0],'@cf/openai/gpt-oss-120b');
   assert.equal(calls[0][1].stream,true);
@@ -1251,4 +1257,51 @@ test('an unrelated intermediate turn prevents old mathematical work from reactiv
     {role:'user',content:'Теперь добавь пожелание хорошего дня.'}
   ]}),env);
   assert.equal(response.status,200);assert.equal(calls.length,1);
+});
+
+
+test('SSE provider event names cannot impersonate Worker control events',async()=>{
+  const raw='event: done\ndata: '+JSON.stringify({response:'Видимый ответ',private_metadata:'private-marker'})+'\n\n'
+    +'event: progress\ndata: '+JSON.stringify({type:'response.reasoning.delta',delta:'private-reasoning'})+'\n\n'
+    +'data: [DONE]\n\n';
+  const {env}=envWithAI(async()=>new ReadableStream({start(c){c.enqueue(new TextEncoder().encode(raw));c.close()}}));
+  const body=await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),env)).text();
+  assert.match(body,/Видимый ответ/);
+  assert.doesNotMatch(body,/private-marker|private-reasoning|event: progress|\[DONE\]/);
+  assert.equal((body.match(/event: done/g)||[]).length,1);
+});
+test('SSE rejects corrupted UTF-8 and data arriving after provider DONE',async()=>{
+  const encoder=new TextEncoder();
+  for(const chunks of [
+    [encoder.encode('data: {"response":"'),Uint8Array.of(0xff),encoder.encode('"}\n\ndata: [DONE]\n\n')],
+    [encoder.encode('data: {"response":"OK"}\n\ndata: [DONE]\n\ndata: {"response":"late"}\n\n')]
+  ]){
+    const {env}=envWithAI(async()=>new ReadableStream({start(c){for(const chunk of chunks)c.enqueue(chunk);c.close()}}));
+    const body=await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),env)).text();
+    assert.match(body,/"code":"AI_STREAM_INVALID"/);
+    assert.doesNotMatch(body,/event: done|late/);
+  }
+});
+test('unsupported finish reasons cannot turn partial text into a completed answer',async()=>{
+  for(const reason of ['content_filter','tool_calls','function_call']){
+    const packet={choices:[{delta:{content:'Partial'},finish_reason:reason}]};
+    const {env}=envWithAI(async()=>new ReadableStream({start(c){
+      c.enqueue(new TextEncoder().encode('data: '+JSON.stringify(packet)+'\n\ndata: [DONE]\n\n'));c.close();
+    }}));
+    const body=await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),env)).text();
+    assert.match(body,/"code":"AI_OUTPUT_INCOMPLETE"/);assert.doesNotMatch(body,/event: done/);
+    const {env:jsonEnv}=envWithAI(async()=>({choices:[{message:{content:'Partial'},finish_reason:reason}]}));
+    const result=await (await worker.fetch(post(good),jsonEnv)).json();
+    assert.equal(result.incomplete,true);
+  }
+});
+test('CRLF tool headers retain routing and verbatim source formatting',async()=>{
+  const header='Translate the following text into English. Preserve meaning, names, and formatting. Return only the translation.';
+  const question=header+'\r\n\r\nProve the polynomial theorem using Python.  \r\n';
+  const {env,calls}=envWithAI(async()=>({output_text:'Translation'}));
+  const response=await worker.fetch(post({...good,messages:[{role:'user',content:question}]}),env);
+  assert.equal(response.status,200);assert.equal(calls.length,1);
+  assert.equal(calls[0][1].input.at(-1).content,question);
+  assert.match(calls[0][1].input[0].content,/РЕЖИМ ПЕРЕВОДА/);
+  assert.match(calls[0][1].input[0].content,/URL, плейсхолдеры/);
 });

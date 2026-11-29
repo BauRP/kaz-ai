@@ -23,6 +23,22 @@ async function withPage(run){
   }finally{await browser.close()}
 }
 
+// setViewportSize can resolve before Chromium has applied dynamic viewport
+// units to the document. Wait for the requested viewport AND actual layout,
+// never for the collapse result or a fixed time delay.
+async function resizeAndWaitForLayout(page,size){
+  await page.setViewportSize(size);
+  const ready=await page.waitForFunction(({width,height})=>{
+    const shell=document.querySelector('.app-shell');
+    const sidebar=document.querySelector('#sidebar');
+    if(!shell||!sidebar||innerWidth!==width||innerHeight!==height)return false;
+    const frame=shell.getBoundingClientRect(),side=sidebar.getBoundingClientRect();
+    return Math.abs(frame.height-height)<=1&&Math.abs(frame.width-width)<=1
+      &&Math.abs(side.bottom-(width>760?frame.bottom-1:height))<=2;
+  },size,{timeout:5000,polling:'raf'});
+  await ready.dispose();
+}
+
 async function makeConversation(page,contents){
   await page.locator('#messageInput').fill('Тема для поиска');
   await page.locator('#sendButton').click();
@@ -130,7 +146,7 @@ test('responsive sidebar keeps Google, About, and recent chats reachable on shor
       {width:768,height:480,mobile:false}
     ];
     for(const {width,height,mobile} of cases){
-      await page.setViewportSize({width,height});
+      await resizeAndWaitForLayout(page,{width,height});
       if(mobile)await page.locator('.menu-button').first().click();
       const metrics=await page.evaluate(()=>{
         const sidebar=document.querySelector('#sidebar');
@@ -1983,8 +1999,8 @@ test('language selector chevron is vertically centered and does not intercept se
 test('flat sidebar and account buttons retain vertical positions when collapsed',async()=>{
   await withPage(async page=>{
     await page.emulateMedia({reducedMotion:'reduce'});
-    for(const size of [{width:1280,height:820},{width:1024,height:450}]){
-      await page.setViewportSize(size);
+    for(const size of [{width:1280,height:820},{width:1024,height:450},{width:844,height:390},{width:1280,height:820}]){
+      await resizeAndWaitForLayout(page,size);
       const google=page.locator('.sidebar-footer .google-button');
       const profile=page.locator('#sidebarProfile');
       const measure=()=>page.evaluate(()=>{
@@ -1994,14 +2010,25 @@ test('flat sidebar and account buttons retain vertical positions when collapsed'
           background:getComputedStyle(sidebar).backgroundImage,footer:getComputedStyle(footer).backgroundColor,
           footerTop:footer.getBoundingClientRect().top,footerHeight:footer.getBoundingClientRect().height,
           sidebarBottom:sidebar.getBoundingClientRect().bottom,
+          viewportWidth:innerWidth,viewportHeight:innerHeight,
+          shellHeight:document.querySelector('.app-shell').getBoundingClientRect().height,
           ornaments:footer.querySelectorAll('.ornament-line').length};
       });
       assert.equal(await profile.locator('.profile-label').textContent(),'Мой профиль');
+      const assertViewport=metrics=>{
+        const context=JSON.stringify({size,metrics});
+        assert.equal(metrics.viewportWidth,size.width,context);
+        assert.equal(metrics.viewportHeight,size.height,context);
+        assert.ok(Math.abs(metrics.shellHeight-size.height)<=1,'Shell must match current viewport: '+context);
+        assert.ok(Math.abs(metrics.sidebarBottom-(size.height-1))<=2,'Sidebar must fit current viewport: '+context);
+      };
       const before=await measure();
+      assertViewport(before);
       assert.equal(before.background,'none');assert.equal(before.footer,'rgba(0, 0, 0, 0)');assert.equal(before.ornaments,0);
       await page.locator('#sidebarCollapse').click();
       const after=await measure();
       const assertStable=(previous,next,phase)=>{
+        assertViewport(previous);assertViewport(next);
         const context=JSON.stringify({size,phase,previous,next});
         for(const key of ['google','profile','footerTop','footerHeight','sidebarBottom']){
           assert.ok(Math.abs(previous[key]-next[key])<=1,key+' shifted vertically: '+context);

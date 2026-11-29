@@ -62,9 +62,27 @@
   };
   let current=null,serial=0,modalReturn=null,abort=null,pending=null,pendingReplaceId=null,personalInstructions="",retryAnswerId=null;
   let instructionsDraft=null;
-  let activeStreamingBubble=null;
+  let activeStreamingBubble=null,activeStreamText="";
   let incompleteBubble=null; // Visible transient UI only, never a saved message.
   const incompleteByThread=new WeakMap();
+  // Keep only user-visible partial output, separately from saved messages.
+  function retainIncomplete(chat,bubble,text,stopped=false){
+    if(!chat||!bubble||!text.trim())return false;
+    incompleteBubble=bubble;
+    bubble.dataset.thread=chat.id;
+    incompleteByThread.set(chat,bubble);
+    const answer=bubble.querySelector(".session-stream-answer");
+    if(answer){
+      if(window.KazFormat?.render)answer.replaceChildren(window.KazFormat.render(text));
+      else answer.textContent=text;
+    }
+    bubble.querySelector(".session-stream-interrupted")?.remove();
+    const warning=stopped
+      ?uiText("Генерация ответа остановлена. Текст выше неполный и не сохранён.")
+      :"⚠️ Ответ прервался. Текст выше неполный и не сохранён. Нажмите «Повторить запрос».";
+    bubble.append(make("div","session-stream-interrupted",warning));
+    return true;
+  }
   function clearIncomplete(chat){
     const bubble=chat&&incompleteByThread.get(chat);
     if(bubble){bubble.remove();if(incompleteBubble===bubble)incompleteBubble=null}
@@ -940,7 +958,7 @@
     }
     if(abort){notify("Завершите предыдущий запрос.");return}
     // A manual retry or a new request replaces only this chat's temporary preview.
-    clearIncomplete(chat);
+    clearIncomplete(chat);activeStreamText="";
     const previousFocus=document.activeElement;
     const effort=state.reason,instructions=personalInstructions;
     const controller=new AbortController();abort=controller;pending=chat.id;pendingReplaceId=replaceId;retryAnswerId=null;
@@ -987,7 +1005,7 @@
         let lastPaint=0;
         const streamed=await readAIStream(response,(value,status)=>{
           if(abort!==controller||controller.signal.aborted||current!==chat.id)return;
-          if(value)streamedPartial=value;
+          if(value){streamedPartial=value;activeStreamText=value}
           // Avoid parsing huge Markdown replies every 100 ms; long answers
           // update less often, keeping scrolling and Stop responsive.
           const minInterval=Math.min(1200,120+Math.floor(value.length/40));
@@ -1103,29 +1121,14 @@
         // Keep genuinely received user-visible output on screen as a temporary,
         // explicitly incomplete preview. Do not commit an unfinished or unaudited
         // answer into conversation history; manual Retry starts a fresh request.
-        if(streamingBubble&&streamedPartial.trim()&&current===chat.id){
-          keepIncomplete=true;
-          incompleteBubble=streamingBubble;
-          incompleteBubble.dataset.thread=chat.id;
-          incompleteByThread.set(chat,incompleteBubble);
-          // The last network chunk may have arrived during the paint throttle.
-          // Show every received character before adding the interruption notice.
-          const answer=streamingBubble.querySelector(".session-stream-answer");
-          if(answer){
-            if(window.KazFormat?.render)answer.replaceChildren(window.KazFormat.render(streamedPartial));
-            else answer.textContent=streamedPartial;
-          }
-          const warning=make("div","session-stream-interrupted",
-            "⚠️ Ответ прервался. Текст выше неполный и не сохранён. Нажмите «Повторить запрос».");
-          streamingBubble.append(warning);
-        }
+        if(current===chat.id)keepIncomplete=retainIncomplete(chat,streamingBubble,streamedPartial);
         const incident=typeof e?.incidentId==="string"&&/^[a-f0-9]{12}$/.test(e.incidentId)
           ?" Код ошибки: "+e.incidentId:"";
         showStatus(message+incident,quota,true);
         window.KazInternalSettings?.notify("failed");
       }
     }finally{
-      if(!keepIncomplete)streamingBubble?.remove();
+      if(!keepIncomplete&&incompleteByThread.get(chat)!==streamingBubble)streamingBubble?.remove();
       if(activeStreamingBubble===streamingBubble)activeStreamingBubble=null;
       if(activeAttempts.has(controller))finishAttempt(controller,controller.signal.aborted?"stopped":"failed");
       if(abort===controller){abort=null;pending=null;pendingReplaceId=null;stop.hidden=true;resizeInput()}
@@ -1143,7 +1146,9 @@
     // a late answer is rejected by the active-controller identity checks.
     finishAttempt(controller,"stopped");
     abort=null;pending=null;pendingReplaceId=null;
-    activeStreamingBubble?.remove();activeStreamingBubble=null;
+    if(!(reason==="manual"&&canRetry&&retainIncomplete(chat,activeStreamingBubble,activeStreamText,true)))
+      activeStreamingBubble?.remove();
+    activeStreamingBubble=null;activeStreamText="";
     controller.abort(reason);
     $("#sessionStop").hidden=true;
     retryAnswerId=replaceId;
@@ -1558,8 +1563,9 @@
 
   // Read bounded UTF-8 text locally. No file is sent to the Worker by the picker.
   async function readHelperTextFile(file,limit){
-    if(!file||!Number.isSafeInteger(file.size)||file.size<1||file.size>limit*4+3)
+    if(!file||!Number.isSafeInteger(file.size)||file.size<0||file.size>limit*4+3)
       throw new Error("FILE_SIZE");
+    if(file.size===0)throw new Error("FILE_EMPTY");
     const bytes=await file.arrayBuffer();
     if(bytes.byteLength>limit*4+3)throw new Error("FILE_SIZE");
     let text;

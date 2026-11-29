@@ -2193,6 +2193,9 @@ test('text tools import a UTF-8 file locally without replacing existing text',as
       await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click();
       const field=page.locator('#sessionBody textarea'),picker=page.locator('#sessionBody input[type="file"]');
       const original='  Қазақша / code '+id+'\n';
+      await picker.setInputFiles({name:'empty.txt',mimeType:'text/plain',buffer:Buffer.alloc(0)});
+      await page.waitForFunction(()=>document.querySelector('#toast')?.textContent==='Текстовый файл пуст.');
+      assert.equal(await field.inputValue(),'');
       await picker.setInputFiles({name:'source.txt',mimeType:'text/plain',buffer:Buffer.from(original,'utf8')});
       await page.waitForFunction(value=>document.querySelector('#sessionBody textarea')?.value===value,original);
       assert.equal(await page.locator('#messageInput').inputValue(),'');
@@ -2348,5 +2351,43 @@ test('informational chat status returns after visiting Tools without offering an
     assert.equal(await status.isVisible(),true);
     assert.equal(await status.textContent(),before);
     assert.equal(await page.locator('#sessionRetry').isVisible(),false);
+  });
+});
+
+
+test('manual Stop preserves received partial text without saving it or repeating the request',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    await page.route('https://kaz-ai.test/**',route=>route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.addInitScript(()=>{
+      const original=window.fetch.bind(window);
+      let calls=0;
+      window.fetch=(url,options)=>{
+        if(!String(url).endsWith('/api/chat'))return original(url,options);
+        calls++;window.__testAttempts=calls;
+        if(calls>1)return Promise.resolve(new Response(JSON.stringify({text:'Завершённая замена'}),{headers:{'content-type':'application/json'}}));
+        const body=new ReadableStream({
+          start(controller){
+            controller.enqueue(new TextEncoder().encode('data: {"response":"Полученный фрагмент"}\n\n'));
+            options.signal.addEventListener('abort',()=>controller.error(new DOMException('Aborted','AbortError')),{once:true});
+          }
+        });
+        return Promise.resolve(new Response(body,{headers:{'content-type':'text/event-stream'}}));
+      };
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('Остановить после получения текста');
+    await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>document.querySelector('.session-stream-answer')?.textContent.includes('Полученный фрагмент'));
+    await page.locator('#sessionStop').click();
+    assert.match(await page.locator('#chatMessages').innerText(),/Полученный фрагмент/);
+    assert.match(await page.locator('.session-stream-interrupted').innerText(),/неполный и не сохранён/);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);
+    assert.equal(await page.evaluate(()=>window.__testAttempts),1);
+    await page.locator('#sessionRetry').click();
+    await page.waitForFunction(()=>document.querySelector('#chatMessages')?.textContent.includes('Завершённая замена'));
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),2);
+    assert.doesNotMatch(await page.locator('#chatMessages').innerText(),/Полученный фрагмент/);
+    assert.deepEqual(await page.evaluate(()=>window.KazSession.usageSnapshot()),{requestsAttempted:2,requestsSucceeded:1,requestsFailed:0,requestsStopped:1});
   });
 });

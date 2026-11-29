@@ -1,39 +1,39 @@
 {
   "scope": "23 active directions and 1 completed calculator = 24 directions total. New direction №48: «Расширение экрана». The new responsive direction starts at 0% and this cycle tracks its implemented code separately from old 23-direction totals.",
-  "basis": "2026-11-30: paired AI context, exact request budget for three text helpers, retained translation target; prior theme and sidebar fixes confirmed by CI 984. New package isolated checks passed; full CI pending. Engineering estimates.",
+  "basis": "2026-11-30: owner restricted this cycle to five unfinished directions >=98%. Chat title, deletion cleanup, search cache, project identity, shared export eligibility; CI 985 stale context assertion corrected. Isolated checks passed; full browser confirmation pending. No new completion claims.",
   "branch": "main",
   "date": "2026-11-30",
-  "previous": 81.22043478260868,
-  "now": 81.43347826086956,
-  "delta": 0.21304347826088588,
+  "previous": 81.43347826086956,
+  "now": 81.4986956521739,
+  "delta": 0.06521739130432991,
   "groups": [
     {
       "name": "Чаты",
       "count": 10,
-      "previous": 94.411,
-      "now": 94.461,
-      "delta": 0.04999999999999716
+      "previous": 94.461,
+      "now": 94.581,
+      "delta": 0.12000000000000455
     },
     {
       "name": "Интеллект",
       "count": 5,
-      "previous": 45.215999999999994,
+      "previous": 45.79600000000001,
       "now": 45.79600000000001,
-      "delta": 0.5800000000000125
+      "delta": 0
     },
     {
       "name": "Настройки",
       "count": 7,
-      "previous": 91.32571428571428,
-      "now": 91.46857142857142,
-      "delta": 0.1428571428571388
+      "previous": 91.46857142857142,
+      "now": 91.51142857142857,
+      "delta": 0.04285714285714448
     },
     {
       "name": "Экран",
       "count": 1,
-      "previous": 58.6,
+      "previous": 59.1,
       "now": 59.1,
-      "delta": 0.5
+      "delta": 0
     }
   ],
   "items": [
@@ -42,9 +42,9 @@
       "name": "Новый чат",
       "group": "Чаты",
       "previous": 98.4,
-      "now": 98.4,
-      "delta": 0,
-      "summary": "Сохранение возможности повторить незавершённый запрос при создании нового чата.",
+      "now": 99,
+      "delta": 0.5999999999999943,
+      "summary": "Автоматический заголовок пропускает невидимый префикс, исходное сообщение не меняется.",
       "status": "in_progress"
     },
     {
@@ -64,7 +64,7 @@
       "previous": 99.99,
       "now": 99.99,
       "delta": 0,
-      "summary": "Счётчик результатов поиска переписок переведён на все 17 языков с сохранением привычных русских и английских форм; фрагменты найденных сообщений имеют автоматическое направление письма. Прогресс не увеличивается выше 99,99% до полного завершения направления.",
+      "summary": "Кэш последнего поиска по сообщению инвалидируется при изменении текста, очищается при удалении.",
       "status": "in_progress"
     },
     {
@@ -82,9 +82,9 @@
       "name": "Удалить чат",
       "group": "Чаты",
       "previous": 98.62,
-      "now": 98.62,
-      "delta": 0,
-      "summary": "Отключённые подтверждения не могут удалить чат.",
+      "now": 99.22,
+      "delta": 0.5999999999999943,
+      "summary": "Единый путь удаления очищает черновики, позиции чтения, кэш поиска и состояние повторов.",
       "status": "in_progress"
     },
     {
@@ -104,16 +104,16 @@
       "previous": 99.99,
       "now": 99.99,
       "delta": 0,
-      "summary": "Счётчики чатов в проектах переведены на все 17 языков с учётом русских форм и особенностей остальных языков; название папки сохраняет исходное письмо. Прогресс не увеличивается выше 99,99% до полного завершения направления.",
+      "summary": "Сравнение имён папок исключает дополнительные невидимые управляющие символы, сохраняет значимые соединители.",
       "status": "in_progress"
     },
     {
       "id": 9,
       "name": "Повторить ответ",
       "group": "Чаты",
-      "previous": 80.34,
+      "previous": 80.84,
       "now": 80.84,
-      "delta": 0.5,
+      "delta": 0,
       "summary": "Связанный контекст при повторной генерации.",
       "status": "in_progress"
     },
@@ -141,9 +141,9 @@
       "id": 15,
       "name": "Обычный чат с GPT-OSS",
       "group": "Интеллект",
-      "previous": 72.42,
+      "previous": 73.12,
       "now": 73.12,
-      "delta": 0.7000000000000028,
+      "delta": 0,
       "summary": "Контекст сохраняет пары вопрос/ответ, исходный и последний вопросы в рамках лимита.",
       "status": "in_progress"
     },
@@ -151,9 +151,9 @@
       "id": 16,
       "name": "Уровни рассуждения",
       "group": "Интеллект",
-      "previous": 61.86,
+      "previous": 62.36,
       "now": 62.36,
-      "delta": 0.5,
+      "delta": 0,
       "summary": "Контекст рассчитывается с фактически выбранным уровнем и инструкциями.",
       "status": "in_progress"
     },
@@ -161,9 +161,9 @@
       "id": 22,
       "name": "Переводчик с ИИ",
       "group": "Интеллект",
-      "previous": 32.3,
+      "previous": 33,
       "now": 33,
-      "delta": 0.7000000000000028,
+      "delta": 0,
       "summary": "Размер UTF-8 запроса и сохранение языка перевода без копии исходника.",
       "status": "in_progress"
     },
@@ -171,9 +171,9 @@
       "id": 23,
       "name": "Программирование с ИИ",
       "group": "Интеллект",
-      "previous": 30.1,
+      "previous": 30.6,
       "now": 30.6,
-      "delta": 0.5,
+      "delta": 0,
       "summary": "Отображение точного размера подготовленного запроса с заголовком и инструкциями.",
       "status": "in_progress"
     },
@@ -181,9 +181,9 @@
       "id": 24,
       "name": "Подготовка документов",
       "group": "Интеллект",
-      "previous": 29.4,
+      "previous": 29.9,
       "now": 29.9,
-      "delta": 0.5,
+      "delta": 0,
       "summary": "Отображение точного размера подготовленного запроса с заголовком и инструкциями.",
       "status": "in_progress"
     },
@@ -211,9 +211,9 @@
       "id": 42,
       "name": "Светлая и тёмная тема",
       "group": "Настройки",
-      "previous": 92.88,
+      "previous": 93.38,
       "now": 93.38,
-      "delta": 0.5,
+      "delta": 0,
       "summary": "Подтверждена синхронизация темы и сохранение выбора в CI №984.",
       "status": "in_progress"
     },
@@ -242,18 +242,18 @@
       "name": "Экспорт истории",
       "group": "Настройки",
       "previous": 99.5,
-      "now": 99.5,
-      "delta": 0,
-      "summary": "Отображение количества доступных для экспорта чатов и сообщений, исключая временные.",
+      "now": 99.8,
+      "delta": 0.29999999999999716,
+      "summary": "Единое правило доступности экспорта для счётчиков, отдельных чатов, проектов и всей истории.",
       "status": "in_progress"
     },
     {
       "id": 47,
       "name": "внутренности настроек",
       "group": "Настройки",
-      "previous": 88.24,
+      "previous": 88.74,
       "now": 88.74,
-      "delta": 0.5,
+      "delta": 0,
       "summary": "Подтверждена синхронизация внутренних настроек темы в CI №984.",
       "status": "in_progress"
     },
@@ -261,9 +261,9 @@
       "id": 48,
       "name": "Расширение экрана",
       "group": "Экран",
-      "previous": 58.6,
+      "previous": 59.1,
       "now": 59.1,
-      "delta": 0.5,
+      "delta": 0,
       "summary": "Подтверждена стабильность нижних кнопок на разных размерах в CI №984.",
       "status": "in_progress"
     }
@@ -285,7 +285,7 @@
       "status": "completed"
     }
   ],
-  "overall_previous": 82.00291666666665,
-  "overall_now": 82.20708333333333,
-  "overall_delta": 0.20416666666667993
+  "overall_previous": 82.20708333333333,
+  "overall_now": 82.26958333333332,
+  "overall_delta": 0.06249999999998579
 }

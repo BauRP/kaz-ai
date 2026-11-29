@@ -1358,6 +1358,14 @@ test('incomplete JSON AI reply stays a temporary preview and retry saves only th
     assert.match(await page.locator('#chatMessages').innerText(),/НЕПОЛНОЕ_РЕШЕНИЕ/);
     assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);
     assert.equal(await page.locator('#sessionRetry').isVisible(),true);
+    // Navigating away must not discard the partial result or trigger another request.
+    await page.locator('#sidebarPrimary').click();
+    assert.equal(await page.locator('#view-welcome').isVisible(),true);
+    await page.locator('#recentChats .session-recent').filter({hasText:'Сложный вопрос'}).click();
+    assert.match(await page.locator('#chatMessages').innerText(),/НЕПОЛНОЕ_РЕШЕНИЕ/);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);
+    assert.equal(await page.locator('#sessionRetry').isVisible(),true);
+    assert.equal(calls,1);
     await page.locator('#sessionRetry').click();
     await page.waitForFunction(()=>document.querySelector('#chatMessages')?.textContent.includes('Проверенный_полный_ответ'));
     const savedCount=await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages);
@@ -2323,5 +2331,22 @@ test('changing the empty welcome privacy mode isolates unsent tool drafts',async
       assert.equal(await page.locator('#sessionBody textarea').inputValue(),'');
       await page.locator('#sessionClose').click();
     }
+  });
+});
+
+
+test('informational chat status returns after visiting Tools without offering an invalid retry',async()=>{
+  await withPage(async page=>{
+    await page.locator('#messageInput').fill('Вопрос в автономном предпросмотре');
+    await page.locator('#sendButton').click();
+    const status=page.locator('#statusBanner');
+    assert.equal(await status.isVisible(),true);
+    const before=await status.textContent();
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    assert.equal(await status.isVisible(),false);
+    await page.locator('#recentChats .session-recent').filter({hasText:'Вопрос в автономном предпросмотре'}).click();
+    assert.equal(await status.isVisible(),true);
+    assert.equal(await status.textContent(),before);
+    assert.equal(await page.locator('#sessionRetry').isVisible(),false);
   });
 });

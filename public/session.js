@@ -63,7 +63,13 @@
   let current=null,serial=0,modalReturn=null,abort=null,pending=null,pendingReplaceId=null,personalInstructions="",retryAnswerId=null;
   let instructionsDraft=null;
   let activeStreamingBubble=null;
-  let incompleteBubble=null; // Only transient UI; an interrupted draft never enters chat history.
+  let incompleteBubble=null; // Visible transient UI only, never a saved message.
+  const incompleteByThread=new WeakMap();
+  function clearIncomplete(chat){
+    const bubble=chat&&incompleteByThread.get(chat);
+    if(bubble){bubble.remove();if(incompleteBubble===bubble)incompleteBubble=null}
+    if(chat)incompleteByThread.delete(chat);
+  }
   // In-memory UI state only: do not collapse opened questions when answers arrive.
   const expandedPrompts=new Set();
   const forgetExpandedPrompts=chat=>{for(const message of chat.messages)expandedPrompts.delete(message.id)};
@@ -72,7 +78,7 @@
     const index=threads.indexOf(chat);
     if(index<0)return false;
     forgetExpandedPrompts(chat);
-    helperDrafts.delete(chat);retryStates.delete(chat);readingPositions.delete(chat);
+    helperDrafts.delete(chat);retryStates.delete(chat);readingPositions.delete(chat);clearIncomplete(chat);
     drafts.delete(chat.id);
     for(const message of chat.messages)messageSearchCache.delete(message);
     threads.splice(index,1);
@@ -696,8 +702,10 @@
     // Reopening the same chat must not detach its live response or its
     // unsaved interrupted preview. Neither belongs to saved chat.messages.
     if(activeStreamingBubble&&pending===chat.id)transcript.append(activeStreamingBubble);
-    if(incompleteBubble?.dataset.thread===chat.id&&incompleteBubble!==activeStreamingBubble)
-      transcript.append(incompleteBubble);
+    // A saved chat can restore its own interrupted preview after navigation.
+    // It is still excluded from history, exports, ratings and model context.
+    incompleteBubble=incompleteByThread.get(chat)||null;
+    if(incompleteBubble&&incompleteBubble!==activeStreamingBubble)transcript.append(incompleteBubble);
     if(preserveScroll)viewport.scrollTop=previousTop;
     restoreFocus();
     measureLongPrompts();
@@ -931,8 +939,8 @@
       return;
     }
     if(abort){notify("Завершите предыдущий запрос.");return}
-    // A manual retry or a new request replaces the old temporary preview.
-    incompleteBubble?.remove();incompleteBubble=null;
+    // A manual retry or a new request replaces only this chat's temporary preview.
+    clearIncomplete(chat);
     const previousFocus=document.activeElement;
     const effort=state.reason,instructions=personalInstructions;
     const controller=new AbortController();abort=controller;pending=chat.id;pendingReplaceId=replaceId;retryAnswerId=null;
@@ -1099,6 +1107,7 @@
           keepIncomplete=true;
           incompleteBubble=streamingBubble;
           incompleteBubble.dataset.thread=chat.id;
+          incompleteByThread.set(chat,incompleteBubble);
           // The last network chunk may have arrived during the paint throttle.
           // Show every received character before adding the interruption notice.
           const answer=streamingBubble.querySelector(".session-stream-answer");
@@ -1159,6 +1168,7 @@
     }
     const chat=(state.screen==="welcome"?newThread(text):selected()||newThread(text));
     const familyGreeting=isMotherName(text);
+    clearIncomplete(chat);
     chat.messages.push({id:nextId(),role:"user",content:text});
     if(familyGreeting)chat.messages.push({id:nextId(),role:"assistant",content:motherGreeting,localGreeting:true});
     touchChat(chat);displayThread(chat);
@@ -1975,8 +1985,9 @@
     if(name==="chat")restoreReadingPosition();
     // Status and Retry belong to the current conversation, not Settings or Projects.
     const banner=$("#statusBanner"),retry=$("#sessionRetry");
-    // A pending request must remain visible when returning from History or Tools.
-    if(name==="chat"&&(statusRetryable||(pending===current&&Boolean(banner.textContent))))banner.hidden=false;
+    // Restore the current chat's status even when it is informational and has
+    // no Retry button (for example the offline standalone preview notice).
+    if(name==="chat")banner.hidden=!banner.textContent;
     if(retry)retry.hidden=name!=="chat"||!statusRetryable;
     if(name==="projects")renderSessionProjects();
   };

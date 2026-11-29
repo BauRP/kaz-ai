@@ -531,7 +531,7 @@
       refreshLabels();
     },
     onLegacyThemeToggle:isLight=>{
-      if(!qs("#innerSettingsRoot .is-workspace"))return;
+      if(!qs("#internalSettingsRoot .is-workspace"))return;
       // A click on the old theme toggle becomes an explicit light/dark choice.
       prefs.mode=isLight?"light":"dark";
       const control=qs('input[name="innerMode"][value="'+prefs.mode+'"]');

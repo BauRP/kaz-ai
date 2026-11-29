@@ -874,17 +874,19 @@ body.is-settings-screen .merged-settings-list .setting-item:last-child{border-bo
 @media(max-width:760px){.language-select-shell{width:100%;min-width:0}.is-row .language-select-shell #innerLanguage{min-width:0}}
 
 /* One continuous, flat sidebar background. No separate decorative footer surface. */
-.sidebar{background:#081c33;box-shadow:none}
+.sidebar{background:#081c33;box-shadow:none;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;align-items:stretch}
+@media(min-width:761px){.sidebar{height:100%}}
+.sidebar-scroll{min-height:0;min-width:0}
 .sidebar:before{display:none}
 body.light .sidebar{background:#e4f5ff;box-shadow:none}
 body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .sidebar{background:var(--panel);box-shadow:none}
 .sidebar-scroll,.sidebar-footer{background:transparent;box-shadow:none}
-.sidebar-footer{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:46px 46px auto;align-items:center;gap:8px;padding-inline:0}
+.sidebar-footer{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:46px 46px 14px;align-items:center;align-content:start;gap:8px;padding-inline:0;min-width:0;margin:0}
 .sidebar-footer .google-button,.sidebar-footer .sidebar-profile{align-self:center}
 .sidebar-footer .google-button>.google-g,.sidebar-footer .profile-avatar{align-self:center;flex-shrink:0}
 .sidebar-footer .google-button,.sidebar-footer .sidebar-profile,
 .sidebar-compact .sidebar-footer .google-button,.sidebar-compact .sidebar-footer .sidebar-profile{
-  box-sizing:border-box;height:46px;min-height:46px;max-height:46px;margin:0;padding-block:0;
+  box-sizing:border-box;height:46px;min-height:46px;max-height:46px;margin:0;padding-block:0;align-items:center;min-width:0;
 }
 .sidebar-footer .google-button{justify-content:flex-start}
 .sidebar-compact .sidebar-footer .google-button,.sidebar-compact .sidebar-footer .sidebar-profile{justify-content:center;gap:0}
@@ -892,7 +894,7 @@ body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .sidebar{background:var(--panel
 .sidebar-footer .footer-note{height:14px;min-height:14px;margin:0;line-height:14px;white-space:nowrap;overflow:hidden}
 .sidebar-compact .sidebar-footer .footer-note{visibility:hidden;pointer-events:none}
 @media(max-height:480px){
-  .sidebar-footer{gap:4px;grid-template-rows:36px 36px auto}
+  .sidebar-footer{gap:4px;grid-template-rows:36px 36px 14px}
   .sidebar-footer .google-button,.sidebar-footer .sidebar-profile,
   .sidebar-compact .sidebar-footer .google-button,.sidebar-compact .sidebar-footer .sidebar-profile{
     height:36px;min-height:36px;max-height:36px;
@@ -5164,7 +5166,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       refreshLabels();
     },
     onLegacyThemeToggle:isLight=>{
-      if(!qs("#innerSettingsRoot .is-workspace"))return;
+      if(!qs("#internalSettingsRoot .is-workspace"))return;
       // A click on the old theme toggle becomes an explicit light/dark choice.
       prefs.mode=isLight?"light":"dark";
       const control=qs('input[name="innerMode"][value="'+prefs.mode+'"]');

@@ -1992,6 +1992,8 @@ test('flat sidebar and account buttons retain vertical positions when collapsed'
         const middle=el=>{const r=el.getBoundingClientRect();return (r.top+r.bottom)/2};
         return {google:middle(footer.querySelector('.google-g')),profile:middle(footer.querySelector('.profile-avatar')),
           background:getComputedStyle(sidebar).backgroundImage,footer:getComputedStyle(footer).backgroundColor,
+          footerTop:footer.getBoundingClientRect().top,footerHeight:footer.getBoundingClientRect().height,
+          sidebarBottom:sidebar.getBoundingClientRect().bottom,
           ornaments:footer.querySelectorAll('.ornament-line').length};
       });
       assert.equal(await profile.locator('.profile-label').textContent(),'Мой профиль');
@@ -1999,12 +2001,19 @@ test('flat sidebar and account buttons retain vertical positions when collapsed'
       assert.equal(before.background,'none');assert.equal(before.footer,'rgba(0, 0, 0, 0)');assert.equal(before.ornaments,0);
       await page.locator('#sidebarCollapse').click();
       const after=await measure();
-      assert.ok(Math.abs(before.google-after.google)<=1,'Google shifted vertically');
-      assert.ok(Math.abs(before.profile-after.profile)<=1,'Profile shifted vertically');
+      const assertStable=(previous,next,phase)=>{
+        const context=JSON.stringify({size,phase,previous,next});
+        for(const key of ['google','profile','footerTop','footerHeight','sidebarBottom']){
+          assert.ok(Math.abs(previous[key]-next[key])<=1,key+' shifted vertically: '+context);
+        }
+      };
+      assertStable(before,after,'collapse');
       assert.equal(await google.locator('.google-g').isVisible(),true);
       assert.equal(await profile.locator('.profile-avatar').isVisible(),true);
       assert.equal(await profile.locator('.profile-label').isVisible(),false);
       await page.locator('#sidebarCollapse').click();
+      assert.equal(await profile.locator('.profile-label').isVisible(),true);
+      assertStable(before,await measure(),'expand');
     }
   });
 });

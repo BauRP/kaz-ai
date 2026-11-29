@@ -2040,8 +2040,10 @@ test('theme and font settings announce their current state across navigation and
     await page.locator('.sidebar [data-screen="settings"]').click();
     await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();
     assert.equal(await settingsLight.isChecked(),true);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('kaz-ai-internal-settings-v1')).mode),'light');
     await settingsDark.check();
     assert.equal(await settingsDark.isChecked(),true);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('kaz-ai-internal-settings-v1')).mode),'dark');
     assert.equal(await theme.getAttribute('aria-pressed'),'false');
     assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('light')),false);
     if(!await page.locator('#fontToggle').isVisible()&&await page.locator('#settingsNavigation').isVisible())await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();

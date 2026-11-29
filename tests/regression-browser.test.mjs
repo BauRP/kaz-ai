@@ -2306,3 +2306,22 @@ test('reopening an empty new chat preserves unsent tool draft in the same privac
     assert.equal(await page.locator('#sessionBody textarea').inputValue(),'Несохранённый исходный текст');
   });
 });
+
+
+test('changing the empty welcome privacy mode isolates unsent tool drafts',async()=>{
+  await withPage(async page=>{
+    const tool=page.locator('#toolGroups [data-feature="tool-23"]');
+    for(const enabled of [true,false]){
+      await page.locator('#mainNavigation [data-screen="tools"]').click();
+      await tool.click();
+      await page.locator('#sessionBody textarea').fill('Исходный текст предыдущего режима');
+      await page.locator('#sessionClose').click();
+      await page.locator('#sessionTemporary').evaluate((el,enabled)=>{el.checked=enabled;el.dispatchEvent(new Event('change',{bubbles:true}))},enabled);
+      assert.equal((await page.evaluate(()=>window.KazSession.snapshot())).threads.length,0);
+      await page.locator('#mainNavigation [data-screen="tools"]').click();
+      await tool.click();
+      assert.equal(await page.locator('#sessionBody textarea').inputValue(),'');
+      await page.locator('#sessionClose').click();
+    }
+  });
+});

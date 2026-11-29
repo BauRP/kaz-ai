@@ -277,7 +277,7 @@
     }
     target.append(actions);
   };
-  function sessionNewChat(temporary=false,allowDiscard=false){
+  function sessionNewChat(temporary=false,allowDiscard=false,privacyChanged=false){
     // An accidental New Chat click must not destroy an unsent welcome or
     // temporary conversation draft. Saved-chat drafts are kept separately.
     const input=$("#messageInput");
@@ -304,7 +304,7 @@
     }
     // Reopening the same empty welcome composer is not a new conversation.
     // Keep unsent tool drafts there, but never carry them across privacy modes.
-    const sameWelcome=!previous&&!allowDiscard&&Boolean($("#sessionTemporary")?.checked)===temporary;
+    const sameWelcome=!previous&&!allowDiscard&&!privacyChanged&&Boolean($("#sessionTemporary")?.checked)===temporary;
     welcomeDraft="";if(!sameWelcome)welcomeHelperDrafts.clear();
     current=null;
     state.chat=[];state.draftTitle="Новый чат";
@@ -1508,7 +1508,7 @@
         $("#messageInput").focus();
         return;
       }
-      sessionNewChat(requested);return;
+      sessionNewChat(requested,false,true);return;
     }
     if(action==="export"){
       const saved=exportableChats().sort(newestFirst);

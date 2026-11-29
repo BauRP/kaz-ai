@@ -2225,3 +2225,46 @@ test('context never sends an answer detached from its own question under the byt
     }
   });
 });
+
+
+test('near-complete chat functions ignore invisible title prefixes and clean deleted chat state',async()=>{
+  await withPage(async page=>{
+    const raw='\u200b'.repeat(70)+'Видимый заголовок';
+    await page.locator('#messageInput').fill(raw);
+    await page.locator('#sendButton').click();
+    const first=(await page.evaluate(()=>window.KazSession.snapshot())).active;
+    assert.equal((await page.evaluate(()=>window.KazSession.snapshot())).threads[0].title,'Видимый заголовок');
+    assert.equal(await page.locator('#chatMessages .message-user > span').textContent(),raw);
+    await page.locator('#messageInput').fill('Черновик удаляемого чата');
+    await page.locator('.sidebar [data-action="new-chat"]').click();
+    await page.locator('#messageInput').fill('Другой чат');
+    await page.locator('#sendButton').click();
+    await page.locator('#mainNavigation [data-screen="history"]').click();
+    await page.locator('#historySearch').fill('Видимый заголовок');
+    const row=page.locator('#historyList .session-chat-row');
+    assert.equal(await row.count(),1);
+    await row.locator('[data-session="delete-chat"]').click();
+    await page.locator('#sessionBody [data-session="dialog-confirm"]').click();
+    const snapshot=await page.evaluate(()=>window.KazSession.snapshot());
+    assert.equal(snapshot.threads.length,1);
+    assert.notEqual(snapshot.active,first);
+    assert.equal(snapshot.draftCount,0);
+    assert.equal(await page.locator('#historyList .session-chat-row').count(),0);
+    await page.locator('#historySearch').fill('');
+    assert.equal(await page.locator('#historyList .session-chat-row').count(),1);
+  });
+});
+
+test('projects reject invisible reserved characters in duplicate names while keeping original labels',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="projects"]').click();
+    await page.locator('[data-session="new-project"]').click();
+    await page.locator('#sessionBody input').fill('Работа');
+    await page.locator('#sessionBody [data-session="dialog-save"]').click();
+    await page.locator('[data-session="new-project"]').click();
+    await page.locator('#sessionBody input').fill('Раб\u2065ота');
+    await page.locator('#sessionBody [data-session="dialog-save"]').click();
+    assert.equal(await page.locator('#sessionOverlay').isVisible(),true);
+    assert.deepEqual((await page.evaluate(()=>window.KazSession.snapshot())).projects.map(p=>p.name),['Работа']);
+  });
+});

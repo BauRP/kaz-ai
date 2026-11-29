@@ -192,7 +192,10 @@ test('long reply context preserves both ends and modal close has an accessible n
   const session=readFileSync('public/session.js','utf8');
   assert.match(session,/function fitAssistantContext\(item,limitBytes\)/);
   assert.match(session,/source\.slice\(-last\)/);
-  assert.match(session,/item\.content\.length>20000/);
+  assert.match(session,/latest\.content\.length>20000/);
+  assert.match(session,/question\.content\.length>20000/);
+  assert.match(session,/reply\.content\.length>20000/);
+  assert.match(session,/compact\.content\.length<=20000/);
   assert.match(session,/uiText\("Закрыть окно"\)/);
   const locale=readFileSync('public/i18n.js','utf8');
   assert.match(locale,/Close dialog/);

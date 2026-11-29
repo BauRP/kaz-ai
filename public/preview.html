@@ -1929,6 +1929,17 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   // In-memory UI state only: do not collapse opened questions when answers arrive.
   const expandedPrompts=new Set();
   const forgetExpandedPrompts=chat=>{for(const message of chat.messages)expandedPrompts.delete(message.id)};
+  // One deletion path for explicit deletion and discarded private chats.
+  function removeSessionThread(chat){
+    const index=threads.indexOf(chat);
+    if(index<0)return false;
+    forgetExpandedPrompts(chat);
+    helperDrafts.delete(chat);retryStates.delete(chat);readingPositions.delete(chat);
+    drafts.delete(chat.id);
+    for(const message of chat.messages)messageSearchCache.delete(message);
+    threads.splice(index,1);
+    return true;
+  }
   let statusRetryable=false;
   const retryStates=new WeakMap();
   const nextId=()=>String(++serial);
@@ -2037,6 +2048,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   };
   // Build each transcript as Blob parts. Even one huge conversation no longer
   // needs a second complete JavaScript string or a mapped array of all messages.
+  const isExportable=chat=>Boolean(chat&&!chat.temporary&&chat.messages.length&&threads.includes(chat));
+  const exportableChats=()=>threads.filter(isExportable);
   const exportParts=c=>{
     const lang=window.KazI18n?.language||"ru";
     const labels={
@@ -2143,7 +2156,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     activeStreamingBubble?.remove();activeStreamingBubble=null;
     incompleteBubble?.remove();incompleteBubble=null;
     $("#sessionStop").hidden=true;
-    for(let i=threads.length-1;i>=0;i--)if(threads[i].temporary){forgetExpandedPrompts(threads[i]);helperDrafts.delete(threads[i]);drafts.delete(threads[i].id);threads.splice(i,1)}
+    for(let i=threads.length-1;i>=0;i--)if(threads[i].temporary)removeSessionThread(threads[i]);
     if(current&&threads.some(thread=>thread.id===current)){
       if($("#messageInput").value)drafts.set(current,$("#messageInput").value);
       else drafts.delete(current);
@@ -2164,7 +2177,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     welcomeHelperDrafts.clear();
     const temporary=Boolean($("#sessionTemporary")?.checked);
     // Never cut a surrogate pair in half when the first message contains emoji.
-    const candidate=shortText(firstMessage.trimStart(),55);
+    const candidate=shortText(firstMessage.replace(/^[\s\p{Default_Ignorable_Code_Point}]+/u,""),55);
     const title=hasVisibleName(candidate)?candidate:"Новый чат";
     const chat={id:nextId(),title,
       messages:[],pinned:false,projectId:null,temporary};
@@ -2224,7 +2237,17 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   }
   // Assistant Markdown markers are not visible to users. Search the same
   // words they read, while mapping matches back to the original export text.
+  // Cache only the last search per message, and invalidate on regenerated text.
+  // WeakMap entries disappear with the message; nothing is stored on disk.
+  const messageSearchCache=new WeakMap();
   function findMessageMatch(message,query){
+    const cached=messageSearchCache.get(message);
+    if(cached&&cached.query===query&&cached.content===message.content&&cached.role===message.role)return cached.range;
+    const range=computeMessageMatch(message,query);
+    messageSearchCache.set(message,{query,content:message.content,role:message.role,range});
+    return range;
+  }
+  function computeMessageMatch(message,query){
     const direct=findTextMatch(message.content,query);
     if(direct||message.role!=="assistant")return direct;
     const source=message.content;
@@ -2288,7 +2311,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   function refreshExportSummary(){
     const summary=$("#sessionExportSummary");
     if(!summary)return;
-    const saved=threads.filter(chat=>!chat.temporary&&chat.messages.length);
+    const saved=exportableChats();
     const count=saved.reduce((total,chat)=>total+chat.messages.length,0);
     summary.textContent=uiText("Переписок для экспорта:")+" "+saved.length+" · "+uiText("Сообщений:")+" "+count;
   }
@@ -2577,7 +2600,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         card.append(row);
       }
       addButtons(card,[{label:"＋ Добавить чат",action:"add-chat-to-project",id:project.id},
-        ...(chats.some(c=>c.messages.length)?[{label:"Скачать чаты",action:"export-project",id:project.id}]:[]),
+        ...(chats.some(isExportable)?[{label:"Скачать чаты",action:"export-project",id:project.id}]:[]),
         {label:"Переименовать",action:"rename-project",id:project.id},
         {label:"Удалить проект",action:"delete-project",id:project.id,className:"session-button session-danger"}]);
       for(const control of card.querySelectorAll(".session-actions [data-session]")){
@@ -3063,8 +3086,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         showStatus("",false,false,false);
         if(privateWelcome){welcomeDraft="";welcomeHelperDrafts.clear();$("#messageInput").value=""}
         if(old?.temporary){
-          const i=threads.indexOf(old);
-          if(i>=0){forgetExpandedPrompts(old);helperDrafts.delete(old);threads.splice(i,1);drafts.delete(old.id)}
+          removeSessionThread(old);
           // Temporary drafts must not leak into the welcome composer during navigation.
           welcomeDraft="";
           $("#messageInput").value="";
@@ -3138,7 +3160,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       }
       return;
     }
-    if(action==="export-chat"&&chat&&!chat.temporary){
+    if(action==="export-chat"&&isExportable(chat)){
       if(download("Kaz-AI-"+safeExportName(chat.title)+".txt",exportParts(chat),"text/plain;charset=utf-8"))
         notify("Переписка скачана в текстовый файл.");return
     }
@@ -3154,12 +3176,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     }
     if(action==="delete-chat"&&chat){confirmDialog("Удалить чат?","Сообщения будут удалены из текущей вкладки.",()=>{
       if(pending===chat.id){cancelAttempt(abort,"navigation");abort=null;pending=null;pendingReplaceId=null;$("#sessionStop").hidden=true;showStatus("")}
-      const i=threads.indexOf(chat);
-      // A detached confirmation can fire twice. Never delete a different chat
-      // when its original target has already been removed.
-      if(i<0)return;
-      forgetExpandedPrompts(chat);helperDrafts.delete(chat);retryStates.delete(chat);
-      threads.splice(i,1);drafts.delete(chat.id);
+      // A detached confirmation must never delete a different chat.
+      if(!removeSessionThread(chat))return;
       if(current===chat.id)sessionNewChat(false,true);
       renderHistory();renderSessionProjects();
     });return}
@@ -3188,7 +3206,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         if(!projects.length)body.append(make("p","session-help","Сначала создайте проект в разделе «Проекты»."));
       });return}
     if(action==="export-project"&&project){
-      const saved=threads.filter(c=>c.projectId===project.id&&!c.temporary&&c.messages.length).sort(newestFirst);
+      const saved=exportableChats().filter(c=>c.projectId===project.id).sort(newestFirst);
       if(!saved.length){notify("В этом проекте пока нет переписок для скачивания.");return}
       const separator="\n\n"+"=".repeat(45)+"\n\n";
       const parts=[];
@@ -3232,8 +3250,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     // Compare visually identical project names as one, without rewriting
     // the user's original label shown in Projects or exported transcripts.
     const projectKey=name=>name.normalize("NFKC")
-      .replace(/[\u00ad\u034f\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/gu,"")
-      .trim().replace(/\s+/gu," ").toLocaleLowerCase();
+      .replace(/\p{Default_Ignorable_Code_Point}/gu,symbol=>
+        // Preserve meaningful joiners, variation selectors and emoji tags.
+        /[\u200c\u200d\ufe00-\ufe0f\u{e0100}-\u{e01ef}\u{e0020}-\u{e007f}]/u.test(symbol)?symbol:"")
+      .normalize("NFKC").trim().replace(/\s+/gu," ").toLocaleLowerCase();
     const duplicateProject=(name,except=null)=>projects.some(p=>p.id!==except&&projectKey(p.name)===projectKey(name));
     if(action==="new-project"){textDialog("Новый проект","Название проекта","",name=>{
       if(!projectKey(name)){notify(uiText("Введите название."));return false}
@@ -3335,7 +3355,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       sessionNewChat(requested);return;
     }
     if(action==="export"){
-      const saved=threads.filter(c=>!c.temporary&&c.messages.length).sort(newestFirst);
+      const saved=exportableChats().sort(newestFirst);
       if(!saved.length){notify("Для экспорта пока нет переписок.");return}
       const separator="\n\n"+"=".repeat(45)+"\n\n";
       const parts=[];

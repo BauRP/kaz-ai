@@ -57,12 +57,14 @@ test('real browser: interactive Kaz AI design preview', async () => {
     await page.locator('#fontToggle').click();
     assert.equal(await page.locator('#fontMenu').isVisible(), true);
     await page.locator('[data-font="large"]').click();
-    assert.equal(await page.locator('body').getAttribute('class'), 'font-large');
+    assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('font-large')),true);
+    assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('is-settings-screen')),true);
     await page.locator('#languageToggle').click();
     assert.equal(await page.locator('#languageMenu').isVisible(), true);
     await page.locator('#languageMenu [data-language="en"]').click();
     assert.equal(await page.locator('#languageToggle .language-current').textContent(), 'English');
 
+    if(await page.locator('#sidebarPrimary[data-action="leave-settings"]').isVisible())await page.locator('#sidebarPrimary').click();
     for (const screen of ['history', 'projects', 'tools', 'settings']) {
       await page.locator('.sidebar [data-screen="' + screen + '"]').click();
       assert.equal(await page.locator('#view-' + screen).isVisible(), true, 'navigation to ' + screen);
@@ -147,6 +149,7 @@ test('real browser: session chats, search, project folders, export and calculato
     assert.equal((await page.evaluate(()=>window.KazSession.snapshot().threads)).length,1);
     if(await page.locator('#sidebarPrimary[data-action="leave-settings"]').isVisible())await page.locator('#sidebarPrimary').click();
     await page.locator('.sidebar [data-screen="settings"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="personal"]').click();
     await page.locator('[data-feature="instructions"]').click();
     await page.locator('#sessionBody textarea').fill('Отвечай просто');
     await page.locator('#sessionBody [data-session="dialog-save"]').click();
@@ -160,6 +163,7 @@ test('real browser: session chats, search, project folders, export and calculato
     assert.equal(await page.evaluate(()=>window.KazSession.compute('3+4*2')),11);
     if(await page.locator('#sidebarPrimary[data-action="leave-settings"]').isVisible())await page.locator('#sidebarPrimary').click();
     await page.locator('.sidebar [data-screen="settings"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="general"]').click();
     await page.locator('#sessionTemporary').check();
     assert.equal((await page.evaluate(()=>window.KazSession.snapshot().active)),null);
     await page.locator('#messageInput').fill('Временный текст');
@@ -523,6 +527,7 @@ test('keyboard modal: focus stays inside dialog and returns to opening control',
     await page.goto(appUrl);
     if(await page.locator('#sidebarPrimary[data-action="leave-settings"]').isVisible())await page.locator('#sidebarPrimary').click();
     await page.locator('.sidebar [data-screen="settings"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="personal"]').click();
     const trigger=page.locator('[data-feature="instructions"]');
     await trigger.click();
     assert.equal(await page.locator('#sessionOverlay').isVisible(),true);
@@ -581,7 +586,7 @@ test('Kaz AI starts with a clean chat and opens About outside the conversation',
       assert.ok(await page.locator('#messageInput').isVisible());
       assert.equal(await page.locator('.seo-home-intro').count(),0);
       assert.equal(await page.locator('.info-links').count(),0);
-      const nav=page.locator('.primary-nav .nav-item');
+      const nav=page.locator('#mainNavigation .nav-item');
       assert.equal(await nav.last().innerText(),'О проекте');
       assert.equal(await nav.nth(3).innerText(),'Настройки');
       assert.equal(await nav.last().getAttribute('data-screen'),'about');
@@ -763,6 +768,7 @@ test('history TXT export keeps Cyrillic readable and excludes temporary chats',a
     await page.locator('#sendButton').click();
     if(await page.locator('#sidebarPrimary[data-action="leave-settings"]').isVisible())await page.locator('#sidebarPrimary').click();
     await page.locator('.sidebar [data-screen="settings"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="export"]').click();
     const downloading=page.waitForEvent('download');
     await page.locator('[data-feature="export"]').click();
     const file=await downloading;
@@ -1345,6 +1351,7 @@ test('all three existing font settings change composer and dialog text without a
     await page.locator('#fontToggle').click();
     await page.locator('#fontMenu [data-font="large"]').click();
     const large=await page.locator('#messageInput').evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+    await page.locator('#settingsNavigation [data-is-tab="personal"]').click();
     await page.locator('[data-feature="instructions"]').click();
     const dlg=await page.locator('#sessionBody textarea').evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
     assert.equal(large,17);
@@ -1552,7 +1559,7 @@ test('text helpers use EN and KK prompts while preserving user drafts and never 
     await page.locator('[data-feature="tool-24"]').click();
     await page.locator('#sessionBody textarea').fill('Кездесу туралы хат');
     await page.locator('#sessionBody [data-session="dialog-save"]').click();
-    assert.ok((await page.locator('#messageInput').inputValue()).startsWith('Төмендегі сипаттамаға сай құжат мәтінін дайында.'));
+    assert.ok((await page.locator('#messageInput').inputValue()).startsWith('Сипаттамаға сай құжат мәтінін дайында.'));
     assert.equal((await page.evaluate(()=>window.KazSession.snapshot())).threads.length,0);
     assert.deepEqual(errors,[]);
   }finally{await browser.close()}
@@ -2023,15 +2030,18 @@ test('theme and font settings announce their current state across navigation and
     await page.goto(appUrl);
     await page.locator('#messageInput').fill('Текст оставляем без изменений');
     const theme=page.locator('.topbar [data-action="toggle-theme"]');
-    const settingsTheme=page.locator('#view-settings [data-action="toggle-theme"]');
+    const settingsLight=page.locator('input[name="innerMode"][value="light"]');
+    const settingsDark=page.locator('input[name="innerMode"][value="dark"]');
     assert.equal(await theme.getAttribute('aria-pressed'),'false');
     await theme.click();
     assert.equal(await theme.getAttribute('aria-pressed'),'true');
     assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('light')),true);
     if(await page.locator('#sidebarPrimary[data-action="leave-settings"]').isVisible())await page.locator('#sidebarPrimary').click();
     await page.locator('.sidebar [data-screen="settings"]').click();
-    assert.equal(await settingsTheme.getAttribute('aria-pressed'),'true');
-    await settingsTheme.click();
+    await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();
+    assert.equal(await settingsLight.isChecked(),true);
+    await settingsDark.check();
+    assert.equal(await settingsDark.isChecked(),true);
     assert.equal(await theme.getAttribute('aria-pressed'),'false');
     assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('light')),false);
     if(!await page.locator('#fontToggle').isVisible()&&await page.locator('#settingsNavigation').isVisible())await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();
@@ -3312,6 +3322,7 @@ test('high readiness: multi-chat history export keeps separators, BOM, and Unico
     await page.locator('#sendButton').click();
     if(await page.locator('#sidebarPrimary[data-action="leave-settings"]').isVisible())await page.locator('#sidebarPrimary').click();
     await page.locator('.sidebar [data-screen="settings"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="export"]').click();
     const [download]=await Promise.all([page.waitForEvent('download'),page.locator('[data-feature="export"]').click()]);
     const body=readFileSync(await download.path(),'utf8');
     assert.ok(body.startsWith('\uFEFF'),'Windows UTF-8 BOM must remain intact');

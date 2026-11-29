@@ -879,7 +879,9 @@ body.is-settings-screen .merged-settings-list .setting-item:last-child{border-bo
 body.light .sidebar{background:#e4f5ff;box-shadow:none}
 body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .sidebar{background:var(--panel);box-shadow:none}
 .sidebar-scroll,.sidebar-footer{background:transparent;box-shadow:none}
-.sidebar-footer{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding-inline:0}
+.sidebar-footer{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:46px 46px auto;align-items:center;gap:8px;padding-inline:0}
+.sidebar-footer .google-button,.sidebar-footer .sidebar-profile{align-self:center}
+.sidebar-footer .google-button>.google-g,.sidebar-footer .profile-avatar{align-self:center;flex-shrink:0}
 .sidebar-footer .google-button,.sidebar-footer .sidebar-profile,
 .sidebar-compact .sidebar-footer .google-button,.sidebar-compact .sidebar-footer .sidebar-profile{
   box-sizing:border-box;height:46px;min-height:46px;max-height:46px;margin:0;padding-block:0;
@@ -890,7 +892,7 @@ body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .sidebar{background:var(--panel
 .sidebar-footer .footer-note{height:14px;min-height:14px;margin:0;line-height:14px;white-space:nowrap;overflow:hidden}
 .sidebar-compact .sidebar-footer .footer-note{visibility:hidden;pointer-events:none}
 @media(max-height:480px){
-  .sidebar-footer{gap:4px}
+  .sidebar-footer{gap:4px;grid-template-rows:36px 36px auto}
   .sidebar-footer .google-button,.sidebar-footer .sidebar-profile,
   .sidebar-compact .sidebar-footer .google-button,.sidebar-compact .sidebar-footer .sidebar-profile{
     height:36px;min-height:36px;max-height:36px;
@@ -908,6 +910,10 @@ body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .sidebar{background:var(--panel
 .session-helper-capacity:not([hidden]){border-inline-start:2px solid var(--accent);padding-inline-start:8px}
 .session-textarea[aria-invalid="true"]{border-color:var(--accent);outline:1px solid var(--accent)}
 .session-helper-file[hidden]{display:none!important}
+
+/* The footer note is omitted at short mobile heights; avoid an empty grid track. */
+@media(max-height:470px) and (max-width:760px){.sidebar-footer{grid-template-rows:36px 36px}}
+@media(max-height:400px){.sidebar-footer{grid-template-rows:36px 36px}}
 
 </style>
   

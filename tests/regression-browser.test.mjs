@@ -55,7 +55,9 @@ test('tool category counts follow selected language without changing the active 
     const count=await page.locator('#toolGroups [data-feature^="tool-"]').count();
     for(const [language,word] of [['de','Funktionen'],['es','funciones'],['fr','fonctions']]){
       await page.locator('.sidebar [data-screen="settings"]').click();
-      await page.locator('#innerLanguage').selectOption(language);
+      await page.locator('#settingsNavigation [data-is-tab="general"]').click();
+    await page.locator('#innerLanguage').selectOption(language);
+      if(await page.locator('#sidebarPrimary[data-action="leave-settings"]').isVisible())await page.locator('#sidebarPrimary').click();
       await page.locator('.sidebar [data-screen="tools"]').click();
       assert.ok((await page.locator('#toolGroups .tool-group-title small').allInnerTexts()).some(x=>x.includes(word)));
       assert.equal(await page.locator('#toolGroups [data-feature^="tool-"]').count(),count);
@@ -75,6 +77,7 @@ test('history counters translate into 17-language settings and preserve Arabic c
     await page.locator('#historySearch').fill('Kaz');
     await page.locator('.sidebar [data-screen="settings"]').click();
     await page.locator('#innerLanguage').selectOption('es');
+    if(await page.locator('#sidebarPrimary[data-action="leave-settings"]').isVisible())await page.locator('#sidebarPrimary').click();
     await page.locator('.sidebar [data-screen="history"]').click();
     assert.equal(await page.locator('#historySearchSummary').innerText(),'Conversaciones encontradas: 1 / 1');
     assert.equal(await page.locator('#historyList .session-chat-label').first().textContent(),title);
@@ -99,6 +102,7 @@ test('AI response keeps natural writing direction under Arabic interface',async(
     await page.goto('https://kaz-ai.test/');
     await page.locator('.sidebar [data-screen="settings"]').click();
     await page.locator('#innerLanguage').selectOption('ar');
+    if(await page.locator('#sidebarPrimary[data-action="leave-settings"]').isVisible())await page.locator('#sidebarPrimary').click();
     await page.locator('.sidebar [data-action="new-chat"]').click();
     await page.locator('#messageInput').fill('Explain this in English');
     await page.locator('#sendButton').click();
@@ -237,6 +241,7 @@ test('newly enabled interface languages can prepare translation, code and docume
     await page.locator('.sidebar [data-screen="settings"]').click();
     await page.locator('#innerLanguage').selectOption('es');
     assert.equal(await page.locator('html').getAttribute('lang'),'es');
+    if(await page.locator('#sidebarPrimary[data-action="leave-settings"]').isVisible())await page.locator('#sidebarPrimary').click();
     await page.locator('.sidebar [data-screen="tools"]').click();
     await page.locator('#toolGroups [data-feature="tool-22"]').click();
     const languages=page.locator('#sessionBody select');
@@ -316,7 +321,7 @@ test('split-CRLF streaming answer completes and counts only real API attempts',a
     await page.waitForFunction(()=>document.querySelector('#sessionStop')?.hidden===true);
     assert.equal((await page.evaluate(()=>window.KazSession.snapshot())).threads[0].messages,2);
     await page.locator('.sidebar [data-screen="settings"]').click();
-    await page.locator('#internalSettingsRoot [data-is-tab="usage"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="usage"]').click();
     assert.equal(await page.locator('#innerRequestsAttempted').innerText(),'1');
     assert.equal(await page.locator('#innerRequestsSucceeded').innerText(),'1');
     assert.equal(await page.locator('#innerRequestsFailed').innerText(),'0');
@@ -398,7 +403,9 @@ test('full history TXT export works in all newly selectable languages',async()=>
     await page.locator('#sendButton').click();
     await page.locator('.sidebar [data-screen="settings"]').click();
     for(const locale of ['fr','ar','ja']){
+      await page.locator('#settingsNavigation [data-is-tab="general"]').click();
       await page.locator('#innerLanguage').selectOption(locale);
+      await page.locator('#settingsNavigation [data-is-tab="export"]').click();
       const pending=page.waitForEvent('download');
       await page.locator('#view-settings [data-feature="export"]').click();
       const file=await pending;
@@ -761,6 +768,7 @@ test('blocked new-chat navigation reveals the draft behind Settings or Tools',as
     const composer=page.locator('#messageInput');
     await composer.fill('Черновик на стартовом экране');
     await page.locator('.sidebar [data-screen="settings"]').click();
+    if(await page.locator('#sidebarPrimary[data-action="leave-settings"]').isVisible())await page.locator('#sidebarPrimary').click();
     await page.locator('.sidebar [data-action="new-chat"]').click();
     assert.equal(await page.locator('#view-welcome').isVisible(),true);
     assert.equal(await composer.inputValue(),'Черновик на стартовом экране');
@@ -1070,7 +1078,8 @@ test('public chat key stays hidden in EN and KK',async()=>{
     for(const lang of ['en','kk']){
       await page.locator('#languageToggle').click();
       await page.locator('#languageMenu [data-language="'+lang+'"]').click();
-      await page.locator('.sidebar [data-screen="settings"]').click();
+      if(await page.locator('#sidebarPrimary[data-action="leave-settings"]').isVisible())await page.locator('#sidebarPrimary').click();
+    await page.locator('.sidebar [data-screen="settings"]').click();
       assert.equal(await page.locator('[data-session="ai-access"]').count(),0);
     }
   });
@@ -1193,6 +1202,7 @@ test('long prompt expand labels switch languages without collapsing or changing 
     // 14 supported locales are selected through the internal Settings page.
     await page.locator('.sidebar [data-screen="settings"]').click();
     await page.locator('#innerLanguage').selectOption('de');
+    if(await page.locator('#sidebarPrimary[data-action="leave-settings"]').isVisible())await page.locator('#sidebarPrimary').click();
     await page.locator('#recentChats .session-recent').first().click();
     assert.equal(await toggle.getAttribute('aria-label'),'Mehr anzeigen');
     await toggle.click();
@@ -1200,6 +1210,7 @@ test('long prompt expand labels switch languages without collapsing or changing 
     assert.equal(await bubble.locator('.session-user-text').textContent(),prompt);
     await page.locator('.sidebar [data-screen="settings"]').click();
     await page.locator('#innerLanguage').selectOption('es');
+    if(await page.locator('#sidebarPrimary[data-action="leave-settings"]').isVisible())await page.locator('#sidebarPrimary').click();
     await page.locator('#recentChats .session-recent').first().click();
     assert.equal(await toggle.getAttribute('aria-label'),'Mostrar menos');
   });
@@ -1209,6 +1220,7 @@ test('text size setting updates composer and history text without losing draft',
     const draft='Проверка размера текста в поле ввода';
     await page.locator('#messageInput').fill(draft);
     await page.locator('.sidebar [data-screen="settings"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();
     await page.locator('#fontToggle').click();
     await page.locator('#fontMenu [data-font="large"]').click();
     let size=await page.locator('#messageInput').evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
@@ -1345,9 +1357,9 @@ test('internal settings shell exposes languages, appearance, account and payment
   await withPage(async page=>{
     await page.locator('.sidebar [data-screen="settings"]').click();
     const settings=page.locator('#internalSettingsRoot');
-    assert.equal(await settings.locator('[data-is-tab]').count(),7);
+    assert.equal(await page.locator('#settingsNavigation [data-is-tab]').count(),9);
     assert.equal(await page.locator('#innerLanguage option').count(),18);
-    await settings.locator('[data-is-tab="appearance"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();
     assert.equal(await page.locator('#innerTheme option').count(),10);
     await page.locator('input[name="innerMode"][value="light"]').check();
     assert.equal(await page.locator('body').evaluate(el=>el.classList.contains("light")),true);
@@ -1356,15 +1368,15 @@ test('internal settings shell exposes languages, appearance, account and payment
       input.dispatchEvent(new Event('input',{bubbles:true}));
     });
     assert.equal(await page.locator('body').evaluate(el=>el.style.getPropertyValue('--accent')),'#ff8800');
-    await settings.locator('[data-is-tab="billing"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="billing"]').click();
     assert.match(await settings.innerText(),/•••• •••• •••• ••••/);
     await settings.locator('[data-is-dialog="transactions"]').click();
     assert.equal(await page.locator('#innerSettingsDialog').isVisible(),true);
     assert.match(await page.locator('#innerDialogBody').innerText(),/не подключена/i);
     await page.locator('[data-is-dialog-close]').last().click();
-    await settings.locator('[data-is-tab="general"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="general"]').click();
     await page.locator('#innerLanguage').selectOption('en');
-    assert.equal(await page.locator('#innerSettingsTitle').innerText(),'Internal settings');
+    assert.equal(await page.locator('[data-is-panel="general"] h3').innerText(),'General');
     assert.equal(await page.locator('html').getAttribute('lang'),'en');
     await page.locator('#innerLanguage').selectOption('ar');
     assert.equal(await page.locator('html').getAttribute('dir'),'rtl');
@@ -1378,39 +1390,39 @@ test('internal settings translate account, security and billing details and dial
     await page.locator('.sidebar [data-screen="settings"]').click();
     const root=page.locator('#internalSettingsRoot');
     await page.locator('#innerLanguage').selectOption('en');
-    await root.locator('[data-is-tab="appearance"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();
     assert.equal(await page.locator('#innerTheme option[value="ocean"]').innerText(),'Ocean');
     await root.locator('[data-is-action="reset-appearance"]').click();
     assert.match(await page.locator('#toast').innerText(),/Appearance reset/);
-    await root.locator('[data-is-tab="account"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="account"]').click();
     assert.match(await root.innerText(),/Google sign-in is not connected/);
     assert.match(await root.innerText(),/Email address/);
     assert.match(await root.innerText(),/Not connected/);
-    await root.locator('[data-is-tab="security"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="security"]').click();
     await root.locator('[data-is-dialog="sessions"]').click();
     assert.equal(await page.locator('#innerDialogTitle').innerText(),'Active sessions');
     assert.match(await page.locator('#innerDialogBody').innerText(),/No real session history/);
     await page.locator('[data-is-dialog-close]').last().click();
-    await root.locator('[data-is-tab="billing"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="billing"]').click();
     assert.match(await root.innerText(),/Payments and subscriptions are disabled/);
     await root.locator('[data-is-dialog="transactions"]').click();
     assert.match(await page.locator('#innerDialogBody').innerText(),/no genuine transaction history/);
     await page.locator('[data-is-dialog-close]').last().click();
-    await root.locator('[data-is-tab="general"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="general"]').click();
     await page.locator('#innerLanguage').selectOption('kk');
-    await root.locator('[data-is-tab="appearance"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();
     assert.equal(await page.locator('#innerTheme option[value="forest"]').innerText(),'Орман');
-    await root.locator('[data-is-tab="account"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="account"]').click();
     assert.match(await root.innerText(),/Google арқылы кіру әлі қосылмаған/);
-    await root.locator('[data-is-tab="security"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="security"]').click();
     await root.locator('[data-is-dialog="sessions"]').click();
     assert.match(await page.locator('#innerDialogBody').innerText(),/Әзірге нақты тарих жоқ/);
     await page.locator('[data-is-dialog-close]').last().click();
-    await root.locator('[data-is-tab="general"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="general"]').click();
     await page.locator('#innerLanguage').selectOption('es');
-    await root.locator('[data-is-tab="billing"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="billing"]').click();
     assert.match(await root.innerText(),/Payments and subscriptions are disabled/);
-    await root.locator('[data-is-tab="usage"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="usage"]').click();
     await root.locator('[data-is-dialog="plans"]').click();
     assert.match(await page.locator('#innerDialogBody').innerText(),/Payments and subscriptions|payments are disabled/i);
     await page.locator('[data-is-dialog-close]').last().click();
@@ -1448,9 +1460,11 @@ test('local welcome greeting is not mistaken for a genuine rated AI answer',asyn
 test('font size and reasoning effort persist across reload without restoring chat history',async()=>{
   await withPage(async page=>{
     await page.locator('.sidebar [data-screen="settings"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();
     await page.locator('#fontToggle').click();
     await page.locator('[data-font="large"]').click();
     assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('font-large')),true);
+    if(await page.locator('#sidebarPrimary[data-action="leave-settings"]').isVisible())await page.locator('#sidebarPrimary').click();
     await page.locator('.sidebar [data-screen="tools"]').click();
     await page.locator('#toolGroups [data-feature="tool-16"]').click();
     await page.locator('[data-reason="high"]').click();
@@ -1467,7 +1481,7 @@ test('reset appearance restores original dark mode as well as custom colors',asy
   await withPage(async page=>{
     await page.locator('.sidebar [data-screen="settings"]').click();
     const root=page.locator('#internalSettingsRoot');
-    await root.locator('[data-is-tab="appearance"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();
     await root.locator('input[name="innerMode"][value="light"]').check();
     await root.locator('#innerTheme').selectOption('ocean');
     await root.locator('[data-is-action="reset-appearance"]').click();
@@ -1742,10 +1756,11 @@ test('all three text helpers restore unsent modal drafts and clear them after pr
 test('internal settings font choice applies to readable settings text and modal',async()=>{
   await withPage(async page=>{
     await page.locator('.sidebar [data-screen="settings"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();
     await page.locator('#fontToggle').click();
     await page.locator('#fontMenu [data-font="large"]').click();
     const root=page.locator('#internalSettingsRoot');
-    await root.locator('[data-is-tab="security"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="security"]').click();
     assert.ok(await root.locator('[data-is-panel="security"] .is-row p').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize))>=15);
     await root.locator('[data-is-dialog="sessions"]').click();
     assert.ok(await page.locator('#innerDialogBody').evaluate(el=>parseFloat(getComputedStyle(el).fontSize))>=17);
@@ -1871,7 +1886,7 @@ test('invalid saved theme cannot break appearance initialization',async()=>{
     assert.equal(await page.locator('body').getAttribute('data-kaz-theme'),'kaz');
     assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('light')),true);
     await page.locator('.sidebar [data-screen="settings"]').click();
-    await page.locator('#internalSettingsRoot [data-is-tab="appearance"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();
     assert.equal(await page.locator('#innerTheme').inputValue(),'kaz');
   });
 });
@@ -1906,7 +1921,8 @@ test('returning from settings restores the reading position of the active chat',
     const before=await page.locator('#mainContent').evaluate(el=>el.scrollTop);
     assert.ok(before>0);
     await page.locator('.sidebar [data-screen="settings"]').click();
-    await page.locator('#recentChats .session-recent').first().click();
+    await page.locator('#sidebarPrimary[data-action="leave-settings"]').click();
+    assert.equal(await page.locator('#view-chat').isVisible(),true);
     assert.ok(Math.abs(await page.locator('#mainContent').evaluate(el=>el.scrollTop)-before)<5);
   });
 });
@@ -2004,7 +2020,7 @@ test('active settings section is visibly selected and merged controls stay acces
     await page.locator('#settingsNavigation [data-is-tab="general"]').click();
     await page.locator('#innerLanguage').selectOption('en');
     await page.locator('#settingsNavigation [data-is-tab="personal"]').click();
-    assert.equal(await page.locator('[data-is-panel="personal"] .setting-item h2').first().textContent(),'Personal instructions');
+    assert.equal(await page.locator('[data-is-panel="personal"] .setting-item h2').first().textContent(),'Custom instructions');
   });
 });
 test('copy answer passes original Markdown to the clipboard',async()=>{

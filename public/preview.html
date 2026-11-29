@@ -2034,6 +2034,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const cleaned=name.normalize("NFKC")
       // Remove filename controls only, never edit the exported conversation.
       .replace(/[\\/:*?"<>|\x00-\x1f\x7f-\x9f\u00ad\u034f\u061c\u180e\u200b\u200e\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/gi,"")
+      .replace(/\p{Default_Ignorable_Code_Point}/gu,symbol=>
+        /[\u200c\u200d\ufe00-\ufe0f\u{e0100}-\u{e01ef}\u{e0020}-\u{e007f}]/u.test(symbol)?symbol:"")
       .trim().replace(/^\.+/,"");
     // Filesystems often limit names to 255 UTF-8 bytes. Leave room for both
     // "Kaz-AI-project-" and ".txt", without splitting emoji or accents.
@@ -2049,7 +2051,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   // Build each transcript as Blob parts. Even one huge conversation no longer
   // needs a second complete JavaScript string or a mapped array of all messages.
   const isExportable=chat=>Boolean(chat&&!chat.temporary&&chat.messages.length&&threads.includes(chat));
-  const exportableChats=()=>threads.filter(isExportable);
+  const exportableChats=()=>threads.filter(chat=>!chat.temporary&&chat.messages.length);
   const exportParts=c=>{
     const lang=window.KazI18n?.language||"ru";
     const labels={
@@ -2141,7 +2143,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     // An accidental New Chat click must not destroy an unsent welcome or
     // temporary conversation draft. Saved-chat drafts are kept separately.
     const input=$("#messageInput");
-    if(!allowDiscard&&input?.value.length&&(!selected()||selected().temporary)){
+    const previous=selected();
+    if(!allowDiscard&&input?.value.length&&(!previous||previous.temporary)){
       notify("В поле сообщения есть черновик. Сначала отправьте или очистите его.");
       // Reveal the unsent draft when New Chat was pressed from another screen.
       const destination=selected()?"chat":"welcome";
@@ -2161,7 +2164,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if($("#messageInput").value)drafts.set(current,$("#messageInput").value);
       else drafts.delete(current);
     }
-    welcomeDraft="";welcomeHelperDrafts.clear();
+    // Reopening the same empty welcome composer is not a new conversation.
+    // Keep unsent tool drafts there, but never carry them across privacy modes.
+    const sameWelcome=!previous&&!allowDiscard&&Boolean($("#sessionTemporary")?.checked)===temporary;
+    welcomeDraft="";if(!sameWelcome)welcomeHelperDrafts.clear();
     current=null;
     state.chat=[];state.draftTitle="Новый чат";
     $("#messageInput").value="";
@@ -3135,7 +3141,16 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
               }
             }
           }
-          bubble.scrollIntoView({block:"center"});
+          // A search hit in the clipped part of a long question must actually
+          // become visible. Preserve the user's normal expand/collapse control.
+          const mark=bubble.querySelector(".session-search-hit");
+          const plain=bubble.querySelector(".session-user-text.is-collapsed");
+          const toggle=bubble.querySelector(".session-message-expand");
+          if(mark&&plain&&toggle&&plain.scrollHeight>plain.clientHeight+2){
+            const clip=plain.getBoundingClientRect(),hit=mark.getBoundingClientRect();
+            if(hit.bottom>clip.bottom||hit.top<clip.top){toggle.hidden=false;toggle.click()}
+          }
+          (mark||bubble).scrollIntoView({block:"center"});
         }
       }
       return
@@ -3175,6 +3190,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       notify("Чат перемещён в «Без проекта».");return
     }
     if(action==="delete-chat"&&chat){confirmDialog("Удалить чат?","Сообщения будут удалены из текущей вкладки.",()=>{
+      if(!threads.includes(chat))return;
       if(pending===chat.id){cancelAttempt(abort,"navigation");abort=null;pending=null;pendingReplaceId=null;$("#sessionStop").hidden=true;showStatus("")}
       // A detached confirmation must never delete a different chat.
       if(!removeSessionThread(chat))return;
@@ -3185,7 +3201,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       openDialog("Добавить чат в проект","Выберите проект для переписки.",body=>{
         const select=make("select","session-input");select.setAttribute("aria-label","Проект");
         for(const [value,label] of [[null,"Без проекта"],...projects.map(p=>[p.id,p.name])]){
-          const option=make("option","",label);option.value=value||"";option.selected=(value===chat.projectId);select.append(option);
+          const option=make("option","",label);option.dir="auto";option.value=value||"";option.selected=(value===chat.projectId);select.append(option);
         }
         body.append(select);
         const save=button("Сохранить","dialog-save",null,"session-primary");
@@ -3196,6 +3212,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           if(target&&!projects.some(p=>p.id===target)){
             notify("Проект больше не существует. Выберите другой проект.");return;
           }
+          if(chat.projectId===(target||null)){closeDialog();return}
           chat.projectId=target||null;
           // Rebuild first so closing the dialog can return keyboard focus to
           // the current history action, not a detached old button.
@@ -3230,7 +3247,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         const select=make("select","session-input");
         select.setAttribute("aria-label","Выберите чат для проекта");
         for(const candidate of available){
-          const option=make("option","",candidate.title);option.value=candidate.id;select.append(option);
+          const option=make("option","",candidate.title);option.dir="auto";option.value=candidate.id;select.append(option);
         }
         body.append(select);
         const save=button("Добавить","dialog-save",null,"session-primary");
@@ -3240,6 +3257,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           if(!chosen||chosen.temporary||!projects.includes(project)){
             notify("Чат или проект уже недоступен.");return;
           }
+          if(chosen.projectId===project.id){closeDialog();return}
           chosen.projectId=project.id;renderSessionProjects();renderHistory();closeDialog();
           notify("Чат добавлен в проект.");
         });

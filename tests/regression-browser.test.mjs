@@ -2268,3 +2268,40 @@ test('projects reject invisible reserved characters in duplicate names while kee
     assert.deepEqual((await page.evaluate(()=>window.KazSession.snapshot())).projects.map(p=>p.name),['Работа']);
   });
 });
+
+
+test('search reveals a match inside the clipped part of a long user message',async()=>{
+  await withPage(async page=>{
+    const text='Начало сообщения\n'+('Длинная строка текста\n'.repeat(45))+'УНИКАЛЬНАЯ_КОНЕЧНАЯ_ФРАЗА';
+    await page.locator('#messageInput').fill(text);
+    await page.locator('#sendButton').click();
+    const toggle=page.locator('#chatMessages .session-message-expand');
+    await toggle.waitFor({state:'visible'});
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    await page.locator('#mainNavigation [data-screen="history"]').click();
+    await page.locator('#historySearch').fill('УНИКАЛЬНАЯ_КОНЕЧНАЯ_ФРАЗА');
+    assert.equal(await page.locator('#historyList .session-search-snippet mark').innerText(),'УНИКАЛЬНАЯ_КОНЕЧНАЯ_ФРАЗА');
+    await page.locator('#historyList [data-session="open-chat"]').click();
+    assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+    const mark=page.locator('#chatMessages .session-jump-hit mark');
+    assert.equal(await mark.innerText(),'УНИКАЛЬНАЯ_КОНЕЧНАЯ_ФРАЗА');
+    assert.equal(await page.locator('#chatMessages .session-user-text').textContent(),text);
+    await toggle.click();
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+  });
+});
+
+test('reopening an empty new chat preserves unsent tool draft in the same privacy mode',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    const tool=page.locator('#toolGroups [data-feature="tool-23"]');
+    await tool.click();
+    await page.locator('#sessionBody textarea').fill('Несохранённый исходный текст');
+    await page.locator('#sessionClose').click();
+    await page.locator('.sidebar [data-action="new-chat"]').click();
+    assert.equal((await page.evaluate(()=>window.KazSession.snapshot())).threads.length,0);
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    await tool.click();
+    assert.equal(await page.locator('#sessionBody textarea').inputValue(),'Несохранённый исходный текст');
+  });
+});

@@ -838,6 +838,62 @@
     }
   }
 
+  // Keep each assistant reply with its own question; never omit that question
+  // to fit an unrelated reply. Reserve the latest question before older context.
+  function buildRequestHistory(messages,effort,instructions){
+    const latest=messages.at(-1);
+    if(!latest||latest.role!=="user"||latest.content.length>20000)return null;
+    const payload=messages=>({messages,effort,instructions});
+    const clean=m=>({role:m.role,content:m.content});
+    const history=[clean(latest)];
+    if(requestBytes(payload(history))>50000)return null;
+    const messageBytes=item=>requestBytes(item)+1;
+    function fitAssistantContext(item,limitBytes){
+      const source=item.content;
+      const marker="\n\n[... середина предыдущего ответа сокращена для контекста ...]\n\n";
+      if(limitBytes<500||source.length<200)return null;
+      let low=0,high=Math.min(8000,source.length-1),best=null;
+      while(low<=high){
+        const keep=Math.floor((low+high)/2);
+        const first=Math.ceil(keep*.35),last=keep-first;
+        const prefix=source.slice(0,first).replace(/[\uD800-\uDBFF]$/u,"");
+        const suffix=last?source.slice(-last).replace(/^[\uDC00-\uDFFF]/u,""):"";
+        const compact={role:"assistant",content:prefix+marker+suffix};
+        if(compact.content.length<=20000&&messageBytes(compact)<=limitBytes){
+          best=compact;low=keep+1;
+        }else high=keep-1;
+      }
+      return best?.content.length>=200?best:null;
+    }
+
+    const turns=[];
+    for(const m of messages.slice(0,-1)){
+      if(m.role==="user")turns.push([clean(m)]);
+      else if(m.role==="assistant"&&turns.length&&turns.at(-1).length===1)turns.at(-1).push(clean(m));
+    }
+    // Preserve the original question when possible, as in the previous
+    // context policy. Reserve one slot and its byte cost before older turns.
+    const original=turns.length>=8?turns[0][0]:null;
+    const reserve=original&&original.content.length<=20000&&requestBytes(payload([original,...history]))<=50000?original:null;
+    const fits=items=>requestBytes(payload(reserve?[reserve,...items]:items))<=50000;
+    const max=reserve?15:16;
+    for(let i=turns.length-1;i>=(reserve?1:0)&&history.length<max;i--){
+      const [question,answer]=turns[i];
+      if(question.content.length>20000)continue;
+      const withQuestion=[question,...history];
+      if(!fits(withQuestion))continue;
+      if(answer&&history.length<=max-2){
+        const budget=50000-requestBytes(payload(reserve?[reserve,...withQuestion]:withQuestion));
+        let reply=answer;
+        if(reply.content.length>20000||messageBytes(reply)>budget)reply=fitAssistantContext(answer,Math.min(budget,12000));
+        if(reply&&fits([question,reply,...history])){history.unshift(question,reply);continue}
+      }
+      history.unshift(question);
+    }
+    if(reserve)history.unshift(reserve);
+    return history;
+  }
+
   async function runAI(chat,replaceId=null){
     // Never submit an old conversation when the user is now in another chat.
     if(!threads.includes(chat)||current!==chat.id)return;
@@ -858,59 +914,8 @@
     // Retry hides its own button; focus the visible Stop control, not a hidden element.
     if(previousFocus?.id==="sessionRetry"||previousFocus?.closest("#view-tools"))stop.focus();
     const entireHistory=chat.messages.filter(m=>(m.role==="user"||m.role==="assistant")&&!m.localGreeting&&m.id!==replaceId);
-    const candidates=entireHistory.slice(-15).map(m=>({role:m.role,content:m.content}));
-    // Keep the original task when the conversation becomes long. Never cut
-    // assistant code or mathematical derivations at an arbitrary 4,000 chars.
-    if(entireHistory.length>15&&entireHistory[0]?.role==="user")
-      candidates.unshift({role:"user",content:entireHistory[0].content});
-    // Preserve full recent messages, but do not exceed the server's 50 KB payload cap.
-    // Account for JSON encoding, user instructions and non-ASCII characters.
-    // Count the actual UTF-8 JSON payload, including escaped instructions.
-    // Always reserve space for the newest user question before older context.
-    let budget=50000-requestBytes({messages:[],effort,instructions});
-    const history=[];
-    const messageBytes=item=>requestBytes(item)+1;
-    const latest=candidates.at(-1);
-    if(!latest||latest.role!=="user"||latest.content.length>20000||
-        !latestFits(latest.content)){
-      retryAnswerId=replaceId;
-      showStatus("Запрос слишком большой. Сократите последнее сообщение.",false,true);
-      abort=null;pending=null;pendingReplaceId=null;stop.hidden=true;resizeInput();
-      return;
-    }
-    // Preserve the full answer in the chat. Only the next AI request uses
-    // an explicitly abbreviated context when an older reply is too large.
-    function fitAssistantContext(item,limitBytes){
-      const source=item.content;
-      const marker="\n\n[... середина предыдущего ответа сокращена для контекста ...]\n\n";
-      if(limitBytes<500||source.length<200)return null;
-      let low=0,high=Math.min(8000,source.length-1),best=null;
-      while(low<=high){
-        const keep=Math.floor((low+high)/2);
-        const first=Math.ceil(keep*.35),last=keep-first;
-        const prefix=source.slice(0,first).replace(/[\uD800-\uDBFF]$/u,"");
-        const suffix=last?source.slice(-last).replace(/^[\uDC00-\uDFFF]/u,""):"";
-        const compact={role:"assistant",content:prefix+marker+suffix};
-        if(compact.content.length<=20000&&messageBytes(compact)<=limitBytes){
-          best=compact;low=keep+1;
-        }else high=keep-1;
-      }
-      return best?.content.length>=200?best:null;
-    }
-    for(let i=candidates.length-1;i>=0;i--){
-      let item={role:candidates[i].role,content:candidates[i].content};
-      let bytes=messageBytes(item);
-      if((bytes>budget||item.content.length>20000)&&item.role==="assistant"){
-        const compact=fitAssistantContext(item,Math.min(budget,12000));
-        if(compact){item=compact;bytes=messageBytes(item)}
-      }
-      // The first message needs no comma in the JSON array.
-      const cost=bytes-(history.length===0?1:0);
-      if(cost>budget||item.content.length>20000)continue;
-      history.unshift(item);budget-=cost;
-    }
-    while(history.length>1&&history[0].role!=="user")history.shift();
-    if(!history.length||history.at(-1).role!=="user"||history.at(-1).content!==latest.content){
+    const history=buildRequestHistory(entireHistory,effort,instructions);
+    if(!history){
       retryAnswerId=replaceId;
       showStatus("Запрос слишком большой. Сократите последнее сообщение.",false,true);
       abort=null;pending=null;pendingReplaceId=null;stop.hidden=true;resizeInput();
@@ -1622,10 +1627,16 @@
         return prompt;
       }
       const capacity=make("p","session-helper-capacity");capacity.id="sessionHelperCapacity";capacity.setAttribute("aria-live","polite");
-      field.setAttribute("aria-describedby",capacity.id);
+      const budget=make("output","session-length-count");budget.id="sessionHelperBudget";budget.dir="ltr";budget.setAttribute("aria-live","off");
+      field.setAttribute("aria-describedby",capacity.id+" "+budget.id);
       const updateCapacity=()=>{
         const prompt=buildPrompt(field.value);
-        const tooLong=prompt!==null&&(prompt.length>8000||!latestFits(prompt));
+        const bytes=prompt===null?0:requestBytes({messages:[{role:"user",content:prompt}],effort:state.reason,instructions:personalInstructions});
+        const tooLong=prompt!==null&&(prompt.length>8000||bytes>50000);
+        const lang=window.KazI18n?.language||"ru";
+        let format=n=>n+" B";
+        try{const units=new Intl.NumberFormat(lang,{style:"unit",unit:"byte",unitDisplay:"short"});format=n=>units.format(n)}catch{}
+        budget.textContent=format(bytes)+" / "+format(50000);budget.dataset.bytes=String(bytes);
         capacity.textContent=tooLong?uiText("Текст слишком длинный. Сократите описание."):"";
         capacity.hidden=!tooLong;
         field.setAttribute("aria-invalid",String(tooLong));
@@ -1633,7 +1644,7 @@
         prepare.disabled=tooLong;
       };
       field.addEventListener("input",updateCapacity);languageSelect?.addEventListener("change",updateCapacity);
-      updateCapacity();body.append(capacity);
+      updateCapacity();body.append(budget,capacity);
       const picker=make("input","session-helper-file");picker.type="file";picker.hidden=true;
       picker.accept="text/*,.txt,.md,.csv,.json,.xml,.html,.css,.js,.ts,.py,.java,.kt,.c,.cpp,.h,.hpp,.rs,.go,.sql,.sh,.yaml,.yml,.log";
       const importButton=make("button","session-button",uiText("Загрузить текстовый файл"));importButton.type="button";
@@ -1683,7 +1694,9 @@
         if(!latestFits(prompt)){notify("Запрос слишком большой. Сократите последнее сообщение.");field.focus();return}
         // Never move a prepared draft into a different conversation.
         if(selected()!==owner){closeDialog();return}
-        saved.delete(kind);
+        // Retain the chosen target language, not a second copy of the source.
+        if(languageSelect)saved.set(kind,{text:"",language:languageSelect.value});
+        else saved.delete(kind);
         closeDialog();showScreen(selected()?"chat":"welcome");
         input.value=prompt;resizeInput();input.focus();
         notify("Запрос подготовлен. Проверьте текст и нажмите отправку.");

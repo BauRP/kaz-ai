@@ -1767,6 +1767,14 @@ test('all three text helpers restore unsent modal drafts and clear them after pr
       await page.locator('.sidebar [data-screen="tools"]').click();
       await tool.click();
       assert.equal(await field.inputValue(),'');
+      if(id===22)assert.equal(await page.locator('#sessionBody select').inputValue(),'ja','Keep target language without retaining the source');
+      const size=page.locator('#sessionHelperBudget');
+      const before=Number(await size.getAttribute('data-bytes'));
+      await field.fill('😀'.repeat(20));
+      const after=Number(await size.getAttribute('data-bytes'));
+      assert.equal(after-before,80,'Budget uses UTF-8, not UTF-16 characters');
+      assert.ok((await size.innerText()).includes(' / '));
+      await field.fill('');
       await field.press('Escape');
     }
   });
@@ -2183,6 +2191,37 @@ test('text tools import a UTF-8 file locally without replacing existing text',as
       await page.waitForFunction(()=>!document.querySelector('#sessionBody button.session-button:last-of-type')?.disabled);
       assert.equal(await field.inputValue(),original);
       await field.press('Escape');
+    }
+  });
+});
+
+
+test('context never sends an answer detached from its own question under the byte cap',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    const requests=[];
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname==='/api/chat'){
+        requests.push(route.request().postDataJSON());
+        const text=requests.length===1?'FIRST_REPLY':requests.length===2?'SECOND_REPLY':'FINAL_REPLY';
+        return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text})});
+      }
+      return route.fulfill({status:200,contentType:'text/html',body:html});
+    });
+    await page.goto('https://kaz-ai.test/');
+    const first='😀'.repeat(3900),second='🧪'.repeat(3900),third='🦊'.repeat(3900);
+    for(const [question,reply] of [[first,'FIRST_REPLY'],[second,'SECOND_REPLY'],[third,'FINAL_REPLY']]){
+      await page.locator('#messageInput').fill(question);
+      await page.locator('#sendButton').click();
+      await page.waitForFunction(reply=>[...document.querySelectorAll('.message-assistant .rich-answer')].some(el=>el.textContent===reply),reply);
+    }
+    assert.equal(requests.length,3);
+    const last=requests[2];
+    assert.equal(last.messages.at(-1).content,third);
+    assert.ok(new TextEncoder().encode(JSON.stringify(last)).length<=50000);
+    for(const [question,reply] of [[first,'FIRST_REPLY'],[second,'SECOND_REPLY']]){
+      const index=last.messages.findIndex(m=>m.role==='assistant'&&m.content===reply);
+      if(index>=0)assert.equal(last.messages[index-1]?.content,question);
     }
   });
 });

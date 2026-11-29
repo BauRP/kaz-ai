@@ -1,18 +1,18 @@
 {
   "scope": "23 active directions and 1 completed calculator = 24 directions total. New direction №48: «Расширение экрана». The new responsive direction starts at 0% and this cycle tracks its implemented code separately from old 23-direction totals.",
-  "basis": "2026-11-30: owner restricted this cycle to five unfinished directions >=98%. Chat title, deletion cleanup, search cache, project identity, shared export eligibility; CI 985 stale context assertion corrected. Isolated checks passed; full browser confirmation pending. No new completion claims.",
+  "basis": "2026-11-30: mandatory owner scope 1,3,5,7,45 until complete. CI 986 160/160 unit and 211/212 browser; scoped regressions passed. New edge-case fixes and counter selector repair; new full CI pending.",
   "branch": "main",
   "date": "2026-11-30",
-  "previous": 81.43347826086956,
-  "now": 81.4986956521739,
-  "delta": 0.06521739130432991,
+  "previous": 81.4986956521739,
+  "now": 81.53782608695651,
+  "delta": 0.03913043478262068,
   "groups": [
     {
       "name": "Чаты",
       "count": 10,
-      "previous": 94.461,
-      "now": 94.581,
-      "delta": 0.12000000000000455
+      "previous": 94.581,
+      "now": 94.661,
+      "delta": 0.0799999999999983
     },
     {
       "name": "Интеллект",
@@ -24,9 +24,9 @@
     {
       "name": "Настройки",
       "count": 7,
-      "previous": 91.46857142857142,
-      "now": 91.51142857142857,
-      "delta": 0.04285714285714448
+      "previous": 91.51142857142857,
+      "now": 91.52571428571427,
+      "delta": 0.014285714285705353
     },
     {
       "name": "Экран",
@@ -41,10 +41,10 @@
       "id": 1,
       "name": "Новый чат",
       "group": "Чаты",
-      "previous": 98.4,
-      "now": 99,
-      "delta": 0.5999999999999943,
-      "summary": "Автоматический заголовок пропускает невидимый префикс, исходное сообщение не меняется.",
+      "previous": 99,
+      "now": 99.4,
+      "delta": 0.4000000000000057,
+      "summary": "Повторное открытие пустого нового чата сохраняет черновики инструментов в том же режиме приватности.",
       "status": "in_progress"
     },
     {
@@ -64,7 +64,7 @@
       "previous": 99.99,
       "now": 99.99,
       "delta": 0,
-      "summary": "Кэш последнего поиска по сообщению инвалидируется при изменении текста, очищается при удалении.",
+      "summary": "Переход к совпадению раскрывает скрытый фрагмент длинного сообщения и прокручивает до подсветки.",
       "status": "in_progress"
     },
     {
@@ -81,10 +81,10 @@
       "id": 5,
       "name": "Удалить чат",
       "group": "Чаты",
-      "previous": 98.62,
-      "now": 99.22,
-      "delta": 0.5999999999999943,
-      "summary": "Единый путь удаления очищает черновики, позиции чтения, кэш поиска и состояние повторов.",
+      "previous": 99.22,
+      "now": 99.62,
+      "delta": 0.4000000000000057,
+      "summary": "Проверка существования чата до отмены запроса и удаления защищает от устаревшего подтверждения.",
       "status": "in_progress"
     },
     {
@@ -104,7 +104,7 @@
       "previous": 99.99,
       "now": 99.99,
       "delta": 0,
-      "summary": "Сравнение имён папок исключает дополнительные невидимые управляющие символы, сохраняет значимые соединители.",
+      "summary": "Названия вариантов в списках имеют автоматическое направление письма; повторное назначение не перестраивает интерфейс.",
       "status": "in_progress"
     },
     {
@@ -241,10 +241,10 @@
       "id": 45,
       "name": "Экспорт истории",
       "group": "Настройки",
-      "previous": 99.5,
-      "now": 99.8,
-      "delta": 0.29999999999999716,
-      "summary": "Единое правило доступности экспорта для счётчиков, отдельных чатов, проектов и всей истории.",
+      "previous": 99.8,
+      "now": 99.9,
+      "delta": 0.10000000000000853,
+      "summary": "Дополнительные невидимые символы удаляются только из имени файла; линейная фильтрация экспорта.",
       "status": "in_progress"
     },
     {
@@ -285,7 +285,7 @@
       "status": "completed"
     }
   ],
-  "overall_previous": 82.20708333333333,
-  "overall_now": 82.26958333333332,
-  "overall_delta": 0.06249999999998579
+  "overall_previous": 82.26958333333332,
+  "overall_now": 82.30708333333332,
+  "overall_delta": 0.037500000000008527
 }

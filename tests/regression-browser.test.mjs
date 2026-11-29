@@ -1960,7 +1960,8 @@ test('text helpers and instructions show exact existing character limits',async(
       await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click();
       const field=page.locator('#sessionBody textarea');
       await field.fill('  abc\n');
-      assert.equal(await page.locator('#sessionBody .session-length-count').textContent(),'6 / '+(id===40?2000:7800));
+      assert.equal(await page.locator('#sessionBody .session-length-count:not(#sessionHelperBudget)').textContent(),'6 / '+(id===40?2000:7800));
+      assert.equal(await page.locator('#sessionHelperBudget').count(),id===40?0:1);
       await field.press('Escape');
     }
   });

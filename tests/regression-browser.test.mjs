@@ -2730,3 +2730,63 @@ test('streaming and stopped previews retain the effort actually used by the requ
     assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);
   });
 });
+
+
+test('formatted text keeps hard breaks, literal code delimiters and all model table cells',async()=>{
+  await withPage(async page=>{
+    const result=await page.evaluate(()=>{
+      const ticks=String.fromCharCode(96);
+      const root=window.KazFormat.render('## C#\n\nName: A  \nAddress: B\\\nSignature: C\n\n'+ticks+ticks+' a'+ticks+'b '+ticks+ticks+'\n\n| A | B |\n|---|---|\n| one | two | extra |');
+      return {title:root.querySelector('h2').textContent,breaks:root.querySelectorAll('p br').length,inline:root.querySelector('.answer-inline-code').textContent,cells:[...root.querySelectorAll('td')].map(el=>el.textContent)};
+    });
+    assert.equal(result.title,'C#');
+    assert.equal(result.breaks,2);
+    assert.equal(result.inline,'a'+String.fromCharCode(96)+'b');
+    assert.deepEqual(result.cells,['one','two','extra']);
+  });
+});
+
+test('retry controls are disabled during replacement and restored after cancellation',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    await page.route('https://kaz-ai.test/**',route=>route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.addInitScript(()=>{
+      const original=window.fetch.bind(window);let calls=0;
+      window.fetch=(url,options)=>{
+        if(!String(url).endsWith('/api/chat'))return original(url,options);
+        if(++calls===1)return Promise.resolve(new Response(JSON.stringify({text:'Original answer'}),{headers:{'content-type':'application/json'}}));
+        return Promise.resolve(new Response(new ReadableStream({start(controller){
+          controller.enqueue(new TextEncoder().encode('data: {"response":"Replacement fragment"}\n\n'));
+          options.signal.addEventListener('abort',()=>controller.error(new DOMException('Aborted','AbortError')),{once:true});
+        }}),{headers:{'content-type':'text/event-stream'}}));
+      };
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('Question');
+    await page.locator('#sendButton').click();
+    const retry=page.locator('#chatMessages [data-session="retry-answer"]');
+    await retry.waitFor();
+    await retry.click();
+    assert.equal(await retry.isDisabled(),true);
+    await page.locator('#sessionStop').click();
+    assert.equal(await retry.isEnabled(),true);
+    assert.match(await page.locator('#chatMessages').innerText(),/Original answer/);
+  });
+});
+
+test('a delta after the final reviewed result cannot be saved as a completed answer',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    const body='event: final\ndata: {"text":"Reviewed result"}\n\ndata: {"response":"INVALID_LATE_DELTA"}\n\nevent: done\ndata: {}\n\n';
+    await page.route('https://kaz-ai.test/**',route=>new URL(route.request().url()).pathname==='/api/chat'
+      ?route.fulfill({status:200,contentType:'text/event-stream',body})
+      :route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('Question');
+    await page.locator('#sendButton').click();
+    await page.locator('#sessionRetry').waitFor({state:'visible'});
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);
+    assert.match(await page.locator('#chatMessages').innerText(),/Reviewed result/);
+    assert.doesNotMatch(await page.locator('#chatMessages').innerText(),/INVALID_LATE_DELTA/);
+  });
+});

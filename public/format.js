@@ -46,8 +46,25 @@
         if(end>i+1&&end-i<1600){flush();p.append(math(s.slice(i+1,end)));i=end+1;continue}
       }
       if(s[i]===bt){
-        const end=s.indexOf(bt,i+1);
-        if(end>i+1){flush();const c=node("code","answer-inline-code");c.textContent=s.slice(i+1,end);p.append(c);i=end+1;continue}
+        // Match the entire delimiter, so code containing a literal backtick
+        // can be represented by a longer Markdown delimiter.
+        let openEnd=i+1;
+        while(s[openEnd]===bt)openEnd++;
+        const length=openEnd-i;
+        let end=s.indexOf(bt,openEnd);
+        while(end>=0){
+          let closeEnd=end+1;
+          while(s[closeEnd]===bt)closeEnd++;
+          if(closeEnd-end===length){
+            flush();const c=node("code","answer-inline-code");
+            let value=s.slice(openEnd,end);
+            if(value.startsWith(" ")&&value.endsWith(" ")&&value.trim())value=value.slice(1,-1);
+            c.textContent=value;p.append(c);i=closeEnd;break;
+          }
+          end=s.indexOf(bt,closeEnd);
+        }
+        if(end>=0)continue;
+        plain+=s.slice(i,openEnd);i=openEnd;continue;
       }
       if(s[i]==="["&&depth<3){
         const m=s.indexOf("](",i+1),end=m>=0?s.indexOf(")",m+2):-1;
@@ -62,7 +79,7 @@
     }
     flush();
   }
-  const head=l=>/^\s{0,3}(#{1,4})\s+(.+?)\s*#*\s*$/.exec(l);
+  const head=l=>/^\s{0,3}(#{1,4})\s+(.+?)(?:\s+#+)?\s*$/.exec(l);
   const fence=l=>new RegExp("^\\s{0,3}("+bt+"{3,}|~{3,})(.*)$").exec(l);
   const rule=l=>/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(l);
   const item=l=>/^\s{0,6}(?:[-*+]\s+|\d+[.)]\s+)/.test(l);
@@ -113,14 +130,23 @@
     scroll.dataset.formatAria="Прокручиваемая таблица";
     scroll.setAttribute("aria-label",window.KazI18n?.translate?.(scroll.dataset.formatAria)||scroll.dataset.formatAria);
     const t=node("table","answer-table"),thead=node("thead"),tbody=node("tbody"),row=node("tr"),headers=cells(lines[0]),aligns=cells(lines[1]);
+    const bodyCells=lines.slice(2).map(cells);
+    const columnCount=Math.max(headers.length,aligns.length,...bodyCells.map(values=>values.length));
+    // Avoid silently dropping data when a model emits extra columns. Bound
+    // the DOM for malformed tables and preserve the complete literal text.
+    if(columnCount>64){
+      const literal=node("pre","answer-plain-fallback");
+      literal.textContent=lines.join("\n");return literal;
+    }
+    while(headers.length<columnCount)headers.push("");
     headers.forEach((h,i)=>{const th=node("th");th.scope="col";
       if(aligns[i]?.startsWith(":")&&aligns[i]?.endsWith(":"))th.style.textAlign="center";
       else if(aligns[i]?.endsWith(":"))th.style.textAlign="right";
       inline(th,h);row.append(th);
     });
     thead.append(row);t.append(thead);
-    for(const line of lines.slice(2)){
-      const r=node("tr"),values=cells(line);
+    for(const values of bodyCells){
+      const r=node("tr");
       for(let i=0;i<headers.length;i++){
         const td=node("td");
         if(aligns[i]?.startsWith(":")&&aligns[i]?.endsWith(":"))td.style.textAlign="center";
@@ -202,7 +228,18 @@
       }
       const para=[line];i++;
       while(i<ls.length&&!special(ls[i])&&!(ls[i].includes("|")&&ls[i+1]&&separator(ls[i+1])))para.push(ls[i++]);
-      const p=node("p","answer-paragraph");inline(p,para.join(" "));root.append(p);
+      const p=node("p","answer-paragraph");
+      // Markdown hard breaks are meaningful in translations, addresses and
+      // document signatures. Ordinary wrapped prose still forms one paragraph.
+      let part="";
+      for(let j=0;j<para.length;j++){
+        const line=para[j],hard=j<para.length-1&&(/ {2,}$/u.test(line)||line.endsWith("\\"));
+        part+=hard?line.replace(/(?: {2,}|\\)$/u,""):line;
+        if(hard){inline(p,part);p.append(node("br"));part=""}
+        else if(j<para.length-1)part+=" ";
+      }
+      if(part)inline(p,part);
+      root.append(p);
     }
   }
   function render(value){

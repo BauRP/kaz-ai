@@ -1619,8 +1619,25 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         if(end>i+1&&end-i<1600){flush();p.append(math(s.slice(i+1,end)));i=end+1;continue}
       }
       if(s[i]===bt){
-        const end=s.indexOf(bt,i+1);
-        if(end>i+1){flush();const c=node("code","answer-inline-code");c.textContent=s.slice(i+1,end);p.append(c);i=end+1;continue}
+        // Match the entire delimiter, so code containing a literal backtick
+        // can be represented by a longer Markdown delimiter.
+        let openEnd=i+1;
+        while(s[openEnd]===bt)openEnd++;
+        const length=openEnd-i;
+        let end=s.indexOf(bt,openEnd);
+        while(end>=0){
+          let closeEnd=end+1;
+          while(s[closeEnd]===bt)closeEnd++;
+          if(closeEnd-end===length){
+            flush();const c=node("code","answer-inline-code");
+            let value=s.slice(openEnd,end);
+            if(value.startsWith(" ")&&value.endsWith(" ")&&value.trim())value=value.slice(1,-1);
+            c.textContent=value;p.append(c);i=closeEnd;break;
+          }
+          end=s.indexOf(bt,closeEnd);
+        }
+        if(end>=0)continue;
+        plain+=s.slice(i,openEnd);i=openEnd;continue;
       }
       if(s[i]==="["&&depth<3){
         const m=s.indexOf("](",i+1),end=m>=0?s.indexOf(")",m+2):-1;
@@ -1635,7 +1652,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     }
     flush();
   }
-  const head=l=>/^\s{0,3}(#{1,4})\s+(.+?)\s*#*\s*$/.exec(l);
+  const head=l=>/^\s{0,3}(#{1,4})\s+(.+?)(?:\s+#+)?\s*$/.exec(l);
   const fence=l=>new RegExp("^\\s{0,3}("+bt+"{3,}|~{3,})(.*)$").exec(l);
   const rule=l=>/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(l);
   const item=l=>/^\s{0,6}(?:[-*+]\s+|\d+[.)]\s+)/.test(l);
@@ -1686,14 +1703,23 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     scroll.dataset.formatAria="Прокручиваемая таблица";
     scroll.setAttribute("aria-label",window.KazI18n?.translate?.(scroll.dataset.formatAria)||scroll.dataset.formatAria);
     const t=node("table","answer-table"),thead=node("thead"),tbody=node("tbody"),row=node("tr"),headers=cells(lines[0]),aligns=cells(lines[1]);
+    const bodyCells=lines.slice(2).map(cells);
+    const columnCount=Math.max(headers.length,aligns.length,...bodyCells.map(values=>values.length));
+    // Avoid silently dropping data when a model emits extra columns. Bound
+    // the DOM for malformed tables and preserve the complete literal text.
+    if(columnCount>64){
+      const literal=node("pre","answer-plain-fallback");
+      literal.textContent=lines.join("\n");return literal;
+    }
+    while(headers.length<columnCount)headers.push("");
     headers.forEach((h,i)=>{const th=node("th");th.scope="col";
       if(aligns[i]?.startsWith(":")&&aligns[i]?.endsWith(":"))th.style.textAlign="center";
       else if(aligns[i]?.endsWith(":"))th.style.textAlign="right";
       inline(th,h);row.append(th);
     });
     thead.append(row);t.append(thead);
-    for(const line of lines.slice(2)){
-      const r=node("tr"),values=cells(line);
+    for(const values of bodyCells){
+      const r=node("tr");
       for(let i=0;i<headers.length;i++){
         const td=node("td");
         if(aligns[i]?.startsWith(":")&&aligns[i]?.endsWith(":"))td.style.textAlign="center";
@@ -1775,7 +1801,18 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       }
       const para=[line];i++;
       while(i<ls.length&&!special(ls[i])&&!(ls[i].includes("|")&&ls[i+1]&&separator(ls[i+1])))para.push(ls[i++]);
-      const p=node("p","answer-paragraph");inline(p,para.join(" "));root.append(p);
+      const p=node("p","answer-paragraph");
+      // Markdown hard breaks are meaningful in translations, addresses and
+      // document signatures. Ordinary wrapped prose still forms one paragraph.
+      let part="";
+      for(let j=0;j<para.length;j++){
+        const line=para[j],hard=j<para.length-1&&(/ {2,}$/u.test(line)||line.endsWith("\\"));
+        part+=hard?line.replace(/(?: {2,}|\\)$/u,""):line;
+        if(hard){inline(p,part);p.append(node("br"));part=""}
+        else if(j<para.length-1)part+=" ";
+      }
+      if(part)inline(p,part);
+      root.append(p);
     }
   }
   function render(value){
@@ -2096,7 +2133,15 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     showStatus(saved.text,saved.quota,true,false);
   }
   const baseResizeInput=resizeInput;
-  resizeInput=function(){baseResizeInput();if(abort)$("#sendButton").disabled=true};
+  function refreshRetryControls(){
+    for(const control of document.querySelectorAll('#chatMessages [data-session="retry-answer"]')){
+      const eligible=control.dataset.retryEligible==="true";
+      control.disabled=Boolean(abort)||!eligible;
+      control.title=!eligible?uiText("Повторить можно только последний ответ.")
+        :abort?uiText("Дождитесь завершения текущего запроса."):"";
+    }
+  }
+  resizeInput=function(){baseResizeInput();if(abort)$("#sendButton").disabled=true;refreshRetryControls()};
   const baseRenderChat=renderChat;
   const baseRenderTools=renderTools;
   const baseShowScreen=showScreen;
@@ -2632,8 +2677,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         // Keep the existing control but clearly disable actions that cannot run.
         // Older answers cannot be regenerated without discarding later turns.
         const canRetry=i===chat.messages.length-1&&chat.messages[i-1]?.role==="user";
-        retry.disabled=!canRetry;
+        retry.dataset.retryEligible=String(canRetry);
+        retry.disabled=!canRetry||Boolean(abort);
         if(!canRetry)retry.title=uiText("Повторить можно только последний ответ.");
+        else if(abort)retry.title=uiText("Дождитесь завершения текущего запроса.");
         actions.append(retry);
         bubble.append(actions);
       }
@@ -2727,7 +2774,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   async function readAIStream(response,onText){
     const reader=response.body?.getReader();
     if(!reader)throw new Error("STREAM_UNAVAILABLE");
-    let buffer="",output="",preview="",finished=false,ended=false;
+    let buffer="",output="",preview="",finished=false,ended=false,finalReceived=false;
     const decoder=new TextDecoder("utf-8",{fatal:true});
     const decodeChunk=(value,options)=>{
       try{return decoder.decode(value,options)}catch{
@@ -2767,6 +2814,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
             continue;
           }
           if(event==="preview"){
+            if(finalReceived){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
             // Preliminary model work remains visible while the optional audit
             // runs. The final event replaces this preview in the saved chat.
             if(typeof packet?.text==="string"&&packet.text.trim()){
@@ -2777,6 +2825,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
             continue;
           }
           if(event==="final"){
+            if(finalReceived){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
+            finalReceived=true;
             if(typeof packet?.text!=="string"||!packet.text.trim())throw new Error("EMPTY_RESPONSE");
             if(packet.text.length>500000){const error=new Error("STREAM_TOO_LONG");error.code="STREAM_TOO_LONG";throw error}
             output=packet.text;preview="";
@@ -2784,6 +2834,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
             continue;
           }
           if(event==="review"){
+            if(finalReceived){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
             const review=typeof packet?.text==="string"?packet.text.slice(0,4500):"";
             if(review){output+="\n\n---\n\n### Независимая проверка доказательства\n\n"+review;if(output.length>500000){const error=new Error("STREAM_TOO_LONG");error.code="STREAM_TOO_LONG";throw error}onText(output)}
             continue;
@@ -2799,6 +2850,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
             typeof packet?.choices?.[0]?.delta?.content==="string"?packet.choices[0].delta.content:
             packet?.type==="response.output_text.delta"&&typeof packet.delta==="string"?packet.delta:"";
           if(delta){
+            if(finalReceived){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
             output+=delta;
             if(output.length>500000){const error=new Error("STREAM_TOO_LONG");error.code="STREAM_TOO_LONG";throw error}
             onText(output);
@@ -2916,9 +2968,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     // Do not stop complex inference after an arbitrary 45 seconds.
     // The user retains the explicit Stop button.
     const stop=$("#sessionStop");stop.hidden=false;$("#sendButton").disabled=true;
+    refreshRetryControls();
     showStatus("Анализирую запрос…");
     // Retry hides its own button; focus the visible Stop control, not a hidden element.
-    if(previousFocus?.id==="sessionRetry"||previousFocus?.closest("#view-tools"))stop.focus();
+    if(previousFocus?.id==="sessionRetry"||previousFocus?.dataset.session==="retry-answer"||previousFocus?.closest("#view-tools"))stop.focus();
     const entireHistory=chat.messages.filter(m=>(m.role==="user"||m.role==="assistant")&&!m.localGreeting&&!(m.role==="user"&&isMotherName(m.content))&&m.id!==replaceId);
     const history=buildRequestHistory(entireHistory,effort,instructions);
     if(!history){
@@ -4033,8 +4086,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     }
     for(const control of document.querySelectorAll('#chatMessages [data-session="retry-answer"]')){
       control.textContent=uiText("Повторить ответ");
-      if(control.disabled)control.title=uiText("Повторить можно только последний ответ.");
     }
+    refreshRetryControls();
     for(const [action,label] of [["copy-answer","Скопировать текст"],["download-answer","Скачать ответ"]])
       for(const control of document.querySelectorAll('#chatMessages [data-session="'+action+'"]'))control.textContent=uiText(label);
     for(const level of document.querySelectorAll("#chatMessages .session-answer-effort")){

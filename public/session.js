@@ -189,7 +189,15 @@
     showStatus(saved.text,saved.quota,true,false);
   }
   const baseResizeInput=resizeInput;
-  resizeInput=function(){baseResizeInput();if(abort)$("#sendButton").disabled=true};
+  function refreshRetryControls(){
+    for(const control of document.querySelectorAll('#chatMessages [data-session="retry-answer"]')){
+      const eligible=control.dataset.retryEligible==="true";
+      control.disabled=Boolean(abort)||!eligible;
+      control.title=!eligible?uiText("Повторить можно только последний ответ.")
+        :abort?uiText("Дождитесь завершения текущего запроса."):"";
+    }
+  }
+  resizeInput=function(){baseResizeInput();if(abort)$("#sendButton").disabled=true;refreshRetryControls()};
   const baseRenderChat=renderChat;
   const baseRenderTools=renderTools;
   const baseShowScreen=showScreen;
@@ -725,8 +733,10 @@
         // Keep the existing control but clearly disable actions that cannot run.
         // Older answers cannot be regenerated without discarding later turns.
         const canRetry=i===chat.messages.length-1&&chat.messages[i-1]?.role==="user";
-        retry.disabled=!canRetry;
+        retry.dataset.retryEligible=String(canRetry);
+        retry.disabled=!canRetry||Boolean(abort);
         if(!canRetry)retry.title=uiText("Повторить можно только последний ответ.");
+        else if(abort)retry.title=uiText("Дождитесь завершения текущего запроса.");
         actions.append(retry);
         bubble.append(actions);
       }
@@ -820,7 +830,7 @@
   async function readAIStream(response,onText){
     const reader=response.body?.getReader();
     if(!reader)throw new Error("STREAM_UNAVAILABLE");
-    let buffer="",output="",preview="",finished=false,ended=false;
+    let buffer="",output="",preview="",finished=false,ended=false,finalReceived=false;
     const decoder=new TextDecoder("utf-8",{fatal:true});
     const decodeChunk=(value,options)=>{
       try{return decoder.decode(value,options)}catch{
@@ -860,6 +870,7 @@
             continue;
           }
           if(event==="preview"){
+            if(finalReceived){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
             // Preliminary model work remains visible while the optional audit
             // runs. The final event replaces this preview in the saved chat.
             if(typeof packet?.text==="string"&&packet.text.trim()){
@@ -870,6 +881,8 @@
             continue;
           }
           if(event==="final"){
+            if(finalReceived){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
+            finalReceived=true;
             if(typeof packet?.text!=="string"||!packet.text.trim())throw new Error("EMPTY_RESPONSE");
             if(packet.text.length>500000){const error=new Error("STREAM_TOO_LONG");error.code="STREAM_TOO_LONG";throw error}
             output=packet.text;preview="";
@@ -877,6 +890,7 @@
             continue;
           }
           if(event==="review"){
+            if(finalReceived){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
             const review=typeof packet?.text==="string"?packet.text.slice(0,4500):"";
             if(review){output+="\n\n---\n\n### Независимая проверка доказательства\n\n"+review;if(output.length>500000){const error=new Error("STREAM_TOO_LONG");error.code="STREAM_TOO_LONG";throw error}onText(output)}
             continue;
@@ -892,6 +906,7 @@
             typeof packet?.choices?.[0]?.delta?.content==="string"?packet.choices[0].delta.content:
             packet?.type==="response.output_text.delta"&&typeof packet.delta==="string"?packet.delta:"";
           if(delta){
+            if(finalReceived){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
             output+=delta;
             if(output.length>500000){const error=new Error("STREAM_TOO_LONG");error.code="STREAM_TOO_LONG";throw error}
             onText(output);
@@ -1009,9 +1024,10 @@
     // Do not stop complex inference after an arbitrary 45 seconds.
     // The user retains the explicit Stop button.
     const stop=$("#sessionStop");stop.hidden=false;$("#sendButton").disabled=true;
+    refreshRetryControls();
     showStatus("Анализирую запрос…");
     // Retry hides its own button; focus the visible Stop control, not a hidden element.
-    if(previousFocus?.id==="sessionRetry"||previousFocus?.closest("#view-tools"))stop.focus();
+    if(previousFocus?.id==="sessionRetry"||previousFocus?.dataset.session==="retry-answer"||previousFocus?.closest("#view-tools"))stop.focus();
     const entireHistory=chat.messages.filter(m=>(m.role==="user"||m.role==="assistant")&&!m.localGreeting&&!(m.role==="user"&&isMotherName(m.content))&&m.id!==replaceId);
     const history=buildRequestHistory(entireHistory,effort,instructions);
     if(!history){
@@ -2126,8 +2142,8 @@
     }
     for(const control of document.querySelectorAll('#chatMessages [data-session="retry-answer"]')){
       control.textContent=uiText("Повторить ответ");
-      if(control.disabled)control.title=uiText("Повторить можно только последний ответ.");
     }
+    refreshRetryControls();
     for(const [action,label] of [["copy-answer","Скопировать текст"],["download-answer","Скачать ответ"]])
       for(const control of document.querySelectorAll('#chatMessages [data-session="'+action+'"]'))control.textContent=uiText(label);
     for(const level of document.querySelectorAll("#chatMessages .session-answer-effort")){

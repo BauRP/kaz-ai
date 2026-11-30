@@ -166,7 +166,11 @@
       bar.append(save);
     }
     section.append(bar);
-    const pre=node("pre"),inside=node("code");inside.textContent=value;pre.append(inside);section.append(pre);return section;
+    const pre=node("pre"),inside=node("code");
+    // Give keyboard users access to the horizontal scroll without altering code.
+    pre.tabIndex=0;pre.setAttribute("role","region");
+    pre.dataset.formatAria="Код";pre.setAttribute("aria-label",window.KazI18n?.translate?.("Код")||"Код");
+    inside.textContent=value;pre.append(inside);section.append(pre);return section;
   }
   function table(lines){
     const scroll=node("div","answer-table-scroll");scroll.tabIndex=0;
@@ -212,7 +216,9 @@
       if(f){
         const marker=f[1],label=f[2].trim().split(/\s/)[0].slice(0,32),body=[];
         i++;
-        while(i<ls.length&&!(ls[i].trim().startsWith(marker[0].repeat(marker.length))&&[...ls[i].trim()].every(c=>c===marker[0])))body.push(ls[i++]);
+        // An indented fence inside source code is content, not a closing marker.
+        const closing=new RegExp("^ {0,3}"+marker[0]+"{"+marker.length+",}[ \\t]*$");
+        while(i<ls.length&&!closing.test(ls[i]))body.push(ls[i++]);
         const closed=i<ls.length;
         if(closed)i++;
         root.append(code(label,body.join("\n"),options,closed));continue;

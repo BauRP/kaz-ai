@@ -1024,6 +1024,7 @@
     // must not consume space or displace the active text task header.
     const taskStart=messages.findLastIndex(m=>m.role==="user"&&isExplicitTextTask(m.content));
     if(taskStart>0)messages=messages.slice(taskStart);
+    const fullMode=resolveHelperMode(messages);
     const latest=messages.at(-1);
     if(!latest||latest.role!=="user"||latest.content.length>20000)return null;
     const payload=messages=>({messages,effort,instructions});
@@ -1083,6 +1084,18 @@
       }
       history.unshift(reserve);
     }
+    // The byte/turn limit can hide an intervening topic change while keeping
+    // the old tool header. Never let compression resurrect a retired mode.
+    const packedMode=resolveHelperMode(history);
+    if(packedMode&&!fullMode){
+      const start=messages.findLastIndex(m=>m.role==="user"&&helperKind(m.content));
+      const kind=helperKind(messages[start]?.content);
+      const boundary=messages.findIndex((m,index)=>index>start&&m.role==="user"&&!isHelperRevision(m.content,kind));
+      if(boundary>start)return buildRequestHistory(messages.slice(boundary),effort,instructions);
+    }
+    // A revision without its original source is not a valid tool request.
+    // Report the size limit rather than sending a misleading standalone edit.
+    if(fullMode&&packedMode!==fullMode)return null;
     return history;
   }
 

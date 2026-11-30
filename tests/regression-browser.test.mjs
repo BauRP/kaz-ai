@@ -2932,3 +2932,55 @@ test('client and Worker use the same text task revision classifier',()=>{
   const extract=(source,end)=>source.slice(source.indexOf('function helperKind(question)'),source.indexOf(end)).trim().split('\n').map(line=>line.trim()).join('\n');
   assert.equal(extract(client,'const isExplicitTextTask='),extract(server,'function auditKind(input)'));
 });
+
+test('context compression never resurrects a retired text tool mode',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8'),requests=[];
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      requests.push(route.request().postDataJSON());
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:'**Reply '+requests.length+'**'})});
+    });
+    await page.goto('https://kaz-ai.test/');
+    let expected=0;
+    const send=async text=>{
+      expected++;
+      await page.locator('#messageInput').fill(text);
+      await page.locator('#sendButton').click();
+      await page.waitForFunction(n=>document.querySelectorAll('#chatMessages .rich-answer').length===n,expected);
+      await page.waitForFunction(()=>document.querySelector('#sessionStop')?.hidden===true);
+    };
+    const task='Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.\n\nOriginal source';
+    await send(task);
+    await send('New topic about a garden');
+    for(let i=0;i<9;i++)await send('Make it shorter');
+    const last=requests.at(-1);
+    assert.equal(last.messages.at(-1).content,'Make it shorter');
+    assert.ok(last.messages.length<=16);
+    assert.ok(new TextEncoder().encode(JSON.stringify(last)).length<=50000);
+    assert.ok(!last.messages.some(m=>m.content===task)||last.messages.some(m=>m.content==='New topic about a garden'));
+    assert.equal(await page.locator('#chatMessages .rich-answer').last().locator('strong').textContent(),'Reply 11');
+    assert.equal(await page.locator('#chatMessages .rich-answer').first().textContent(),'**Reply 1**');
+  });
+});
+test('indented code fence is preserved and code scroll region is keyboard accessible',async()=>{
+  await withPage(async page=>{
+    const result=await page.evaluate(()=>{
+      const tick=String.fromCharCode(96).repeat(3),source='first\n    '+tick+'\nlast';
+      const root=window.KazFormat.render(tick+'text\n'+source+'\n'+tick,{downloadCode:()=>{}});
+      document.body.append(root);
+      const pre=root.querySelector('pre');
+      pre.focus();
+      const focused=document.activeElement===pre;
+      window.KazI18n.set('en');window.KazFormat.refreshLabels(root);
+      const value={text:pre.textContent,downloads:root.querySelectorAll('.answer-code-download').length,focused,label:pre.getAttribute('aria-label'),role:pre.getAttribute('role')};
+      root.remove();
+      return value;
+    });
+    assert.equal(result.text,'first\n    '+String.fromCharCode(96).repeat(3)+'\nlast');
+    assert.equal(result.downloads,1);
+    assert.equal(result.focused,true);
+    assert.equal(result.label,'Code');
+    assert.equal(result.role,'region');
+  });
+});

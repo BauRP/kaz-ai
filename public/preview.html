@@ -924,6 +924,7 @@ body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .sidebar{background:var(--panel
 
 /* Long generated tables must remain keyboard-scrollable within the answer. */
 .rich-answer .answer-table-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rich-answer .answer-code-block pre:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .rich-answer .answer-table td,.rich-answer .answer-table th{overflow-wrap:anywhere}
 .font-large .rich-answer .answer-code-copy{font-size:15px}
 .font-small .rich-answer .answer-code-copy{font-size:12px}
@@ -1751,7 +1752,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       bar.append(save);
     }
     section.append(bar);
-    const pre=node("pre"),inside=node("code");inside.textContent=value;pre.append(inside);section.append(pre);return section;
+    const pre=node("pre"),inside=node("code");
+    // Give keyboard users access to the horizontal scroll without altering code.
+    pre.tabIndex=0;pre.setAttribute("role","region");
+    pre.dataset.formatAria="Код";pre.setAttribute("aria-label",window.KazI18n?.translate?.("Код")||"Код");
+    inside.textContent=value;pre.append(inside);section.append(pre);return section;
   }
   function table(lines){
     const scroll=node("div","answer-table-scroll");scroll.tabIndex=0;
@@ -1797,7 +1802,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(f){
         const marker=f[1],label=f[2].trim().split(/\s/)[0].slice(0,32),body=[];
         i++;
-        while(i<ls.length&&!(ls[i].trim().startsWith(marker[0].repeat(marker.length))&&[...ls[i].trim()].every(c=>c===marker[0])))body.push(ls[i++]);
+        // An indented fence inside source code is content, not a closing marker.
+        const closing=new RegExp("^ {0,3}"+marker[0]+"{"+marker.length+",}[ \\t]*$");
+        while(i<ls.length&&!closing.test(ls[i]))body.push(ls[i++]);
         const closed=i<ls.length;
         if(closed)i++;
         root.append(code(label,body.join("\n"),options,closed));continue;
@@ -3030,6 +3037,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     // must not consume space or displace the active text task header.
     const taskStart=messages.findLastIndex(m=>m.role==="user"&&isExplicitTextTask(m.content));
     if(taskStart>0)messages=messages.slice(taskStart);
+    const fullMode=resolveHelperMode(messages);
     const latest=messages.at(-1);
     if(!latest||latest.role!=="user"||latest.content.length>20000)return null;
     const payload=messages=>({messages,effort,instructions});
@@ -3089,6 +3097,18 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       }
       history.unshift(reserve);
     }
+    // The byte/turn limit can hide an intervening topic change while keeping
+    // the old tool header. Never let compression resurrect a retired mode.
+    const packedMode=resolveHelperMode(history);
+    if(packedMode&&!fullMode){
+      const start=messages.findLastIndex(m=>m.role==="user"&&helperKind(m.content));
+      const kind=helperKind(messages[start]?.content);
+      const boundary=messages.findIndex((m,index)=>index>start&&m.role==="user"&&!isHelperRevision(m.content,kind));
+      if(boundary>start)return buildRequestHistory(messages.slice(boundary),effort,instructions);
+    }
+    // A revision without its original source is not a valid tool request.
+    // Report the size limit rather than sending a misleading standalone edit.
+    if(fullMode&&packedMode!==fullMode)return null;
     return history;
   }
 

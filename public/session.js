@@ -495,14 +495,14 @@
     const count=saved.reduce((total,chat)=>total+chat.messages.length,0);
     summary.textContent=uiText("Переписок для экспорта:")+" "+saved.length+" · "+uiText("Сообщений:")+" "+count;
   }
+  const pinnedFirst=(a,b)=>Number(b.pinned)-Number(a.pinned)||newestFirst(a,b);
   function renderSessionHistory(){
     const list=$("#historyList"),recent=$("#recentChats"),summary=$("#historySearchSummary");
     const restoreFocus=captureListFocus(list,recent);
     list.replaceChildren();recent.replaceChildren();
     const query=($("#historySearch").value||"").trim();
     const value=query.toLocaleLowerCase();
-    const saved=threads.filter(c=>!c.temporary)
-      .sort((a,b)=>Number(b.pinned)-Number(a.pinned)||newestFirst(a,b));
+    const saved=threads.filter(c=>!c.temporary).sort(pinnedFirst);
     // Cache the matching message index for this render. Previously every
     // message was searched once for filtering and again for the snippet.
     const matchingMessage=new Map();
@@ -769,16 +769,16 @@
     for(const project of projects){
       const card=make("section","session-project-card");
       const header=make("div","session-project-title");
-      const chats=grouped.get(project.id).sort(newestFirst);
+      const chats=grouped.get(project.id).sort(pinnedFirst);
       const projectName=make("h2","",project.name);projectName.dir="auto";
       header.append(projectName,make("small","",projectCountLabel(chats.length)));
       card.append(header);
       if(!chats.length)card.append(make("p","session-help",uiText("Пока нет чатов в этом проекте.")));
       for(const c of chats){
         const row=make("div","session-project-chat-row");
-        const open=button("↳ "+c.title,"open-chat",c.id,"session-project-chat");
+        const open=button((c.pinned?"📌 ":"↳ ")+c.title,"open-chat",c.id,"session-project-chat");
         open.dir="auto";
-        open.setAttribute("aria-label",uiText("Открыть чат")+": "+c.title);
+        open.setAttribute("aria-label",uiText(c.pinned?"Закреплённый чат":"Открыть чат")+": "+c.title);
         const remove=button(uiText("Убрать"),"remove-chat-from-project",c.id,"session-button");
         remove.setAttribute("aria-label",uiText("Убрать из проекта")+": "+c.title);
         row.append(open,remove);
@@ -793,14 +793,14 @@
       }
       target.append(card);
     }
-    ungrouped.sort(newestFirst);
+    ungrouped.sort(pinnedFirst);
     if(ungrouped.length){
       const box=make("section","session-project-card");
       box.append(make("h2","",uiText("Без проекта")));
       for(const c of ungrouped){
-        const open=button("↳ "+c.title,"open-chat",c.id,"session-project-chat");
+        const open=button((c.pinned?"📌 ":"↳ ")+c.title,"open-chat",c.id,"session-project-chat");
         open.dir="auto";
-        open.setAttribute("aria-label",uiText("Открыть чат")+": "+c.title);
+        open.setAttribute("aria-label",uiText(c.pinned?"Закреплённый чат":"Открыть чат")+": "+c.title);
         box.append(open);
       }
       target.append(box);
@@ -1243,7 +1243,20 @@
       field.value=value;field.setAttribute("aria-label",label);
       body.append(field);appendLengthCounter(body,field);
       const save=button("Сохранить","dialog-save",null,"session-primary");
-      save.addEventListener("click",()=>{if(!field.isConnected)return;const next=field.value.trim();if(!hasVisibleName(next)){notify("Введите название.");field.focus();return}if(onSave(next)===false)return;closeDialog()});
+      save.addEventListener("click",()=>{
+        if(!field.isConnected)return;
+        const next=field.value.trim();
+        // A pasted/programmatically inserted value still has to satisfy the
+        // actual limit; never silently cut off an existing Unicode title.
+        if(field.value.length>field.maxLength&&next!==value){
+          field.setAttribute("aria-invalid","true");
+          notify("Название не должно превышать 100 символов.");field.focus();return;
+        }
+        if(!hasVisibleName(next)){field.setAttribute("aria-invalid","true");notify("Введите название.");field.focus();return}
+        if(onSave(next)===false)return;
+        closeDialog();
+      });
+      field.addEventListener("input",()=>field.removeAttribute("aria-invalid"));
       // IME confirmation must not save a half-composed Kazakh or other name.
       field.addEventListener("keydown",e=>{
         if(e.key==="Enter"&&!e.isComposing&&e.keyCode!==229){
@@ -1538,6 +1551,7 @@
           control.classList.toggle("selected",active);
           control.setAttribute("aria-pressed",String(active));
         }
+        notify(uiText(m.rating?"Оценка сохранена в текущей вкладке.":"Оценка снята."));
         return
       }
 
@@ -2120,5 +2134,6 @@
     // Show more / Show less follows the newly selected interface language.
     updateLongPromptButtons();
     for(const control of document.querySelectorAll("#chatMessages .answer-code-copy"))control.refreshCopyLabel?.();
+    window.KazFormat?.refreshLabels?.($("#chatMessages"));
   }};
 })();

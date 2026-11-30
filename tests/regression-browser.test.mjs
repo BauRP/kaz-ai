@@ -2640,3 +2640,59 @@ test('custom colors apply to default theme panels and reset restores default sur
     assert.equal(await page.evaluate(()=>document.body.style.getPropertyValue('--panel')),'');
   });
 });
+
+
+test('pinned chats have the same priority in history and ungrouped project list',async()=>{
+  await withPage(async page=>{
+    await page.locator('#messageInput').fill('First conversation');
+    await page.locator('#sendButton').click();
+    await page.locator('#sidebarPrimary').click();
+    await page.locator('#messageInput').fill('Second conversation');
+    await page.locator('#sendButton').click();
+    await page.locator('#mainNavigation [data-screen="history"]').click();
+    const first=page.locator('#historyList .session-chat-row').filter({hasText:'First conversation'});
+    await first.locator('[data-session="pin-chat"]').click();
+    assert.match(await page.locator('#historyList .session-chat-name').first().innerText(),/First conversation/);
+    await page.locator('#mainNavigation [data-screen="projects"]').click();
+    const projectChats=page.locator('#projectsWorkspace .session-project-chat');
+    assert.match(await projectChats.first().innerText(),/📌 First conversation/);
+    await page.locator('#mainNavigation [data-screen="history"]').click();
+    await first.locator('[data-session="pin-chat"]').click();
+    await page.locator('#mainNavigation [data-screen="projects"]').click();
+    assert.match(await projectChats.first().innerText(),/Second conversation/);
+  });
+});
+
+test('renaming rejects a title beyond the existing limit without modifying the chat',async()=>{
+  await withPage(async page=>{
+    await page.locator('#messageInput').fill('Original name');
+    await page.locator('#sendButton').click();
+    await page.locator('#mainNavigation [data-screen="history"]').click();
+    await page.locator('#historyList [data-session="rename-chat"]').click();
+    const field=page.locator('#sessionBody input');
+    await field.evaluate(el=>{el.value='x'.repeat(101);el.dispatchEvent(new Event('input',{bubbles:true}))});
+    await page.locator('#sessionBody [data-session="dialog-save"]').click();
+    assert.equal(await field.getAttribute('aria-invalid'),'true');
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].title),'Original name');
+    await field.fill('New name');
+    assert.equal(await field.getAttribute('aria-invalid'),null);
+    await page.locator('#sessionBody [data-session="dialog-save"]').click();
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].title),'New name');
+  });
+});
+
+test('generated tables align body cells and refresh accessible labels without rewriting answer text',async()=>{
+  await withPage(async page=>{
+    const result=await page.evaluate(()=>{
+      const root=window.KazFormat.render('| Left | Center | Right |\n| --- | :---: | ---: |\n| A | B | C |\n\n```\nexample\n```');
+      document.body.append(root);
+      const table=root.querySelector('.answer-table-scroll');
+      window.KazI18n.set('en');window.KazFormat.refreshLabels(root);
+      return {role:table.getAttribute('role'),label:table.getAttribute('aria-label'),align:[...table.querySelectorAll('td')].map(el=>el.style.textAlign),code:root.querySelector('pre code').textContent};
+    });
+    assert.equal(result.role,'region');
+    assert.equal(result.label,'Scrollable table');
+    assert.deepEqual(result.align,['','center','right']);
+    assert.match(result.code,/example/);
+  });
+});

@@ -73,7 +73,8 @@
   function separator(l){const c=cells(l);return c.length>=2&&c.every(x=>/^:?-{3,}:?$/.test(x))}
   function code(lang,value){
     const section=node("section","answer-code-block"),bar=node("div","answer-code-toolbar"),title=node("span"),button=node("button","answer-code-copy");
-    title.textContent=lang||"Код";button.type="button";
+    title.textContent=lang||window.KazI18n?.translate?.("Код")||"Код";button.type="button";
+    if(!lang)title.dataset.formatLabel="Код";
     const copyLabels=()=>({
       en:["Copy code","Copied","Unavailable","Copy failed"],
       kk:["Кодты көшіру","Көшірілді","Қолжетімсіз","Көшіру қатесі"],
@@ -107,7 +108,10 @@
     const pre=node("pre"),inside=node("code");inside.textContent=value;pre.append(inside);section.append(pre);return section;
   }
   function table(lines){
-    const scroll=node("div","answer-table-scroll");scroll.tabIndex=0;scroll.setAttribute("aria-label","Прокручиваемая таблица");
+    const scroll=node("div","answer-table-scroll");scroll.tabIndex=0;
+    scroll.setAttribute("role","region");
+    scroll.dataset.formatAria="Прокручиваемая таблица";
+    scroll.setAttribute("aria-label",window.KazI18n?.translate?.(scroll.dataset.formatAria)||scroll.dataset.formatAria);
     const t=node("table","answer-table"),thead=node("thead"),tbody=node("tbody"),row=node("tr"),headers=cells(lines[0]),aligns=cells(lines[1]);
     headers.forEach((h,i)=>{const th=node("th");th.scope="col";
       if(aligns[i]?.startsWith(":")&&aligns[i]?.endsWith(":"))th.style.textAlign="center";
@@ -117,7 +121,13 @@
     thead.append(row);t.append(thead);
     for(const line of lines.slice(2)){
       const r=node("tr"),values=cells(line);
-      for(let i=0;i<headers.length;i++){const td=node("td");inline(td,values[i]||"");r.append(td)}tbody.append(r);
+      for(let i=0;i<headers.length;i++){
+        const td=node("td");
+        if(aligns[i]?.startsWith(":")&&aligns[i]?.endsWith(":"))td.style.textAlign="center";
+        else if(aligns[i]?.endsWith(":"))td.style.textAlign="right";
+        inline(td,values[i]||"");r.append(td);
+      }
+      tbody.append(r);
     }
     t.append(tbody);scroll.append(t);return scroll;
   }
@@ -201,5 +211,11 @@
     try{blocks(result,input)}catch{result.classList.add("answer-plain-fallback");result.replaceChildren(document.createTextNode(input))}
     return result;
   }
-  window.KazFormat={render};
+  const refreshLabels=root=>{
+    for(const el of root?.querySelectorAll("[data-format-label]")||[])
+      el.textContent=window.KazI18n?.translate?.(el.dataset.formatLabel)||el.dataset.formatLabel;
+    for(const el of root?.querySelectorAll("[data-format-aria]")||[])
+      el.setAttribute("aria-label",window.KazI18n?.translate?.(el.dataset.formatAria)||el.dataset.formatAria);
+  };
+  window.KazFormat={render,refreshLabels};
 })();

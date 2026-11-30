@@ -895,3 +895,9 @@ body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .sidebar{background:var(--panel
 .font-large .session-message-actions button,.font-large .session-answer-effort,.font-large .session-stream-interrupted,.font-large .session-helper-capacity,.font-large .session-dialog .session-help{font-size:15px}
 .font-small .session-message-actions button,.font-small .session-answer-effort,.font-small .session-stream-interrupted,.font-small .session-helper-capacity,.font-small .session-dialog .session-help{font-size:12px}
 .session-message-actions button,.session-stream-interrupted,.session-helper-capacity{overflow-wrap:anywhere;max-width:100%}
+
+/* Long generated tables must remain keyboard-scrollable within the answer. */
+.rich-answer .answer-table-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rich-answer .answer-table td,.rich-answer .answer-table th{overflow-wrap:anywhere}
+.font-large .rich-answer .answer-code-copy{font-size:15px}
+.font-small .rich-answer .answer-code-copy{font-size:12px}

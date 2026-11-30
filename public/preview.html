@@ -922,6 +922,12 @@ body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .sidebar{background:var(--panel
 .font-small .session-message-actions button,.font-small .session-answer-effort,.font-small .session-stream-interrupted,.font-small .session-helper-capacity,.font-small .session-dialog .session-help{font-size:12px}
 .session-message-actions button,.session-stream-interrupted,.session-helper-capacity{overflow-wrap:anywhere;max-width:100%}
 
+/* Long generated tables must remain keyboard-scrollable within the answer. */
+.rich-answer .answer-table-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rich-answer .answer-table td,.rich-answer .answer-table th{overflow-wrap:anywhere}
+.font-large .rich-answer .answer-code-copy{font-size:15px}
+.font-small .rich-answer .answer-code-copy{font-size:12px}
+
 </style>
   
   
@@ -1640,7 +1646,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   function separator(l){const c=cells(l);return c.length>=2&&c.every(x=>/^:?-{3,}:?$/.test(x))}
   function code(lang,value){
     const section=node("section","answer-code-block"),bar=node("div","answer-code-toolbar"),title=node("span"),button=node("button","answer-code-copy");
-    title.textContent=lang||"Код";button.type="button";
+    title.textContent=lang||window.KazI18n?.translate?.("Код")||"Код";button.type="button";
+    if(!lang)title.dataset.formatLabel="Код";
     const copyLabels=()=>({
       en:["Copy code","Copied","Unavailable","Copy failed"],
       kk:["Кодты көшіру","Көшірілді","Қолжетімсіз","Көшіру қатесі"],
@@ -1674,7 +1681,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const pre=node("pre"),inside=node("code");inside.textContent=value;pre.append(inside);section.append(pre);return section;
   }
   function table(lines){
-    const scroll=node("div","answer-table-scroll");scroll.tabIndex=0;scroll.setAttribute("aria-label","Прокручиваемая таблица");
+    const scroll=node("div","answer-table-scroll");scroll.tabIndex=0;
+    scroll.setAttribute("role","region");
+    scroll.dataset.formatAria="Прокручиваемая таблица";
+    scroll.setAttribute("aria-label",window.KazI18n?.translate?.(scroll.dataset.formatAria)||scroll.dataset.formatAria);
     const t=node("table","answer-table"),thead=node("thead"),tbody=node("tbody"),row=node("tr"),headers=cells(lines[0]),aligns=cells(lines[1]);
     headers.forEach((h,i)=>{const th=node("th");th.scope="col";
       if(aligns[i]?.startsWith(":")&&aligns[i]?.endsWith(":"))th.style.textAlign="center";
@@ -1684,7 +1694,13 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     thead.append(row);t.append(thead);
     for(const line of lines.slice(2)){
       const r=node("tr"),values=cells(line);
-      for(let i=0;i<headers.length;i++){const td=node("td");inline(td,values[i]||"");r.append(td)}tbody.append(r);
+      for(let i=0;i<headers.length;i++){
+        const td=node("td");
+        if(aligns[i]?.startsWith(":")&&aligns[i]?.endsWith(":"))td.style.textAlign="center";
+        else if(aligns[i]?.endsWith(":"))td.style.textAlign="right";
+        inline(td,values[i]||"");r.append(td);
+      }
+      tbody.append(r);
     }
     t.append(tbody);scroll.append(t);return scroll;
   }
@@ -1768,7 +1784,13 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     try{blocks(result,input)}catch{result.classList.add("answer-plain-fallback");result.replaceChildren(document.createTextNode(input))}
     return result;
   }
-  window.KazFormat={render};
+  const refreshLabels=root=>{
+    for(const el of root?.querySelectorAll("[data-format-label]")||[])
+      el.textContent=window.KazI18n?.translate?.(el.dataset.formatLabel)||el.dataset.formatLabel;
+    for(const el of root?.querySelectorAll("[data-format-aria]")||[])
+      el.setAttribute("aria-label",window.KazI18n?.translate?.(el.dataset.formatAria)||el.dataset.formatAria);
+  };
+  window.KazFormat={render,refreshLabels};
 })();
 </script>
 <script>
@@ -2380,14 +2402,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const count=saved.reduce((total,chat)=>total+chat.messages.length,0);
     summary.textContent=uiText("Переписок для экспорта:")+" "+saved.length+" · "+uiText("Сообщений:")+" "+count;
   }
+  const pinnedFirst=(a,b)=>Number(b.pinned)-Number(a.pinned)||newestFirst(a,b);
   function renderSessionHistory(){
     const list=$("#historyList"),recent=$("#recentChats"),summary=$("#historySearchSummary");
     const restoreFocus=captureListFocus(list,recent);
     list.replaceChildren();recent.replaceChildren();
     const query=($("#historySearch").value||"").trim();
     const value=query.toLocaleLowerCase();
-    const saved=threads.filter(c=>!c.temporary)
-      .sort((a,b)=>Number(b.pinned)-Number(a.pinned)||newestFirst(a,b));
+    const saved=threads.filter(c=>!c.temporary).sort(pinnedFirst);
     // Cache the matching message index for this render. Previously every
     // message was searched once for filtering and again for the snippet.
     const matchingMessage=new Map();
@@ -2654,16 +2676,16 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     for(const project of projects){
       const card=make("section","session-project-card");
       const header=make("div","session-project-title");
-      const chats=grouped.get(project.id).sort(newestFirst);
+      const chats=grouped.get(project.id).sort(pinnedFirst);
       const projectName=make("h2","",project.name);projectName.dir="auto";
       header.append(projectName,make("small","",projectCountLabel(chats.length)));
       card.append(header);
       if(!chats.length)card.append(make("p","session-help",uiText("Пока нет чатов в этом проекте.")));
       for(const c of chats){
         const row=make("div","session-project-chat-row");
-        const open=button("↳ "+c.title,"open-chat",c.id,"session-project-chat");
+        const open=button((c.pinned?"📌 ":"↳ ")+c.title,"open-chat",c.id,"session-project-chat");
         open.dir="auto";
-        open.setAttribute("aria-label",uiText("Открыть чат")+": "+c.title);
+        open.setAttribute("aria-label",uiText(c.pinned?"Закреплённый чат":"Открыть чат")+": "+c.title);
         const remove=button(uiText("Убрать"),"remove-chat-from-project",c.id,"session-button");
         remove.setAttribute("aria-label",uiText("Убрать из проекта")+": "+c.title);
         row.append(open,remove);
@@ -2678,14 +2700,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       }
       target.append(card);
     }
-    ungrouped.sort(newestFirst);
+    ungrouped.sort(pinnedFirst);
     if(ungrouped.length){
       const box=make("section","session-project-card");
       box.append(make("h2","",uiText("Без проекта")));
       for(const c of ungrouped){
-        const open=button("↳ "+c.title,"open-chat",c.id,"session-project-chat");
+        const open=button((c.pinned?"📌 ":"↳ ")+c.title,"open-chat",c.id,"session-project-chat");
         open.dir="auto";
-        open.setAttribute("aria-label",uiText("Открыть чат")+": "+c.title);
+        open.setAttribute("aria-label",uiText(c.pinned?"Закреплённый чат":"Открыть чат")+": "+c.title);
         box.append(open);
       }
       target.append(box);
@@ -3128,7 +3150,20 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       field.value=value;field.setAttribute("aria-label",label);
       body.append(field);appendLengthCounter(body,field);
       const save=button("Сохранить","dialog-save",null,"session-primary");
-      save.addEventListener("click",()=>{if(!field.isConnected)return;const next=field.value.trim();if(!hasVisibleName(next)){notify("Введите название.");field.focus();return}if(onSave(next)===false)return;closeDialog()});
+      save.addEventListener("click",()=>{
+        if(!field.isConnected)return;
+        const next=field.value.trim();
+        // A pasted/programmatically inserted value still has to satisfy the
+        // actual limit; never silently cut off an existing Unicode title.
+        if(field.value.length>field.maxLength&&next!==value){
+          field.setAttribute("aria-invalid","true");
+          notify("Название не должно превышать 100 символов.");field.focus();return;
+        }
+        if(!hasVisibleName(next)){field.setAttribute("aria-invalid","true");notify("Введите название.");field.focus();return}
+        if(onSave(next)===false)return;
+        closeDialog();
+      });
+      field.addEventListener("input",()=>field.removeAttribute("aria-invalid"));
       // IME confirmation must not save a half-composed Kazakh or other name.
       field.addEventListener("keydown",e=>{
         if(e.key==="Enter"&&!e.isComposing&&e.keyCode!==229){
@@ -3423,6 +3458,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           control.classList.toggle("selected",active);
           control.setAttribute("aria-pressed",String(active));
         }
+        notify(uiText(m.rating?"Оценка сохранена в текущей вкладке.":"Оценка снята."));
         return
       }
 
@@ -4005,6 +4041,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     // Show more / Show less follows the newly selected interface language.
     updateLongPromptButtons();
     for(const control of document.querySelectorAll("#chatMessages .answer-code-copy"))control.refreshCopyLabel?.();
+    window.KazFormat?.refreshLabels?.($("#chatMessages"));
   }};
 })();
 
@@ -4612,6 +4649,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   "Доступ к GPT-OSS 120B": {"en":"GPT-OSS 120B access","kk":"GPT-OSS 120B-ке қол жеткізу"},
   "Защитный ключ задаётся владельцем в Cloudflare. Он действует только в этой открытой вкладке и не сохраняется на устройстве.": {"en":"The owner sets the access key in Cloudflare. It works only in this tab and is not stored on the device.","kk":"Қорғау кілтін иесі Cloudflare-де орнатады. Ол тек осы қойындыда жұмыс істейді және құрылғыда сақталмайды."},
   "Можно выбрать чат без проекта или перенести из другого проекта.": {"en":"Choose an ungrouped chat or move one from another project.","kk":"Жобасыз чатты таңдаңыз немесе оны басқа жобадан ауыстырыңыз."},
+  "Название не должно превышать 100 символов.": {"en":"The name must not exceed 100 characters.","kk":"Атау 100 таңбадан аспауы керек."},
+  "Оценка сохранена в текущей вкладке.": {"en":"Rating saved in this tab.","kk":"Баға осы қойындыда сақталды."},
+  "Оценка снята.": {"en":"Rating removed.","kk":"Баға алынды."},
+  "Прокручиваемая таблица": {"en":"Scrollable table","kk":"Айналдырылатын кесте"},
+  "Код": {"en":"Code","kk":"Код"},
   "Положительная оценка ответа": {"en":"Positive response rating","kk":"Жауапқа оң баға"},
   "Отрицательная оценка ответа": {"en":"Negative response rating","kk":"Жауапқа теріс баға"},
   "Сначала введите текст или описание задачи.": {"en":"Enter a text or task description first.","kk":"Алдымен мәтінді немесе тапсырма сипаттамасын енгізіңіз."},

@@ -822,9 +822,12 @@ export default {
     // Explicit helper headers identify a new, self-contained task. Retain the
     // session history in the UI, but do not let unrelated earlier turns alter
     // the new translation, programming task or document description.
-    const latest=input.messages.at(-1);
-    if(helperKind(latest.content))input.messages=[latest];
-    else input.messages=input.messages.filter(m=>!(m.role==="user"&&isMotherName(m.content))&&!(m.role==="assistant"&&m.content===MOTHER_GREETING));
+    input.messages=input.messages.filter(m=>!(m.role==="user"&&isMotherName(m.content))&&!(m.role==="assistant"&&m.content===MOTHER_GREETING));
+    // Keep the current explicit tool task and its subsequent turns together.
+    // Otherwise an ordinary follow-up would bring back the unrelated context
+    // that was deliberately excluded when the tool task started.
+    const helperStart=input.messages.findLastIndex(m=>m.role==="user"&&helperKind(m.content));
+    if(helperStart>0)input.messages=input.messages.slice(helperStart);
     if(typeof env.KAZ_AI_ACCESS_KEY!=="string"||env.KAZ_AI_ACCESS_KEY.length<24
        ||env.KAZ_AI_ACCESS_KEY.length>1000||!env.AI)
       return codeError("ACCESS_REQUIRED","Серверный ИИ ещё не настроен.",503);

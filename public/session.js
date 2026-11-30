@@ -78,10 +78,15 @@
     }
     bubble.querySelector(".session-stream-interrupted")?.remove();
     const warning=stopped
-      ?uiText("Генерация ответа остановлена. Текст выше неполный и не сохранён.")
+      ?"Генерация ответа остановлена. Текст выше неполный и не сохранён."
       :"⚠️ Ответ прервался. Текст выше неполный и не сохранён. Нажмите «Повторить запрос».";
-    bubble.append(make("div","session-stream-interrupted",warning));
+    const notice=make("div","session-stream-interrupted",uiText(warning));
+    notice.dataset.warning=warning;bubble.append(notice);
     return true;
+  }
+  function refreshIncompleteNotice(bubble){
+    const notice=bubble?.querySelector(".session-stream-interrupted");
+    if(notice?.dataset.warning)notice.textContent=uiText(notice.dataset.warning);
   }
   function clearIncomplete(chat){
     const bubble=chat&&incompleteByThread.get(chat);
@@ -145,7 +150,11 @@
   const latestFits=text=>requestBytes({messages:[{role:"user",content:text}],effort:state.reason,instructions:personalInstructions})<=50000;
   function showStatus(text,quota=false,retryable=false,remember=true){
     const banner=$("#statusBanner");
-    banner.textContent=text;
+    // Keep the incident identifier separate so the status and its label can
+    // be localized without modifying the identifier itself.
+    const incident=/^(.*) Код ошибки: ([a-f0-9]{12})$/su.exec(text);
+    if(incident)banner.replaceChildren(document.createTextNode(incident[1]),document.createTextNode(" Код ошибки: "),document.createTextNode(incident[2]));
+    else banner.textContent=text;
     if(!retryable)retryAnswerId=null;
     statusRetryable=Boolean(text&&retryable);
     const chat=selected();
@@ -162,6 +171,9 @@
     const chat=selected(),last=chat?.messages.at(-1);
     if(!abort||!chat||chat.temporary||pending!==chat.id||!last)return;
     if(pendingReplaceId?last.id!==pendingReplaceId:last.role!=="user")return;
+    // Leaving a saved conversation cancels its request, but must not erase
+    // text already received. It remains a separate, explicitly incomplete preview.
+    retainIncomplete(chat,activeStreamingBubble,activeStreamText,true);
     retryStates.set(chat,{text:"Генерация ответа остановлена.",quota:false,replaceId:pendingReplaceId,lastId:last.id});
   }
   function restoreChatRetry(chat){
@@ -723,7 +735,10 @@
     // A saved chat can restore its own interrupted preview after navigation.
     // It is still excluded from history, exports, ratings and model context.
     incompleteBubble=incompleteByThread.get(chat)||null;
-    if(incompleteBubble&&incompleteBubble!==activeStreamingBubble)transcript.append(incompleteBubble);
+    if(incompleteBubble&&incompleteBubble!==activeStreamingBubble){
+      refreshIncompleteNotice(incompleteBubble);
+      transcript.append(incompleteBubble);
+    }
     if(preserveScroll)viewport.scrollTop=previousTop;
     restoreFocus();
     measureLongPrompts();
@@ -2034,6 +2049,7 @@
     for(const level of document.querySelectorAll("#chatMessages .session-answer-effort")){
       const reason=REASONS[level.dataset.effort];if(reason)level.textContent=uiText("Выбранный уровень рассуждения")+": "+uiText(reason.name);
     }
+    refreshIncompleteNotice(incompleteBubble);
     // Existing long prompts retain their expansion and original text while
     // Show more / Show less follows the newly selected interface language.
     updateLongPromptButtons();

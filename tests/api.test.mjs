@@ -1332,3 +1332,19 @@ test('local family greeting is excluded from later remote requests but ordinary 
   assert.equal(calls.length,1);
   assert.deepEqual(calls[0][1].input.slice(1),regular);
 });
+
+
+test('follow-ups keep the current explicit helper task and exclude conversation before it',async()=>{
+  for(const header of [
+    'Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.',
+    'Help with programming. Ask for missing details. Explain simply and format code clearly. Task:',
+    'Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:'
+  ]){
+    const current=[{role:'user',content:header+'\n\nCurrent task'},{role:'assistant',content:'Current answer'},{role:'user',content:'Make it shorter.'}];
+    const {env,calls}=envWithAI(async()=>({output_text:'Shorter answer'}));
+    const response=await worker.fetch(post({...good,messages:[{role:'user',content:'OLD_TASK'},{role:'assistant',content:'OLD_ANSWER'},...current]}),env);
+    assert.equal(response.status,200);
+    assert.deepEqual(calls[0][1].input.slice(1),current);
+    assert.doesNotMatch(JSON.stringify(calls[0][1]),/OLD_TASK|OLD_ANSWER/);
+  }
+});

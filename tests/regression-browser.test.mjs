@@ -2437,3 +2437,68 @@ test('local greeting remains visible but is not part of a subsequent AI request'
     assert.equal(await page.locator('#chatMessages .message-assistant').count(),2);
   });
 });
+
+
+test('switching saved chats preserves only the received partial response and permits manual retry',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    await page.route('https://kaz-ai.test/**',route=>route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.addInitScript(()=>{
+      const original=window.fetch.bind(window);
+      let calls=0;
+      window.fetch=(url,options)=>{
+        if(!String(url).endsWith('/api/chat'))return original(url,options);
+        calls++;window.__testAttempts=calls;
+        if(calls!==2)return Promise.resolve(new Response(JSON.stringify({text:calls===1?'First complete answer':'Retried complete answer'}),{headers:{'content-type':'application/json'}}));
+        const body=new ReadableStream({start(controller){
+          controller.enqueue(new TextEncoder().encode('data: {"response":"Navigation partial"}\n\n'));
+          options.signal.addEventListener('abort',()=>controller.error(new DOMException('Aborted','AbortError')),{once:true});
+        }});
+        return Promise.resolve(new Response(body,{headers:{'content-type':'text/event-stream'}}));
+      };
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('First saved chat');
+    await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>document.querySelector('#chatMessages')?.textContent.includes('First complete answer'));
+    await page.locator('#sidebarPrimary').click();
+    await page.locator('#messageInput').fill('Second saved chat');
+    await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>document.querySelector('.session-stream-answer')?.textContent.includes('Navigation partial'));
+    await page.locator('#recentChats .session-recent').filter({hasText:'First saved chat'}).click();
+    assert.doesNotMatch(await page.locator('#chatMessages').innerText(),/Navigation partial/);
+    await page.locator('#recentChats .session-recent').filter({hasText:'Second saved chat'}).click();
+    assert.match(await page.locator('#chatMessages').innerText(),/Navigation partial/);
+    assert.match(await page.locator('.session-stream-interrupted').innerText(),/неполный и не сохранён/);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.find(t=>t.id===window.KazSession.snapshot().active).messages),1);
+    await page.evaluate(()=>{window.KazI18n.set('en');window.KazSession.refreshLocale()});
+    assert.match(await page.locator('.session-stream-interrupted').innerText(),/incomplete and was not saved/);
+    assert.equal(await page.evaluate(()=>window.__testAttempts),2);
+    await page.locator('#sessionRetry').click();
+    await page.waitForFunction(()=>document.querySelector('#chatMessages')?.textContent.includes('Retried complete answer'));
+    assert.doesNotMatch(await page.locator('#chatMessages').innerText(),/Navigation partial/);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.find(t=>t.id===window.KazSession.snapshot().active).messages),2);
+    assert.deepEqual(await page.evaluate(()=>window.KazSession.usageSnapshot()),{requestsAttempted:3,requestsSucceeded:2,requestsFailed:0,requestsStopped:1});
+  });
+});
+
+test('interrupted response and incident identifier follow language switches without changing received text',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      const body='data: {"response":"Exact partial text"}\n\nevent: error\ndata: {"code":"AI_RESPONSE_INTERRUPTED","message":"Interrupted","incidentId":"a1b2c3d4e5f6"}\n\n';
+      return route.fulfill({status:200,contentType:'text/event-stream',body});
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('Request');
+    await page.locator('#sendButton').click();
+    await page.locator('#sessionRetry').waitFor({state:'visible'});
+    for(const [lang,warning,label] of [['en','incomplete and was not saved','Error ID:'],['kk','толық емес және сақталмады','Қате коды:'],['ru','неполный и не сохранён','Код ошибки:']]){
+      await page.evaluate(l=>{window.KazI18n.set(l);window.KazSession.refreshLocale()},lang);
+      assert.ok((await page.locator('.session-stream-interrupted').innerText()).includes(warning));
+      assert.ok((await page.locator('#statusBanner').innerText()).includes(label+' a1b2c3d4e5f6'));
+      assert.equal(await page.locator('.session-stream-answer').innerText(),'Exact partial text');
+    }
+  });
+});

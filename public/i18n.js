@@ -669,6 +669,8 @@
 };
   Object.assign(dictionary,{
     "Загрузить текстовый файл":{en:"Load text file",kk:"Мәтіндік файлды жүктеу",pt:"Carregar arquivo de texto",es:"Cargar archivo de texto",fr:"Charger un fichier texte",ar:"تحميل ملف نصي",zh:"加载文本文件",ko:"텍스트 파일 불러오기",ja:"テキストファイルを読み込む",de:"Textdatei laden",it:"Carica file di testo",tr:"Metin dosyası yükle",pl:"Wczytaj plik tekstowy",hi:"टेक्स्ट फ़ाइल लोड करें",vi:"Tải tệp văn bản",id:"Muat file teks"},
+    "Выберите один текстовый файл.":{en:"Choose one text file.",kk:"Бір мәтіндік файлды таңдаңыз."},
+    "Можно также перетащить текстовый файл в поле.":{en:"You can also drop a text file into the field.",kk:"Мәтіндік файлды өріске сүйреп апаруға болады."},
     "Сначала очистите поле текста.":{en:"Clear the text field first.",kk:"Алдымен мәтін өрісін тазалаңыз."},
     "Текст загружен. Проверьте его перед отправкой.":{en:"Text loaded. Review it before sending.",kk:"Мәтін жүктелді. Жібермес бұрын тексеріңіз."},
     "Текстовый файл слишком большой.":{en:"The text file is too large.",kk:"Мәтіндік файл тым үлкен."},

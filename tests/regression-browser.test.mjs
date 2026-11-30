@@ -2578,3 +2578,65 @@ test('long text tool conversation reserves its task header instead of earlier un
     assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),22);
   });
 });
+
+
+test('a retry without new answer text preserves the previously received incomplete fragment',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');let calls=0;
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      calls++;
+      if(calls===1)return route.fulfill({status:200,contentType:'text/event-stream',body:'data: {"response":"First partial fragment"}\n\n'});
+      if(calls===2)return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({code:'AI_UNAVAILABLE',message:'Unavailable'})});
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:'Final replacement'})});
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('Test retry');
+    await page.locator('#sendButton').click();
+    await page.locator('#sessionRetry').waitFor({state:'visible'});
+    assert.match(await page.locator('#chatMessages').innerText(),/First partial fragment/);
+    await page.locator('#sessionRetry').click();
+    await page.waitForFunction(()=>document.querySelector('#sessionRetry')?.hidden===false&&document.querySelector('#sessionStop')?.hidden===true);
+    assert.equal(calls,2);
+    assert.match(await page.locator('#chatMessages').innerText(),/First partial fragment/);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);
+    await page.locator('#sessionRetry').click();
+    await page.waitForFunction(()=>document.querySelector('#chatMessages')?.textContent.includes('Final replacement'));
+    assert.doesNotMatch(await page.locator('#chatMessages').innerText(),/First partial fragment/);
+    assert.equal(calls,3);
+  });
+});
+
+test('all three text tools accept one dropped UTF-8 file without overwriting or sending',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    for(const id of [22,23,24]){
+      await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click();
+      const field=page.locator('#sessionBody textarea');
+      const drop=values=>field.evaluate((el,values)=>{
+        const transfer=new DataTransfer();
+        for(const value of values)transfer.items.add(new File([value],'source.txt',{type:'text/plain'}));
+        el.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+      },values);
+      await drop(['one','two']);
+      assert.equal(await field.inputValue(),'');
+      await drop(['  Original text\n']);
+      await page.waitForFunction(()=>document.querySelector('#sessionBody textarea')?.value==='  Original text\n');
+      await drop(['Replacement']);
+      assert.equal(await field.inputValue(),'  Original text\n');
+      assert.equal(await page.locator('#messageInput').inputValue(),'');
+      await field.press('Escape');
+    }
+  });
+});
+
+test('custom colors apply to default theme panels and reset restores default surfaces',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="settings"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();
+    await page.locator('#innerBg').fill('#224466');
+    assert.match(await page.evaluate(()=>document.body.style.getPropertyValue('--panel')),/#224466/);
+    await page.locator('[data-is-action="reset-appearance"]').click();
+    assert.equal(await page.evaluate(()=>document.body.style.getPropertyValue('--panel')),'');
+  });
+});

@@ -78,7 +78,7 @@
     "Попыток запросов ИИ в этой вкладке":["AI request attempts in this tab","Осы қойындыдағы ЖИ сұрауларының әрекеттері"],
     "Успешных ответов":["Completed responses","Аяқталған жауаптар"],
     "Ошибок запросов":["Failed requests","Қате сұраулар"],
-    "Остановлено вручную":["Stopped manually","Қолмен тоқтатылды"],
+    "Остановлено":["Stopped","Тоқтатылды"],
     "Статистика относится только к этой вкладке и сбрасывается после обновления страницы.":["These counters apply only to this tab and reset on page reload.","Бұл есеп тек осы қойындыға қатысты және бетті жаңартқанда нөлге түседі."],
     "Точная статистика появится после подключения серверного учёта. Сейчас показаны прочерки, а не выдуманные цифры.":["Accurate usage statistics require server-side accounting. Dashes are shown instead of invented numbers.","Нақты статистика серверлік есеп іске қосылғаннан кейін көрсетіледі. Ойдан шығарылған сандардың орнына сызықша көрсетілген."],
     "Оплата и подписки отключены. Никакие деньги не списываются через эти настройки.":["Payments and subscriptions are disabled. These settings cannot charge money.","Төлемдер мен жазылымдар өшірілген. Бұл баптаулар ақша алмайды."],
@@ -252,7 +252,7 @@
         <section data-is-panel="usage" hidden>
           <h3>Использование</h3>
           <div class="is-row"><div><strong>Текущий план</strong><p>Бесплатная версия, платные тарифы пока не действуют</p></div><button type="button" data-is-dialog="plans">Подключить тариф</button></div>
-          <div class="is-meters"><div><span>Использовано токенов</span><strong>—</strong></div><div><span>Осталось токенов</span><strong>—</strong></div><div><span>Попыток запросов ИИ в этой вкладке</span><strong id="innerRequestsAttempted">0</strong></div><div><span>Успешных ответов</span><strong id="innerRequestsSucceeded">0</strong></div><div><span>Ошибок запросов</span><strong id="innerRequestsFailed">0</strong></div><div><span>Остановлено вручную</span><strong id="innerRequestsStopped">0</strong></div></div>
+          <div class="is-meters"><div><span>Использовано токенов</span><strong>—</strong></div><div><span>Осталось токенов</span><strong>—</strong></div><div><span>Попыток запросов ИИ в этой вкладке</span><strong id="innerRequestsAttempted">0</strong></div><div><span>Успешных ответов</span><strong id="innerRequestsSucceeded">0</strong></div><div><span>Ошибок запросов</span><strong id="innerRequestsFailed">0</strong></div><div><span>Остановлено</span><strong id="innerRequestsStopped">0</strong></div></div>
           <p class="is-footnote">Статистика относится только к этой вкладке и сбрасывается после обновления страницы.</p>
           <p class="is-footnote">Точная статистика появится после подключения серверного учёта. Сейчас показаны прочерки, а не выдуманные цифры.</p>
         </section>
@@ -311,7 +311,7 @@
     if(typeof state!=="undefined"&&state.light!==isLight&&typeof toggleTheme==="function")toggleTheme(true);
     const color=preset[prefs.theme],bg=prefs.bg||(isLight?"#edf4fb":color.bg),fg=prefs.fg||(isLight?"#11273d":color.fg);
     document.body.dataset.kazTheme=prefs.theme;
-    if(prefs.theme!=="kaz"){
+    if(prefs.theme!=="kaz"||prefs.bg||prefs.fg){
       document.body.style.setProperty("--panel",`color-mix(in srgb, ${bg} 90%, ${fg})`);
       document.body.style.setProperty("--panel2",`color-mix(in srgb, ${bg} 78%, ${fg})`);
     }else{

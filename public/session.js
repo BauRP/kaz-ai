@@ -998,8 +998,9 @@
       return;
     }
     if(abort){notify("Завершите предыдущий запрос.");return}
-    // A manual retry or a new request replaces only this chat's temporary preview.
-    clearIncomplete(chat);activeStreamText="";
+    // A retry must not destroy the previous fragment before a replacement
+    // arrives. A new user message already clears that fragment in sendMessage.
+    activeStreamText="";
     const previousFocus=document.activeElement;
     const effort=state.reason,instructions=personalInstructions;
     const controller=new AbortController();abort=controller;pending=chat.id;pendingReplaceId=replaceId;retryAnswerId=null;
@@ -1046,7 +1047,10 @@
         let lastPaint=0;
         const streamed=await readAIStream(response,(value,status)=>{
           if(abort!==controller||controller.signal.aborted||current!==chat.id)return;
-          if(value){streamedPartial=value;activeStreamText=value}
+          if(value.trim()){
+            clearIncomplete(chat);
+            streamedPartial=value;activeStreamText=value;
+          }
           // Avoid parsing huge Markdown replies every 100 ms; long answers
           // update less often, keeping scrolling and Stop responsive.
           const minInterval=Math.min(1200,120+Math.floor(value.length/40));
@@ -1100,6 +1104,8 @@
       if(abort!==controller||controller.signal.aborted||!threads.includes(chat))return;
       if(!data||typeof data.text!=="string"||!data.text.trim())throw new Error("EMPTY_RESPONSE");
       if(data.text.length>500000){const error=new Error("STREAM_TOO_LONG");error.code="STREAM_TOO_LONG";throw error}
+      // A nonempty, validated replacement can now supersede the old preview.
+      clearIncomplete(chat);
       if(data.incomplete===true){
         // The JSON fallback must never silently save an unfinished AI answer.
         streamingBubble=make("div","message message-assistant");
@@ -1761,6 +1767,7 @@
       const picker=make("input","session-helper-file");picker.type="file";picker.hidden=true;
       picker.accept="text/*,.txt,.md,.csv,.json,.xml,.html,.css,.js,.ts,.py,.java,.kt,.c,.cpp,.h,.hpp,.rs,.go,.sql,.sh,.yaml,.yml,.log";
       const importButton=make("button","session-button",uiText("Загрузить текстовый файл"));importButton.type="button";
+      importButton.title=uiText("Можно также перетащить текстовый файл в поле.");
       body.append(picker,importButton);
       let revision=0,importSequence=0;
       field.addEventListener("input",()=>revision++);
@@ -1770,22 +1777,42 @@
         if(field.value.length){notify("Сначала очистите поле текста.");field.focus();return}
         picker.click();
       });
-      picker.addEventListener("change",async()=>{
-        const file=picker.files?.[0];picker.value="";if(!file||!field.isConnected)return;
+      // Both file selection and drag/drop use exactly the same bounded reader.
+      const privateMode=Boolean($("#sessionTemporary")?.checked);
+      const stillOwnsDraft=()=>field.isConnected&&selected()===owner&&Boolean($("#sessionTemporary")?.checked)===privateMode;
+      async function importFile(file){
+        if(!file||!stillOwnsDraft())return;
+        if(field.value.length){notify("Сначала очистите поле текста.");return}
         const before=revision,sequence=++importSequence;importButton.disabled=true;
         try{
           const text=await readHelperTextFile(file,field.maxLength);
           // Do not overwrite typing, a newly opened dialog or another chat.
-          if(!field.isConnected||selected()!==owner||sequence!==importSequence||revision!==before||field.value.length)return;
+          if(!stillOwnsDraft()||sequence!==importSequence||revision!==before||field.value.length)return;
           const prompt=buildPrompt(text);
           if(prompt===null||prompt.length>8000||!latestFits(prompt))throw new Error("FILE_SIZE");
           field.value=text;field.dispatchEvent(new Event("input",{bubbles:true}));field.focus();
           notify("Текст загружен. Проверьте его перед отправкой.");
         }catch(error){
-          if(field.isConnected&&selected()===owner&&sequence===importSequence&&revision===before){
+          if(stillOwnsDraft()&&sequence===importSequence&&revision===before){
             notify(error?.message==="FILE_SIZE"?"Текстовый файл слишком большой.":error?.message==="FILE_EMPTY"?"Текстовый файл пуст.": "Не удалось прочитать текстовый файл UTF-8.");
           }
         }finally{if(importButton.isConnected&&sequence===importSequence)importButton.disabled=false}
+      }
+      picker.addEventListener("change",()=>{
+        const file=picker.files?.[0];picker.value="";
+        void importFile(file);
+      });
+      field.addEventListener("dragover",event=>{
+        if(Array.from(event.dataTransfer?.types||[]).includes("Files")){
+          event.preventDefault();event.dataTransfer.dropEffect=field.value.length?"none":"copy";
+        }
+      });
+      field.addEventListener("drop",event=>{
+        const transfer=event.dataTransfer;
+        if(!transfer||!Array.from(transfer.types||[]).includes("Files"))return;
+        event.preventDefault();event.stopPropagation();
+        if(transfer.files.length!==1){notify("Выберите один текстовый файл.");return}
+        void importFile(transfer.files[0]);
       });
       // Ctrl/Cmd+Enter prepares text without sending it to GPT-OSS.
       field.addEventListener("keydown",event=>{
@@ -1807,7 +1834,7 @@
         if(prompt.length>8000){notify("Текст слишком длинный. Сократите описание.");field.focus();return}
         if(!latestFits(prompt)){notify("Запрос слишком большой. Сократите последнее сообщение.");field.focus();return}
         // Never move a prepared draft into a different conversation.
-        if(selected()!==owner){closeDialog();return}
+        if(!stillOwnsDraft()){closeDialog();return}
         // Retain the chosen target language, not a second copy of the source.
         if(languageSelect)saved.set(kind,{text:"",language:languageSelect.value});
         else saved.delete(kind);

@@ -2991,9 +2991,12 @@ test('indented code fence is preserved and code scroll region is keyboard access
 
 test('rename tool reveals its saved chat even when a previous search hides the new name',async()=>{
   await withPage(async page=>{
-    await page.locator('#messageInput').fill('Original title');
+    await page.locator('#messageInput').fill('Original message');
     await page.locator('#sendButton').click();
     await page.locator('.sidebar [data-screen="history"]').click();
+    await page.locator('#historyList [data-session="rename-chat"]').click();
+    await page.locator('#sessionBody input').fill('Original title');
+    await page.locator('#sessionBody [data-session="dialog-save"]').click();
     await page.locator('#historySearch').fill('Original title');
     await page.locator('.sidebar [data-screen="tools"]').click();
     await page.locator('#toolGroups [data-feature="tool-4"]').click();

@@ -1657,8 +1657,43 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   const rule=l=>/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(l);
   const item=l=>/^\s{0,6}(?:[-*+]\s+|\d+[.)]\s+)/.test(l);
   function cells(l){
-    let x=l.trim();if(x.startsWith("|"))x=x.slice(1);if(x.endsWith("|"))x=x.slice(0,-1);
-    return x.split(/(?<!\\)\|/).map(v=>v.replace(/\\\|/g,"|").trim());
+    const x=l.trim(),values=[];
+    let value="",startBoundary=false,endBoundary=false;
+    // A backslash escapes a pipe only when it is not itself escaped.
+    // Preserve literal pipes inside matched inline-code delimiters as well.
+    for(let i=0;i<x.length;){
+      if(x[i]==="\\"){
+        let end=i+1;while(x[end]==="\\")end++;
+        const count=end-i;
+        if(x[end]==="|"&&count%2===1){
+          value+="\\".repeat(count-1)+"|";i=end+1;continue;
+        }
+        value+=x.slice(i,end);i=end;continue;
+      }
+      if(x[i]===bt){
+        let end=i+1;while(x[end]===bt)end++;
+        const length=end-i;let close=x.indexOf(bt,end),matched=false;
+        while(close>=0){
+          let after=close+1;while(x[after]===bt)after++;
+          if(after-close===length){
+            value+=x.slice(i,after);i=after;matched=true;break;
+          }
+          close=x.indexOf(bt,after);
+        }
+        if(matched)continue;
+        value+=x.slice(i,end);i=end;continue;
+      }
+      if(x[i]==="|"){
+        if(i===0)startBoundary=true;
+        if(i===x.length-1)endBoundary=true;
+        values.push(value.trim());value="";i++;continue;
+      }
+      value+=x[i++];
+    }
+    values.push(value.trim());
+    if(startBoundary)values.shift();
+    if(endBoundary)values.pop();
+    return values;
   }
   function separator(l){const c=cells(l);return c.length>=2&&c.every(x=>/^:?-{3,}:?$/.test(x))}
   function code(lang,value){
@@ -3565,7 +3600,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     if(action==="instructions"){
       openDialog("Личные инструкции","Правила действуют только в этой вкладке. Они передаются модели вместе с вашим запросом при подключённом ИИ.",body=>{
         const area=make("textarea","session-textarea");area.dir="auto";area.value=instructionsDraft??personalInstructions;area.maxLength=2000;
-        area.addEventListener("input",()=>{instructionsDraft=area.value});
+        area.addEventListener("input",()=>{instructionsDraft=area.value;area.removeAttribute("aria-invalid")});
         area.setAttribute("aria-label",uiText("Личные инструкции"));
         area.placeholder="Например: отвечай кратко, на русском языке";
         body.append(area);appendLengthCounter(body,area);
@@ -3585,7 +3620,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         const save=button("Применить","dialog-save",null,"session-primary");
         save.addEventListener("click",()=>{
           if(!area.isConnected)return;
-          personalInstructions=area.value.slice(0,2000);
+          if(area.value.length>area.maxLength){
+            area.setAttribute("aria-invalid","true");
+            notify("Личные инструкции не должны превышать 2000 символов.");area.focus();return;
+          }
+          personalInstructions=area.value;
           instructionsDraft=null;
           closeDialog();notify("Инструкции применены на текущий сеанс.");
         });
@@ -3653,7 +3692,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       field.placeholder=kind===22?"Введите текст для перевода":kind===23?"Что нужно исправить или написать?":"Например: деловое письмо о встрече";
       field.value=prior?.text||"";
       body.append(field);const updateFieldCount=appendLengthCounter(body,field);
-      const remember=()=>saved.set(kind,{text:field.value,language:languageSelect?.value});
+      const privateMode=Boolean($("#sessionTemporary")?.checked);
+      const stillOwnsDraft=()=>field.isConnected&&selected()===owner&&Boolean($("#sessionTemporary")?.checked)===privateMode;
+      const remember=()=>{
+        if(stillOwnsDraft())saved.set(kind,{text:field.value,language:languageSelect?.value});
+      };
       field.addEventListener("input",remember);
       languageSelect?.addEventListener("change",remember);
       // Clear only this tool draft, with a reversible action until the dialog closes.
@@ -3756,8 +3799,6 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         picker.click();
       });
       // Both file selection and drag/drop use exactly the same bounded reader.
-      const privateMode=Boolean($("#sessionTemporary")?.checked);
-      const stillOwnsDraft=()=>field.isConnected&&selected()===owner&&Boolean($("#sessionTemporary")?.checked)===privateMode;
       async function importFile(file){
         if(!file||!stillOwnsDraft())return;
         if(field.value.length){notify("Сначала очистите поле текста.");return}
@@ -4699,6 +4740,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   "Проект с таким названием уже существует.": {"en":"A project with this name already exists.","kk":"Мұндай атауы бар жоба бұрыннан бар."},
   "Введите название.": {"en":"Enter a name.","kk":"Атау енгізіңіз."},
   "Восстановить применённые инструкции": {"en":"Restore applied instructions","kk":"Қолданылған нұсқауларды қалпына келтіру"},
+  "Личные инструкции не должны превышать 2000 символов.": {"en":"Personal instructions must not exceed 2000 characters.","kk":"Жеке нұсқаулар 2000 таңбадан аспауы керек."},
   "Инструкции применены на текущий сеанс.": {"en":"Instructions applied for this session.","kk":"Нұсқаулар осы сеансқа қолданылды."},
   "Для экспорта пока нет переписок.": {"en":"No conversations to export yet.","kk":"Экспорттауға әзірше әңгімелер жоқ."},
   "Переместить в проект": {"en":"Move to project","kk":"Жобаға көшіру"},

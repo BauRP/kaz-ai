@@ -84,8 +84,43 @@
   const rule=l=>/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(l);
   const item=l=>/^\s{0,6}(?:[-*+]\s+|\d+[.)]\s+)/.test(l);
   function cells(l){
-    let x=l.trim();if(x.startsWith("|"))x=x.slice(1);if(x.endsWith("|"))x=x.slice(0,-1);
-    return x.split(/(?<!\\)\|/).map(v=>v.replace(/\\\|/g,"|").trim());
+    const x=l.trim(),values=[];
+    let value="",startBoundary=false,endBoundary=false;
+    // A backslash escapes a pipe only when it is not itself escaped.
+    // Preserve literal pipes inside matched inline-code delimiters as well.
+    for(let i=0;i<x.length;){
+      if(x[i]==="\\"){
+        let end=i+1;while(x[end]==="\\")end++;
+        const count=end-i;
+        if(x[end]==="|"&&count%2===1){
+          value+="\\".repeat(count-1)+"|";i=end+1;continue;
+        }
+        value+=x.slice(i,end);i=end;continue;
+      }
+      if(x[i]===bt){
+        let end=i+1;while(x[end]===bt)end++;
+        const length=end-i;let close=x.indexOf(bt,end),matched=false;
+        while(close>=0){
+          let after=close+1;while(x[after]===bt)after++;
+          if(after-close===length){
+            value+=x.slice(i,after);i=after;matched=true;break;
+          }
+          close=x.indexOf(bt,after);
+        }
+        if(matched)continue;
+        value+=x.slice(i,end);i=end;continue;
+      }
+      if(x[i]==="|"){
+        if(i===0)startBoundary=true;
+        if(i===x.length-1)endBoundary=true;
+        values.push(value.trim());value="";i++;continue;
+      }
+      value+=x[i++];
+    }
+    values.push(value.trim());
+    if(startBoundary)values.shift();
+    if(endBoundary)values.pop();
+    return values;
   }
   function separator(l){const c=cells(l);return c.length>=2&&c.every(x=>/^:?-{3,}:?$/.test(x))}
   function code(lang,value){

@@ -1621,7 +1621,7 @@
     if(action==="instructions"){
       openDialog("Личные инструкции","Правила действуют только в этой вкладке. Они передаются модели вместе с вашим запросом при подключённом ИИ.",body=>{
         const area=make("textarea","session-textarea");area.dir="auto";area.value=instructionsDraft??personalInstructions;area.maxLength=2000;
-        area.addEventListener("input",()=>{instructionsDraft=area.value});
+        area.addEventListener("input",()=>{instructionsDraft=area.value;area.removeAttribute("aria-invalid")});
         area.setAttribute("aria-label",uiText("Личные инструкции"));
         area.placeholder="Например: отвечай кратко, на русском языке";
         body.append(area);appendLengthCounter(body,area);
@@ -1641,7 +1641,11 @@
         const save=button("Применить","dialog-save",null,"session-primary");
         save.addEventListener("click",()=>{
           if(!area.isConnected)return;
-          personalInstructions=area.value.slice(0,2000);
+          if(area.value.length>area.maxLength){
+            area.setAttribute("aria-invalid","true");
+            notify("Личные инструкции не должны превышать 2000 символов.");area.focus();return;
+          }
+          personalInstructions=area.value;
           instructionsDraft=null;
           closeDialog();notify("Инструкции применены на текущий сеанс.");
         });
@@ -1709,7 +1713,11 @@
       field.placeholder=kind===22?"Введите текст для перевода":kind===23?"Что нужно исправить или написать?":"Например: деловое письмо о встрече";
       field.value=prior?.text||"";
       body.append(field);const updateFieldCount=appendLengthCounter(body,field);
-      const remember=()=>saved.set(kind,{text:field.value,language:languageSelect?.value});
+      const privateMode=Boolean($("#sessionTemporary")?.checked);
+      const stillOwnsDraft=()=>field.isConnected&&selected()===owner&&Boolean($("#sessionTemporary")?.checked)===privateMode;
+      const remember=()=>{
+        if(stillOwnsDraft())saved.set(kind,{text:field.value,language:languageSelect?.value});
+      };
       field.addEventListener("input",remember);
       languageSelect?.addEventListener("change",remember);
       // Clear only this tool draft, with a reversible action until the dialog closes.
@@ -1812,8 +1820,6 @@
         picker.click();
       });
       // Both file selection and drag/drop use exactly the same bounded reader.
-      const privateMode=Boolean($("#sessionTemporary")?.checked);
-      const stillOwnsDraft=()=>field.isConnected&&selected()===owner&&Boolean($("#sessionTemporary")?.checked)===privateMode;
       async function importFile(file){
         if(!file||!stillOwnsDraft())return;
         if(field.value.length){notify("Сначала очистите поле текста.");return}

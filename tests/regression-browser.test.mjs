@@ -2790,3 +2790,32 @@ test('a delta after the final reviewed result cannot be saved as a completed ans
     assert.doesNotMatch(await page.locator('#chatMessages').innerText(),/INVALID_LATE_DELTA/);
   });
 });
+
+
+test('rich answer table preserves literal pipes and inline code rather than inventing columns',async()=>{
+  await withPage(async page=>{
+    const result=await page.evaluate(()=>{
+      const tick=String.fromCharCode(96),slash=String.fromCharCode(92);
+      const root=window.KazFormat.render('| Example | Value |\n|---|---|\n| '+tick+'a | b'+tick+' | x'+slash+'|y |\n| trailing | end'+slash+'|');
+      return [...root.querySelectorAll('tbody tr')].map(row=>[...row.cells].map(cell=>cell.textContent));
+    });
+    assert.deepEqual(result,[['a | b','x|y'],['trailing','end|']]);
+  });
+});
+
+test('oversized personal instructions are rejected instead of silently truncated',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    await page.locator('#toolGroups [data-feature="tool-40"]').click();
+    const area=page.locator('#sessionBody textarea');
+    await area.evaluate(el=>{el.value='x'.repeat(2001);el.dispatchEvent(new Event('input',{bubbles:true}))});
+    await page.locator('#sessionBody [data-session="dialog-save"]').click();
+    assert.equal(await area.getAttribute('aria-invalid'),'true');
+    assert.equal((await area.inputValue()).length,2001);
+    await area.fill('Valid instruction');
+    assert.equal(await area.getAttribute('aria-invalid'),null);
+    await page.locator('#sessionBody [data-session="dialog-save"]').click();
+    await page.locator('#toolGroups [data-feature="tool-40"]').click();
+    assert.equal(await area.inputValue(),'Valid instruction');
+  });
+});

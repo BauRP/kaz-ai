@@ -1378,3 +1378,34 @@ test('a topic change ends inherited helper mode even when the next turn is a sho
   assert.equal(calls.length,1);
   assert.doesNotMatch(calls[0][1].input[0].content,/РЕЖИМ ПЕРЕВОДА|УТОЧНЕНИЕ ТЕКУЩЕЙ ЗАДАЧИ/);
 });
+
+
+test('explicit text tool language changes preserve task type, source and audit policy',async()=>{
+  const cases=[
+    ['Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.','Translate it into English instead.','РЕЖИМ ПЕРЕВОДА',false],
+    ['Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.','Теперь переведи на русский язык.','РЕЖИМ ПЕРЕВОДА',false],
+    ['Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.','Енді ағылшын тіліне аудар.','РЕЖИМ ПЕРЕВОДА',false],
+    ['Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:','Перепиши документ на английском языке.','РЕЖИМ ДОКУМЕНТА',false],
+    ['Help with programming. Ask for missing details. Explain simply and format code clearly. Task:','Explain the code in Kazakh.','РЕЖИМ ПРОГРАММИРОВАНИЯ',true]
+  ];
+  for(const [header,question,mode,audit] of cases){
+    const {env,calls}=envWithAI(async()=>({output_text:'Result'}));
+    const messages=[{role:'user',content:header+'\n\nOriginal source'},{role:'assistant',content:'Previous result'},{role:'user',content:question}];
+    const response=await worker.fetch(post({...good,messages}),env);
+    assert.equal(response.status,200);
+    assert.match(calls[0][1].input[0].content,/УТОЧНЕНИЕ ТЕКУЩЕЙ ЗАДАЧИ/);
+    assert.ok(calls[0][1].input[0].content.includes(mode));
+    assert.deepEqual(calls[0][1].input.slice(1),messages);
+    if(audit)assert.ok(calls.length>=2);else assert.equal(calls.length,1);
+  }
+});
+
+test('a new source or unrecognized target is not mistaken for a language-only revision',async()=>{
+  for(const question of ['Translate into English: a new source','Translate it into JavaScript','Translate it into English and explain Python']){
+    const {env,calls}=envWithAI(async()=>({output_text:'Result'}));
+    const messages=[{role:'user',content:'Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.\n\nOriginal source'},{role:'assistant',content:'Translation'},{role:'user',content:question}];
+    const response=await worker.fetch(post({...good,messages}),env);
+    assert.equal(response.status,200);
+    assert.doesNotMatch(calls[0][1].input[0].content,/РЕЖИМ ПЕРЕВОДА|УТОЧНЕНИЕ ТЕКУЩЕЙ ЗАДАЧИ/);
+  }
+});

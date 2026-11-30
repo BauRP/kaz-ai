@@ -2865,7 +2865,7 @@ test('direct translation displays literal formatting and document retains source
     await page.route('https://kaz-ai.test/**',route=>{
       if(new URL(route.request().url()).pathname!=='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
       const question=route.request().postDataJSON().messages.at(-1).content;
-      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:question.startsWith('Translate')?translation:document})});
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:question.startsWith('Translate')||question==='Correct the translation'||question==='A new topic'?translation:document})});
     });
     await page.goto('https://kaz-ai.test/');
     await page.locator('#messageInput').fill('Translate the following text into English. Preserve meaning, names, and formatting. Return only the translation.\n\nSource');
@@ -2875,11 +2875,25 @@ test('direct translation displays literal formatting and document retains source
     assert.equal(await result.textContent(),translation);
     assert.equal(await result.evaluate(el=>getComputedStyle(el).whiteSpace),'pre-wrap');
     assert.equal(await result.locator('strong,.answer-math').count(),0);
+    await page.locator('#messageInput').fill('Correct the translation');
+    await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>document.querySelectorAll('#chatMessages .rich-answer').length===2);
+    assert.equal(await result.textContent(),translation);
+    assert.equal(await result.locator('strong,.answer-math').count(),0);
     await page.locator('#messageInput').fill('Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:\n\nSource');
     await page.locator('#sendButton').click();
     await page.locator('#chatMessages .rich-answer h2').waitFor();
     assert.equal(await result.locator('p br').count(),2);
     assert.equal(await result.locator('h2').textContent(),'Signature');
+    await page.locator('#messageInput').fill('Make it more formal');
+    await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>document.querySelectorAll('#chatMessages .rich-answer').length===4);
+    assert.equal(await result.locator('p br').count(),2);
+    await page.locator('#messageInput').fill('A new topic');
+    await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>document.querySelectorAll('#chatMessages .rich-answer').length===5);
+    assert.equal(await result.locator('strong').textContent(),'literal');
+    assert.equal(await page.locator('#chatMessages .rich-answer').nth(1).textContent(),translation);
   });
 });
 
@@ -2887,7 +2901,7 @@ test('completed code blocks download contents with safe names and no BOM',async(
   await withPage(async page=>{
     const html=readFileSync('public/preview.html','utf8'),ticks=String.fromCharCode(96).repeat(3);
     const first='def greet():\n    return "hello"';
-    const answer=ticks+'python\n'+first+'\n'+ticks+'\n\n'+ticks+'../../bad\nplain\n'+ticks;
+    const answer=ticks+'python\n'+first+'\n'+ticks+'\n\n'+ticks+'../../bad\nplain\n'+ticks+'\n\n'+ticks+'js\nunfinished';
     await page.route('https://kaz-ai.test/**',route=>new URL(route.request().url()).pathname==='/api/chat'
       ?route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:answer})})
       :route.fulfill({status:200,contentType:'text/html',body:html}));
@@ -2897,6 +2911,8 @@ test('completed code blocks download contents with safe names and no BOM',async(
     const controls=page.locator('#chatMessages .answer-code-download');
     await controls.first().waitFor();
     assert.equal(await controls.count(),2);
+    assert.equal(await page.locator('#chatMessages .answer-code-block').count(),3);
+    assert.equal(await page.locator('#chatMessages .answer-code-block').last().locator('code').textContent(),'unfinished');
     for(const [index,name,value] of [[0,'Kaz-AI-code-1.py',first],[1,'Kaz-AI-code-2.txt','plain']]){
       const pending=page.waitForEvent('download');
       await controls.nth(index).click();
@@ -2907,4 +2923,12 @@ test('completed code blocks download contents with safe names and no BOM',async(
     await page.evaluate(()=>{window.KazI18n.set('en');window.KazSession.refreshLocale()});
     assert.equal(await controls.first().innerText(),'Download code');
   });
+});
+
+// Browser and Worker must agree on the deliberately narrow revision classifier.
+test('client and Worker use the same text task revision classifier',()=>{
+  const server=readFileSync('src/index.js','utf8');
+  const client=readFileSync('public/session.js','utf8');
+  const extract=(source,end)=>source.slice(source.indexOf('function helperKind(question)'),source.indexOf(end)).trim().split('\n').map(line=>line.trim()).join('\n');
+  assert.equal(extract(client,'const isExplicitTextTask='),extract(server,'function auditKind(input)'));
 });

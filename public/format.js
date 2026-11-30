@@ -123,7 +123,7 @@
     return values;
   }
   function separator(l){const c=cells(l);return c.length>=2&&c.every(x=>/^:?-{3,}:?$/.test(x))}
-  function code(lang,value,options){
+  function code(lang,value,options,closed){
     const section=node("section","answer-code-block"),bar=node("div","answer-code-toolbar"),title=node("span"),button=node("button","answer-code-copy");
     title.textContent=lang||window.KazI18n?.translate?.("Код")||"Код";button.type="button";
     if(!lang)title.dataset.formatLabel="Код";
@@ -157,7 +157,7 @@
       refreshCopy();
     });
     bar.append(title,button);
-    if(typeof options.downloadCode==="function"){
+    if(closed&&typeof options.downloadCode==="function"){
       const save=node("button","answer-code-copy answer-code-download");
       save.type="button";save.dataset.formatLabel="Скачать код";
       save.textContent=window.KazI18n?.translate?.("Скачать код")||"Скачать код";
@@ -213,8 +213,9 @@
         const marker=f[1],label=f[2].trim().split(/\s/)[0].slice(0,32),body=[];
         i++;
         while(i<ls.length&&!(ls[i].trim().startsWith(marker[0].repeat(marker.length))&&[...ls[i].trim()].every(c=>c===marker[0])))body.push(ls[i++]);
-        if(i<ls.length)i++;
-        root.append(code(label,body.join("\n"),options));continue;
+        const closed=i<ls.length;
+        if(closed)i++;
+        root.append(code(label,body.join("\n"),options,closed));continue;
       }
       const trimmed=line.trim();
       if(trimmed.startsWith("$$")||trimmed.startsWith("\\[")){

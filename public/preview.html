@@ -1708,7 +1708,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     return values;
   }
   function separator(l){const c=cells(l);return c.length>=2&&c.every(x=>/^:?-{3,}:?$/.test(x))}
-  function code(lang,value,options){
+  function code(lang,value,options,closed){
     const section=node("section","answer-code-block"),bar=node("div","answer-code-toolbar"),title=node("span"),button=node("button","answer-code-copy");
     title.textContent=lang||window.KazI18n?.translate?.("Код")||"Код";button.type="button";
     if(!lang)title.dataset.formatLabel="Код";
@@ -1742,7 +1742,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       refreshCopy();
     });
     bar.append(title,button);
-    if(typeof options.downloadCode==="function"){
+    if(closed&&typeof options.downloadCode==="function"){
       const save=node("button","answer-code-copy answer-code-download");
       save.type="button";save.dataset.formatLabel="Скачать код";
       save.textContent=window.KazI18n?.translate?.("Скачать код")||"Скачать код";
@@ -1798,8 +1798,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         const marker=f[1],label=f[2].trim().split(/\s/)[0].slice(0,32),body=[];
         i++;
         while(i<ls.length&&!(ls[i].trim().startsWith(marker[0].repeat(marker.length))&&[...ls[i].trim()].every(c=>c===marker[0])))body.push(ls[i++]);
-        if(i<ls.length)i++;
-        root.append(code(label,body.join("\n"),options));continue;
+        const closed=i<ls.length;
+        if(closed)i++;
+        root.append(code(label,body.join("\n"),options,closed));continue;
       }
       const trimmed=line.trim();
       if(trimmed.startsWith("$$")||trimmed.startsWith("\\[")){
@@ -2071,7 +2072,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   let incompleteBubble=null; // Visible transient UI only, never a saved message.
   const incompleteByThread=new WeakMap();
   // Keep only user-visible partial output, separately from saved messages.
-  const resultFormat=question=>isTranslationHelper(question)?"translation":isDocumentHelper(question)?"document":"normal";
+  // Match the same bounded conversation the Worker receives. Store the result mode
+  // with each answer so reopening the chat never reclassifies old content.
+  const resultFormat=history=>resolveHelperMode(history)||"normal";
   const resultOptions=kind=>({literal:kind==="translation",preserveLines:kind==="document"});
   function codeExtension(language){
     const extensions={javascript:"js",js:"js",typescript:"ts",ts:"ts",python:"py",py:"py",java:"java",kotlin:"kt",kt:"kt",c:"c",cpp:"cpp","c++":"cpp",csharp:"cs","c#":"cs",cs:"cs",go:"go",rust:"rs",rs:"rs",sql:"sql",json:"json",yaml:"yaml",yml:"yaml",xml:"xml",html:"html",css:"css",bash:"sh",sh:"sh",shell:"sh",markdown:"md",md:"md",text:"txt",plaintext:"txt"};
@@ -2724,7 +2727,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(message.role==="assistant"){
         const plain=bubble.querySelector(":scope > span");
         if(plain&&window.KazFormat?.render){
-          const kind=resultFormat(chat.messages[i-1]?.role==="user"?chat.messages[i-1].content:"");
+          const kind=message.resultFormat||"normal";
           const options=resultOptions(kind);
           if(!message.localGreeting)options.downloadCode=(language,value,index)=>{
             if(selected()!==chat||!chat.messages.includes(message)||!bubble.isConnected)return;
@@ -2966,6 +2969,61 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const header=String(question||"").split(/\r?\n\r?\n/,1)[0];
     return /^(?:Подготовь текст документа по описанию\. Структурируй его\. Язык описания, если не указан другой\. Не выдумывай реквизиты: оставь места для заполнения\. Выведи только документ\. Описание:|Draft the document text\. Structure it\. Use the description language unless specified otherwise\. Leave placeholders for unknown details\. Return only the document\. Description:|Сипаттамаға сай құжат мәтінін дайында\. Жүйелі жаз\. Басқа тіл сұралмаса, сипаттама тілін қолдан\. Белгісіз деректерге толтырылатын орын қалдыр\. Тек құжат мәтінін бер\. Сипаттама:)$/u.test(header);
   }
+  // Keep this narrow classifier in sync with the Worker (covered by a regression test).
+  function helperKind(question){
+    if(isTranslationHelper(question))return "translation";
+    if(isDocumentHelper(question))return "document";
+    if(isProgrammingHelper(question))return "programming";
+    return null;
+  }
+  // A deliberately narrow set of referential revisions. Never infer a tool
+  // mode from a generic "now", a new topic or merely a keyword in source text.
+  // Only accept language changes without a new source or unrelated task.
+  const revisionLanguages=new Set([
+    "english","russian","kazakh","portuguese","spanish","french","arabic","chinese","korean","japanese","german","italian","turkish","polish","hindi","vietnamese","indonesian",
+    "английский","русский","казахский","португальский","испанский","французский","арабский","китайский","корейский","японский","немецкий","итальянский","турецкий","польский","хинди","вьетнамский","индонезийский",
+    "ағылшын","орыс","қазақ","португал","испан","француз","араб","қытай","корей","жапон","неміс","итальян","түрік","поляк","хинди","вьетнам","индонезия"
+  ]);
+  function helperLanguageRevision(q,kind){
+    const patterns={
+      translation:[/^(?:translate (?:it|the (?:original )?text) into|translate into) (.+?)(?: instead)?$/u,/^(?:теперь )?переведи (?:(?:его|это|исходный текст) )?на (.+?)(?: язык)?$/u,/^(?:енді )?(.+?) тіліне аудар$/u],
+      document:[/^(?:rewrite|edit|write) the document in (.+?)(?: instead)?$/u,/^(?:перепиши|напиши) документ на (.+?)(?: языке)?$/u,/^құжатты (.+?) тілінде жаз$/u],
+      programming:[/^explain the code in (.+?)(?: instead)?$/u,/^объясни код на (.+?)(?: языке)?$/u,/^кодты (.+?) тілінде түсіндір$/u]
+    };
+    // Russian prepositional forms are explicit, not a wildcard.
+    const russianCases={"английском":"английский","русском":"русский","казахском":"казахский","португальском":"португальский","испанском":"испанский","французском":"французский","арабском":"арабский","китайском":"китайский","корейском":"корейский","японском":"японский","немецком":"немецкий","итальянском":"итальянский","турецком":"турецкий","польском":"польский","вьетнамском":"вьетнамский","индонезийском":"индонезийский"};
+    return (patterns[kind]||[]).some(pattern=>{
+      const match=pattern.exec(q);if(!match)return false;
+      const language=match[1];
+      return revisionLanguages.has(language)||Object.hasOwn(russianCases,language);
+    });
+  }
+  function isHelperRevision(question,kind){
+    const q=String(question||"").trim().replace(/\s+/gu," ").replace(/[.!?。]+$/u,"").toLocaleLowerCase();
+    if(/^(?:make (?:it|the answer) (?:shorter|longer|clearer)|shorten it|rewrite it|revise it|сделай (?:его |это |ответ )?(?:короче|длиннее|понятнее)|сократи (?:его|ответ|текст)|перепиши (?:его|это|ответ)|қысқарт|қысқаша жаз|қайта жаз)$/u.test(q))return true;
+    if(helperLanguageRevision(q,kind))return true;
+    // Presentation changes must not be mistaken for a new source to translate.
+    if(kind==="document"&&/^(?:(?:make it|make the document|rewrite it in|limit it to) (?:about |at most |exactly )?[1-9]\d{0,3} words|(?:сделай|сократи|перепиши) (?:его |текст |документ )?(?:до |на |примерно )?[1-9]\d{0,3} (?:слов|слова|слово)|[1-9]\d{0,3} сөзге (?:қысқарт|дейін қысқарт)|make it more formal|make it less formal|use bullet points|remove the headings|сделай официальнее|сделай менее официальным|оформи списком|убери заголовки|ресми түрде жаз|тізім түрінде жаз)$/u.test(q))return true;
+    if(kind==="programming"&&/^(?:add comments to the code|remove comments from the code|explain the code step by step|добавь комментарии в код|убери комментарии из кода|объясни код пошагово|кодқа түсініктеме қос|кодты қадамдап түсіндір)$/u.test(q))return true;
+    if(kind==="translation"&&/^(?:preserve the original formatting|keep the original line breaks|make the translation more natural|сохрани исходное форматирование|сохрани переносы строк|сделай перевод естественнее|бастапқы пішімді сақта|аударманы табиғи ет)$/u.test(q))return true;
+    const patterns={
+      translation:/^(?:correct the translation|revise the translation|fix the translation|исправь перевод|уточни перевод|отредактируй перевод|аударманы түзет|аударманы қысқарт)$/u,
+      document:/^(?:revise the document|edit the document|shorten the document|отредактируй документ|исправь документ|сократи документ|құжатты түзет|құжатты қысқарт)$/u,
+      programming:/^(?:fix the code|correct the code|refactor the code|исправь код|оптимизируй код|перепиши код|кодты түзет|кодты оңтайландыр)$/u
+    };
+    return Boolean(patterns[kind]?.test(q));
+  }
+  function resolveHelperMode(messages){
+    const latest=messages.at(-1)?.content||"";
+    const direct=helperKind(latest);
+    if(direct)return direct;
+    const start=messages.findLastIndex(m=>m.role==="user"&&helperKind(m.content));
+    if(start<0)return null;
+    const kind=helperKind(messages[start].content);
+    // Once the user changes topic, do not silently resume the prior tool.
+    const revisions=messages.slice(start+1).filter(m=>m.role==="user");
+    return revisions.length&&revisions.every(m=>isHelperRevision(m.content,kind))?kind:null;
+  }
   const isExplicitTextTask=text=>isProgrammingHelper(text)||isTranslationHelper(text)||isDocumentHelper(text);
   function buildRequestHistory(messages,effort,instructions){
     // Scope before applying the byte/turn budget. Earlier unrelated questions
@@ -3063,7 +3121,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       abort=null;pending=null;pendingReplaceId=null;stop.hidden=true;resizeInput();
       return;
     }
-    const kind=resultFormat(history.at(-1)?.content);
+    const kind=resultFormat(history);
     const formatting=resultOptions(kind);
     let streamingBubble=null,streamedPartial="",keepIncomplete=false;
     try{
@@ -3173,9 +3231,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       }
       if(replaceId){
         const existing=chat.messages.find(m=>m.id===replaceId && m.role==="assistant");
-        if(existing){existing.content=data.text;existing.rating=null;existing.effort=effort}
+        if(existing){existing.content=data.text;existing.rating=null;existing.effort=effort;existing.resultFormat=kind}
       }else{
-        if(threads.includes(chat))chat.messages.push({id:nextId(),role:"assistant",content:data.text,effort});
+        if(threads.includes(chat))chat.messages.push({id:nextId(),role:"assistant",content:data.text,effort,resultFormat:kind});
       }
       if(activeStreamingBubble===streamingBubble)activeStreamingBubble=null;
       if(current===chat.id){touchChat(chat);displayThread(chat);renderChat();renderHistory()}

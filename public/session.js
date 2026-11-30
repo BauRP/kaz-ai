@@ -1034,9 +1034,9 @@
     if(/^(?:make (?:it|the answer) (?:shorter|longer|clearer)|shorten it|rewrite it|revise it|сделай (?:его |это |ответ )?(?:короче|длиннее|понятнее)|сократи (?:его|ответ|текст)|перепиши (?:его|это|ответ)|қысқарт|қысқаша жаз|қайта жаз)$/u.test(q))return true;
     if(helperLanguageRevision(q,kind))return true;
     // Presentation changes must not be mistaken for a new source to translate.
-    if(kind==="document"&&/^(?:(?:make it|make the document|rewrite it in|limit it to) (?:about |at most |exactly )?[1-9]\d{0,3} words|(?:сделай|сократи|перепиши) (?:его |текст |документ )?(?:до |на |примерно )?[1-9]\d{0,3} (?:слов|слова|слово)|[1-9]\d{0,3} сөзге (?:қысқарт|дейін қысқарт)|make it more formal|make it less formal|use bullet points|remove the headings|сделай официальнее|сделай менее официальным|оформи списком|убери заголовки|ресми түрде жаз|тізім түрінде жаз)$/u.test(q))return true;
-    if(kind==="programming"&&/^(?:add comments to the code|remove comments from the code|explain the code step by step|добавь комментарии в код|убери комментарии из кода|объясни код пошагово|кодқа түсініктеме қос|кодты қадамдап түсіндір)$/u.test(q))return true;
-    if(kind==="translation"&&/^(?:preserve the original formatting|keep the original line breaks|make the translation more natural|сохрани исходное форматирование|сохрани переносы строк|сделай перевод естественнее|бастапқы пішімді сақта|аударманы табиғи ет)$/u.test(q))return true;
+    if(kind==="document"&&/^(?:(?:make it|make the document|rewrite it in|limit it to) (?:about |at most |exactly )?[1-9]\d{0,3} words|(?:сделай|сократи|перепиши) (?:его |текст |документ )?(?:до |на |примерно )?[1-9]\d{0,3} (?:слов|слова|слово)|[1-9]\d{0,3} сөзге (?:қысқарт|дейін қысқарт)|make it more formal|make it less formal|use bullet points|remove the headings|сделай официальнее|сделай менее официальным|оформи списком|убери заголовки|ресми түрде жаз|тізім түрінде жаз|add a signature field|remove the signature field|correct spelling in the document|make the document more concise|добавь поле для подписи|убери поле для подписи|исправь орфографию в документе|сделай документ лаконичнее|қол қою орнын қос|қол қою орнын алып таста|құжаттағы емле қателерін түзет)$/u.test(q))return true;
+    if(kind==="programming"&&/^(?:add comments to the code|remove comments from the code|explain the code step by step|добавь комментарии в код|убери комментарии из кода|объясни код пошагово|кодқа түсініктеме қос|кодты қадамдап түсіндір|add error handling to the code|add tests for the code|fix syntax errors in the code|добавь обработку ошибок в код|добавь тесты для кода|исправь синтаксические ошибки в коде|кодқа қате өңдеуді қос|кодқа тест қос|кодтағы синтаксистік қателерді түзет)$/u.test(q))return true;
+    if(kind==="translation"&&/^(?:preserve the original formatting|keep the original line breaks|make the translation more natural|сохрани исходное форматирование|сохрани переносы строк|сделай перевод естественнее|бастапқы пішімді сақта|аударманы табиғи ет|make the translation more formal|make the translation less formal|use a literal translation|correct typos in the translation|сделай перевод официальнее|сделай перевод менее официальным|переведи дословно|исправь опечатки в переводе|аударманы ресми ет|сөзбе-сөз аудар|аудармадағы қателерді түзет)$/u.test(q))return true;
     const patterns={
       translation:/^(?:correct the translation|revise the translation|fix the translation|исправь перевод|уточни перевод|отредактируй перевод|аударманы түзет|аударманы қысқарт)$/u,
       document:/^(?:revise the document|edit the document|shorten the document|отредактируй документ|исправь документ|сократи документ|құжатты түзет|құжатты қысқарт)$/u,
@@ -1133,10 +1133,21 @@
     // A revision without its original source is not a valid tool request.
     // Report the size limit rather than sending a misleading standalone edit.
     if(fullMode&&packedMode!==fullMode)return null;
+    // A revision of an existing result must not silently lose its middle.
+    // A language-only change can be recreated from the original source.
+    if(fullMode&&!helperKind(latest.content)){
+      const normalized=latest.content.trim().replace(/\s+/gu," ").replace(/[.!?。]+$/u,"").toLocaleLowerCase();
+      const previousAnswer=messages.slice(0,-1).findLast(m=>m.role==="assistant");
+      if(previousAnswer&&!helperLanguageRevision(normalized,fullMode)&&history.findLast(m=>m.role==="assistant")?.content!==previousAnswer.content)return null;
+    }
     return history;
   }
 
-  async function runAI(chat,replaceId=null){
+  // Use the same history projection before committing a question and on retry.
+  function remoteHistory(messages,replaceId=null){
+    return messages.filter(m=>(m.role==="user"||m.role==="assistant")&&!m.localGreeting&&!(m.role==="user"&&isMotherName(m.content))&&m.id!==replaceId);
+  }
+  async function runAI(chat,replaceId=null,preparedHistory=null){
     // Never submit an old conversation when the user is now in another chat.
     if(!threads.includes(chat)||current!==chat.id)return;
     if(!allowRemote()){
@@ -1157,11 +1168,11 @@
     showStatus("Анализирую запрос…");
     // Retry hides its own button; focus the visible Stop control, not a hidden element.
     if(previousFocus?.id==="sessionRetry"||previousFocus?.dataset.session==="retry-answer"||previousFocus?.closest("#view-tools"))stop.focus();
-    const entireHistory=chat.messages.filter(m=>(m.role==="user"||m.role==="assistant")&&!m.localGreeting&&!(m.role==="user"&&isMotherName(m.content))&&m.id!==replaceId);
-    const history=buildRequestHistory(entireHistory,effort,instructions);
+    const entireHistory=remoteHistory(chat.messages,replaceId);
+    const history=preparedHistory||buildRequestHistory(entireHistory,effort,instructions);
     if(!history){
       retryAnswerId=replaceId;
-      showStatus("Запрос слишком большой. Сократите последнее сообщение.",false,true);
+      showStatus("Уточнение не помещается вместе с исходной задачей. Сократите текст или подготовьте новый запрос.",false,true);
       abort=null;pending=null;pendingReplaceId=null;
       focusAfterRequest(stop,chat);stop.hidden=true;resizeInput();
       return;
@@ -1378,8 +1389,20 @@
     if(!isMotherName(text)&&!latestFits(text)){
       notify("Запрос слишком большой. Сократите последнее сообщение.");return;
     }
-    const chat=(state.screen==="welcome"?newThread(text):selected()||newThread(text));
     const familyGreeting=isMotherName(text);
+    const previous=state.screen==="welcome"?null:selected();
+    let preparedHistory=null;
+    if(!familyGreeting&&allowRemote()){
+      const projected=[...remoteHistory(previous?.messages||[]),{role:"user",content:text}];
+      preparedHistory=buildRequestHistory(projected,state.reason,personalInstructions);
+      // A rejected context must not consume a draft, a prior incomplete
+      // answer, or a new chat ID. Keep the editable input unchanged.
+      if(!preparedHistory){
+        notify(uiText("Уточнение не помещается вместе с исходной задачей. Сократите текст или подготовьте новый запрос."));
+        $("#messageInput").focus();return;
+      }
+    }
+    const chat=previous||newThread(text);
     clearIncomplete(chat);
     chat.messages.push({id:nextId(),role:"user",content:text});
     if(familyGreeting)chat.messages.push({id:nextId(),role:"assistant",content:motherGreeting,localGreeting:true});
@@ -1387,7 +1410,7 @@
     $("#messageInput").value="";drafts.delete(chat.id);welcomeDraft="";resizeInput();
     renderChat();renderHistory();showScreen("chat");scrollChatToBottom();
     if(familyGreeting)showStatus("");
-    else runAI(chat);
+    else runAI(chat,null,preparedHistory);
   }
   // Use the actual UTF-16 input limit (the same one enforced by the browser).
   // Numeric counts work in every interface language without changing the draft.

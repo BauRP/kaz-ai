@@ -1462,3 +1462,24 @@ test('unknown stream termination and a stop from another choice cannot complete 
     assert.match(body,/"code":"AI_OUTPUT_INCOMPLETE"/);assert.doesNotMatch(body,/event: done/);
   }
 });
+
+test('explicit practical edits keep their original text tool mode and audit policy',async()=>{
+  const cases=[
+    ['Translate the following text into English. Preserve meaning, names, and formatting. Return only the translation.','Переведи дословно.','РЕЖИМ ПЕРЕВОДА',false],
+    ['Translate the following text into English. Preserve meaning, names, and formatting. Return only the translation.','Аудармадағы қателерді түзет.','РЕЖИМ ПЕРЕВОДА',false],
+    ['Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:','Add a signature field.','РЕЖИМ ДОКУМЕНТА',false],
+    ['Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:','Исправь орфографию в документе.','РЕЖИМ ДОКУМЕНТА',false],
+    ['Help with programming. Ask for missing details. Explain simply and format code clearly. Task:','Add tests for the code.','РЕЖИМ ПРОГРАММИРОВАНИЯ',true],
+    ['Help with programming. Ask for missing details. Explain simply and format code clearly. Task:','Кодқа қате өңдеуді қос.','РЕЖИМ ПРОГРАММИРОВАНИЯ',true]
+  ];
+  for(const [header,question,mode,audit] of cases){
+    const {env,calls}=envWithAI(async()=>({output_text:'Result'}));
+    const messages=[{role:'user',content:header+'\n\nOriginal task'},{role:'assistant',content:'Previous result'},{role:'user',content:question}];
+    const response=await worker.fetch(post({...good,messages}),env);
+    assert.equal(response.status,200);
+    assert.ok(calls[0][1].input[0].content.includes(mode));
+    assert.match(calls[0][1].input[0].content,/УТОЧНЕНИЕ ТЕКУЩЕЙ ЗАДАЧИ/);
+    assert.deepEqual(calls[0][1].input.slice(1),messages);
+    if(audit)assert.ok(calls.length>=2);else assert.equal(calls.length,1);
+  }
+});

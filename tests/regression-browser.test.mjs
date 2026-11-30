@@ -3139,3 +3139,28 @@ test('a reply reporting the wrong reasoning level is not saved and can be retrie
     assert.equal(calls,3);
   });
 });
+
+test('oversized previous text-tool result cannot silently become a truncated revision',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8'),requests=[];
+    const huge='First '+('x'.repeat(21000))+' Last';
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      requests.push(route.request().postDataJSON());
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:requests.length===1?huge:'New translation'})});
+    });
+    await page.goto('https://kaz-ai.test/');
+    const task='Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.\n\nOriginal source';
+    const input=page.locator('#messageInput');
+    await input.fill(task);await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&document.querySelector('#chatMessages .rich-answer'));
+    await input.fill('Correct the translation');await page.locator('#sendButton').click();
+    assert.equal(await input.inputValue(),'Correct the translation');
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),2);
+    assert.equal(requests.length,1);
+    await input.fill('Translate it into English instead');await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>document.querySelector('#chatMessages').textContent.includes('New translation'));
+    assert.equal(requests.length,2);
+    assert.equal(requests[1].messages[0].content,task);
+  });
+});

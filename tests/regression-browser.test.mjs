@@ -916,8 +916,12 @@ test('pinning from Tools shows the reordered history and focuses the changed con
     await page.locator('#messageInput').fill('Сохранённый разговор');
     await page.locator('#sendButton').click();
     await page.locator('#messageInput').fill('Неотправленный текст');
+    await page.locator('.sidebar [data-screen="history"]').click();
+    await page.locator('#historySearch').fill('No match');
     await page.locator('.sidebar [data-screen="tools"]').click();
     await page.locator('#toolGroups [data-feature="tool-6"]').click();
+    assert.equal(await page.locator('#historySearch').inputValue(),'');
+    assert.equal(await page.locator('#sessionClearSearch').isHidden(),true);
     assert.equal(await page.locator('#view-history').isVisible(),true);
     const pin=page.locator('#historyList [data-session="pin-chat"]');
     assert.equal(await pin.getAttribute('aria-pressed'),'true');
@@ -2982,5 +2986,78 @@ test('indented code fence is preserved and code scroll region is keyboard access
     assert.equal(result.focused,true);
     assert.equal(result.label,'Code');
     assert.equal(result.role,'region');
+  });
+});
+
+test('rename tool reveals its saved chat even when a previous search hides the new name',async()=>{
+  await withPage(async page=>{
+    await page.locator('#messageInput').fill('Original title');
+    await page.locator('#sendButton').click();
+    await page.locator('.sidebar [data-screen="history"]').click();
+    await page.locator('#historySearch').fill('Original title');
+    await page.locator('.sidebar [data-screen="tools"]').click();
+    await page.locator('#toolGroups [data-feature="tool-4"]').click();
+    await page.locator('#sessionBody input').fill('Renamed title');
+    await page.locator('#sessionBody [data-session="dialog-save"]').click();
+    assert.equal(await page.locator('#view-history').isVisible(),true);
+    assert.equal(await page.locator('#historySearch').inputValue(),'');
+    assert.equal(await page.locator('#sessionClearSearch').isHidden(),true);
+    const row=page.locator('#historyList .session-chat-row');
+    assert.match(await row.innerText(),/Renamed title/);
+    assert.equal(await row.locator('[data-session="rename-chat"]').evaluate(el=>el===document.activeElement),true);
+  });
+});
+test('retry completion and error move focus away from hidden Stop',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    await page.route('https://kaz-ai.test/**',route=>route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.addInitScript(()=>{
+      const original=window.fetch.bind(window);let calls=0;
+      window.fetch=(url,options)=>{
+        if(!String(url).endsWith('/api/chat'))return original(url,options);
+        calls++;
+        if(calls===1)return Promise.resolve(new Response(JSON.stringify({text:'First answer'}),{headers:{'content-type':'application/json'}}));
+        return new Promise(resolve=>{window.finishTestRequest=()=>resolve(new Response(JSON.stringify(calls===2?{text:'Second answer'}:{code:'AI_UNAVAILABLE'}),{status:calls===2?200:503,headers:{'content-type':'application/json'}}))});
+      };
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('Question');
+    await page.locator('#sendButton').click();
+    const retry=page.locator('#chatMessages [data-session="retry-answer"]');
+    await retry.waitFor();await retry.click();
+    await page.waitForFunction(()=>typeof window.finishTestRequest==='function');
+    assert.equal(await page.locator('#sessionStop').evaluate(el=>el===document.activeElement),true);
+    await page.evaluate(()=>window.finishTestRequest());
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+    assert.equal(await page.locator('#messageInput').evaluate(el=>el===document.activeElement),true);
+    await retry.click();
+    await page.evaluate(()=>window.finishTestRequest());
+    await page.waitForFunction(()=>document.querySelector('#sessionRetry').hidden===false&&document.querySelector('#sessionStop').hidden);
+    assert.equal(await page.locator('#sessionRetry').evaluate(el=>el===document.activeElement),true);
+  });
+});
+test('focused rich answer control survives a later answer redraw',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8'),tick=String.fromCharCode(96).repeat(3);
+    await page.route('https://kaz-ai.test/**',route=>route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.addInitScript(first=>{
+      const original=window.fetch.bind(window);let calls=0;
+      window.fetch=(url,options)=>{
+        if(!String(url).endsWith('/api/chat'))return original(url,options);
+        if(++calls===1)return Promise.resolve(new Response(JSON.stringify({text:first}),{headers:{'content-type':'application/json'}}));
+        return new Promise(resolve=>{window.finishRichRequest=()=>resolve(new Response(JSON.stringify({text:'Next answer'}),{headers:{'content-type':'application/json'}}))});
+      };
+    },tick+'js\n'+'x'.repeat(300)+'\n'+tick);
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('Code');await page.locator('#sendButton').click();
+    await page.locator('#chatMessages .answer-code-block pre').waitFor();
+    await page.locator('#messageInput').fill('Next');await page.locator('#sendButton').click();
+    const pre=page.locator('#chatMessages .answer-code-block pre');
+    const offset=await pre.evaluate(el=>{el.focus();el.scrollLeft=100;return el.scrollLeft});
+    await page.waitForFunction(()=>typeof window.finishRichRequest==='function');
+    await page.evaluate(()=>window.finishRichRequest());
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+    assert.equal(await pre.evaluate(el=>el===document.activeElement),true);
+    assert.equal(await pre.evaluate(el=>el.scrollLeft),offset);
   });
 });

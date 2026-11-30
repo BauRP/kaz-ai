@@ -198,6 +198,13 @@
     showStatus(saved.text,saved.quota,true,false);
   }
   const baseResizeInput=resizeInput;
+  function focusAfterRequest(stop,chat){
+    // Never steal focus from a draft, settings, another chat or a rich answer.
+    if(document.activeElement!==stop||state.screen!=="chat"||selected()!==chat)return;
+    const retry=$("#sessionRetry");
+    if(retry&&!retry.hidden)retry.focus();
+    else $("#messageInput").focus();
+  }
   function refreshRetryControls(){
     for(const control of document.querySelectorAll('#chatMessages [data-session="retry-answer"]')){
       const eligible=control.dataset.retryEligible==="true";
@@ -552,6 +559,7 @@
     }
     const clearButton=$("#sessionClearSearch");
     if(clearButton){
+      clearButton.hidden=!$("#historySearch").value;
       clearButton.textContent=uiText("Очистить");
       clearButton.setAttribute("aria-label",uiText("Очистить поиск переписок"));
     }
@@ -668,6 +676,25 @@
       if(state.screen==="chat"&&current===thread)area.scrollTop=area.scrollHeight;
     });
   }
+  // Rich answer controls and expanded prompts are not delegated session actions.
+  // Keep their focus and horizontal reading position on a same-chat redraw.
+  function captureTranscriptFocus(transcript){
+    const active=document.activeElement;
+    const bubble=active?.closest?.("[data-message-id]");
+    if(!bubble||!transcript.contains(bubble))return captureListFocus(transcript);
+    const selector=".session-message-expand,.answer-code-copy,.answer-code-block pre,.answer-table-scroll";
+    const controls=Array.from(bubble.querySelectorAll(selector));
+    const index=controls.indexOf(active);
+    if(index<0)return captureListFocus(transcript);
+    const id=bubble.dataset.messageId,offset=active.scrollLeft,tag=active.tagName,css=active.className;
+    return ()=>{
+      const nextBubble=Array.from(transcript.children).find(el=>el.dataset.messageId===id);
+      const next=nextBubble?.querySelectorAll(selector)[index];
+      if(next&&next.tagName===tag&&next.className===css&&!next.hidden&&!next.disabled&&next.getClientRects().length){
+        next.scrollLeft=offset;next.focus({preventScroll:true});
+      }
+    };
+  }
   function renderSessionChat(){
     // A completed/retried answer redraws the transcript. Preserve the reader's
     // position when they deliberately scrolled up in this SAME conversation;
@@ -677,14 +704,14 @@
     const distance=viewport.scrollHeight-viewport.scrollTop-viewport.clientHeight;
     const preserveScroll=state.screen==="chat"&&sameThread&&distance>140;
     const previousTop=viewport.scrollTop;
-    const restoreFocus=sameThread?captureListFocus(transcript):()=>{};
+    const restoreFocus=sameThread?captureTranscriptFocus(transcript):()=>{};
     baseRenderChat();
     transcript.dataset.renderedThread=chat?.id||"";
     if(!chat)return;
     const bubbles=Array.from(transcript.children);
     chat.messages.forEach((message,i)=>{
       const bubble=bubbles[i];if(!bubble)return;
-      message.id||=nextId();
+      message.id||=nextId();bubble.dataset.messageId=message.id;
       if(message.role==="user"){
         const plain=bubble.querySelector(":scope > span");
         if(plain){
@@ -1125,7 +1152,8 @@
     if(!history){
       retryAnswerId=replaceId;
       showStatus("Запрос слишком большой. Сократите последнее сообщение.",false,true);
-      abort=null;pending=null;pendingReplaceId=null;stop.hidden=true;resizeInput();
+      abort=null;pending=null;pendingReplaceId=null;
+      focusAfterRequest(stop,chat);stop.hidden=true;resizeInput();
       return;
     }
     const kind=resultFormat(history);
@@ -1294,7 +1322,7 @@
       if(!keepIncomplete&&incompleteByThread.get(chat)!==streamingBubble)streamingBubble?.remove();
       if(activeStreamingBubble===streamingBubble)activeStreamingBubble=null;
       if(activeAttempts.has(controller))finishAttempt(controller,controller.signal.aborted?"stopped":"failed");
-      if(abort===controller){abort=null;pending=null;pendingReplaceId=null;stop.hidden=true;resizeInput()}
+      if(abort===controller){abort=null;pending=null;pendingReplaceId=null;focusAfterRequest(stop,chat);stop.hidden=true;resizeInput()}
     }
   }
   function stopActiveRequest(reason="manual"){
@@ -1361,10 +1389,10 @@
       const save=button("Сохранить","dialog-save",null,"session-primary");
       save.addEventListener("click",()=>{
         if(!field.isConnected)return;
-        const next=field.value.trim();
+        const next=field.value===value?value:field.value.trim();
         // A pasted/programmatically inserted value still has to satisfy the
         // actual limit; never silently cut off an existing Unicode title.
-        if(field.value.length>field.maxLength&&next!==value){
+        if(field.value.length>field.maxLength&&field.value!==value){
           field.setAttribute("aria-invalid","true");
           notify("Название не должно превышать 100 символов.");field.focus();return;
         }
@@ -1396,6 +1424,16 @@
       });
       body.append(yes);
     });
+  }
+  // Tool actions target the current saved chat even if an old history filter
+  // would hide it. Clear only a filter that prevents revealing that target.
+  function revealHistoryAction(chat,action){
+    showScreen("history");
+    const find=()=>Array.from(document.querySelectorAll("#historyList [data-session]"))
+      .find(el=>el.dataset.session===action&&el.dataset.id===chat.id);
+    let control=find();
+    if(!control&&$("#historySearch").value){$("#historySearch").value="";renderHistory();control=find()}
+    control?.focus();return control;
   }
   function handle(action,id,details={}){
     const chat=threads.find(c=>c.id===id);
@@ -1490,6 +1528,7 @@
       chat.title=v;
       if(current===chat.id)state.draftTitle=v;
       renderHistory();renderSessionProjects();
+      if(details.revealResult&&state.screen==="history")revealHistoryAction(chat,"rename-chat");
     });return}
     if(action==="pin-chat"&&chat){
       if(chat.temporary){notify("Временные чаты нельзя закреплять в истории.");return}
@@ -1685,7 +1724,10 @@
       }else notify("Не найден вопрос для повторной отправки.");
       // Clearing the old banner hides Retry before runAI can inspect focus.
       // At this point runAI has synchronously opened Stop for an active request.
-      if(fromRetryButton&&abort&&!$("#sessionStop").hidden)$("#sessionStop").focus();
+      if(fromRetryButton){
+        if(abort&&!$("#sessionStop").hidden)$("#sessionStop").focus();
+        else if(!$("#sessionRetry").hidden)$("#sessionRetry").focus();
+      }
       return;
     }
     if(action==="temp-toggle"){
@@ -2133,17 +2175,17 @@
       if([4,5,6,9,13].includes(number)){
         if(!chat){showScreen("history");notify("Сначала создайте чат.");return}
         const lastAssistant=[...chat.messages].reverse().find(m=>m.role==="assistant");
-        if(number===4)return handle("rename-chat",chat.id);
+        if(number===4){
+          if(!chat.temporary)revealHistoryAction(chat,"rename-chat");
+          return handle("rename-chat",chat.id,{revealResult:!chat.temporary});
+        }
         if(number===5)return handle("delete-chat",chat.id);
         if(number===6){
           if(chat.temporary){notify("Временные чаты нельзя закреплять в истории.");return}
           // A Tools card must show the result of its action: the pin changes
           // inside History, which was otherwise hidden behind Tools.
-          showScreen("history");
+          revealHistoryAction(chat,"pin-chat");
           handle("pin-chat",chat.id);
-          const pin=Array.from(document.querySelectorAll('#historyList [data-session="pin-chat"]'))
-            .find(control=>control.dataset.id===chat.id);
-          pin?.focus();
           return;
         }
         if(number===9){
@@ -2156,8 +2198,8 @@
           showScreen("chat");
           const up=Array.from(document.querySelectorAll('#chatMessages [data-session="rate-up"]')).at(-1);
           if(!up){
-            const lang=window.KazI18n?.language||"ru";
-            notify(lang==="en"?"There is no AI response to rate yet.":lang==="kk"?"Әзірге бағалайтын ЖИ жауабы жоқ.":"Пока нет ответа ИИ для оценки.");
+            notify(uiText("Пока нет ответа ИИ для оценки."));
+            $("#messageInput").focus();
             return;
           }
           up.scrollIntoView({block:"center",behavior:"instant"});

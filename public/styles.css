@@ -890,3 +890,8 @@ body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .sidebar{background:var(--panel
 /* The footer note is omitted at short mobile heights; avoid an empty grid track. */
 @media(max-height:470px) and (max-width:760px){.sidebar-footer{grid-template-rows:36px 36px}}
 @media(max-height:400px){.sidebar-footer{grid-template-rows:36px 36px}}
+
+/* Font choice includes auxiliary text in the conversation, without changing tap targets. */
+.font-large .session-message-actions button,.font-large .session-answer-effort,.font-large .session-stream-interrupted,.font-large .session-helper-capacity,.font-large .session-dialog .session-help{font-size:15px}
+.font-small .session-message-actions button,.font-small .session-answer-effort,.font-small .session-stream-interrupted,.font-small .session-helper-capacity,.font-small .session-dialog .session-help{font-size:12px}
+.session-message-actions button,.session-stream-interrupted,.session-helper-capacity{overflow-wrap:anywhere;max-width:100%}

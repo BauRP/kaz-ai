@@ -917,6 +917,11 @@ body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .sidebar{background:var(--panel
 @media(max-height:470px) and (max-width:760px){.sidebar-footer{grid-template-rows:36px 36px}}
 @media(max-height:400px){.sidebar-footer{grid-template-rows:36px 36px}}
 
+/* Font choice includes auxiliary text in the conversation, without changing tap targets. */
+.font-large .session-message-actions button,.font-large .session-answer-effort,.font-large .session-stream-interrupted,.font-large .session-helper-capacity,.font-large .session-dialog .session-help{font-size:15px}
+.font-small .session-message-actions button,.font-small .session-answer-effort,.font-small .session-stream-interrupted,.font-small .session-helper-capacity,.font-small .session-dialog .session-help{font-size:12px}
+.session-message-actions button,.session-stream-interrupted,.session-helper-capacity{overflow-wrap:anywhere;max-width:100%}
+
 </style>
   
   
@@ -1254,6 +1259,11 @@ const viewLabels = {welcome:"Kaz AI",chat:"Переписка",history:"Чаты
 function icon(id){const svg = document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("class","icon");svg.setAttribute("aria-hidden","true");const use = document.createElementNS("http://www.w3.org/2000/svg","use");use.setAttribute("href","#ic-"+id);svg.append(use);return svg}
 function node(tag,className,text){const e=document.createElement(tag);if(className)e.className=className;if(text!==undefined)e.textContent=text;return e}
 function notify(message){const toast=$("#toast");clearTimeout(state.toastTimer);toast.textContent=message;toast.hidden=false;state.toastTimer=setTimeout(()=>{toast.hidden=true},3800)}
+function restorePopoverFocus(menuId,triggerId){
+  const menu=$("#"+menuId),trigger=$("#"+triggerId);
+  if(menu?.contains(document.activeElement)&&trigger?.getClientRects().length)
+    trigger.focus({preventScroll:true});
+}
 function closePopovers(){
   for(const id of ["attachMenu","reasonMenu","languageMenu","fontMenu"]){const panel=$("#"+id);if(panel)panel.hidden=true}
   for(const id of ["attachToggle","reasonToggle","languageToggle","fontToggle"]){const button=$("#"+id);if(button)button.setAttribute("aria-expanded","false")}
@@ -1368,6 +1378,7 @@ function selectReason(value,quiet=false){
     btn.classList.toggle("selected",active);
     if(btn.dataset.reason!=="deep")btn.setAttribute("aria-pressed",String(active));
   });
+  restorePopoverFocus("reasonMenu","reasonToggle");
   closePopovers();
   if(quiet)return;
   const lang=window.KazI18n?.language||"ru";
@@ -1408,6 +1419,7 @@ function selectLanguage(value,quiet=false){
   state.language=value;
   $$(".language-current").forEach(el=>{el.textContent=languages[value]});
   $$("[data-language]").forEach(el=>el.classList.toggle("selected",el.dataset.language===value));
+  restorePopoverFocus("languageMenu","languageToggle");
   closePopovers();
   window.KazI18n?.set(value);
   window.KazInternalSettings?.syncLanguage(value);
@@ -1428,6 +1440,7 @@ function selectFont(value,quiet=false){
     el.classList.toggle("selected",active);
     el.setAttribute("aria-pressed",String(active));
   });
+  restorePopoverFocus("fontMenu","fontToggle");
   closePopovers();
   try{localStorage.setItem("kaz-ai-font-size-v1",value)}catch{}
   // Recalculate the composer after the font changes; old inline height may clip
@@ -1499,7 +1512,17 @@ document.addEventListener("keydown",event=>{
   // Escape confirms or cancels a character in many Kazakh/Asian input methods.
   // Do not close a feature dialog or menu while text composition is active.
   if(event.isComposing||event.keyCode===229)return;
-  if(event.key==="Escape"){if(!$("#googleOverlay").hidden){closeGoogle();return}if(!$("#modalOverlay").hidden){closeModal();return}closePopovers();setDrawer(false)}
+  if(event.key==="Escape"){
+    if(!$("#googleOverlay").hidden){closeGoogle();return}
+    if(!$("#modalOverlay").hidden){closeModal();return}
+    const openMenu=[["attachMenu","attachToggle"],["reasonMenu","reasonToggle"],["languageMenu","languageToggle"],["fontMenu","fontToggle"]].find(([id])=>!$("#"+id).hidden);
+    if(openMenu){restorePopoverFocus(...openMenu);closePopovers();event.preventDefault();return}
+    const drawer=$("#sidebar");
+    if(drawer.classList.contains("open")){
+      const toggle=$('[data-action="toggle-sidebar"]');
+      setDrawer(false);toggle?.focus({preventScroll:true});event.preventDefault();
+    }
+  }
   if(!$("#googleOverlay").hidden&&event.key==="Tab"){
     const controls=$$("#googleOverlay button:not([disabled])");const first=controls[0],last=controls[controls.length-1];
     if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}
@@ -2772,7 +2795,24 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
 
   // Keep each assistant reply with its own question; never omit that question
   // to fit an unrelated reply. Reserve the latest question before older context.
+  function isProgrammingHelper(question){
+    const header=String(question||"").split(/\r?\n\r?\n/,1)[0];
+    return /^(?:Помоги с программированием\. Если информации не хватает, уточни её\. Объясняй простыми словами, а код приводи в удобном виде\. Задача:|Help with programming\. Ask for missing details\. Explain simply and format code clearly\. Task:|Бағдарламалауға көмектес\. Ақпарат жетіспесе, нақтылап сұра\. Қарапайым тілмен түсіндіріп, кодты түсінікті түрде көрсет\. Тапсырма:)$/u.test(header);
+  }
+  function isTranslationHelper(question){
+    const header=String(question||"").split(/\r?\n\r?\n/,1)[0];
+    return /^(?:Переведи следующий текст на [^\n]{1,60} язык\. Сохрани смысл, имена и форматирование\. Выведи только перевод\.|Translate the following text into [^\n]{1,60}\. Preserve meaning, names, and formatting\. Return only the translation\.|Келесі мәтінді [^\n]{1,60} тіліне аудар\. Мағынасын, есімдерді және пішімдеуді сақта\. Тек аударманы бер\.)$/u.test(header);
+  }
+  function isDocumentHelper(question){
+    const header=String(question||"").split(/\r?\n\r?\n/,1)[0];
+    return /^(?:Подготовь текст документа по описанию\. Структурируй его\. Язык описания, если не указан другой\. Не выдумывай реквизиты: оставь места для заполнения\. Выведи только документ\. Описание:|Draft the document text\. Structure it\. Use the description language unless specified otherwise\. Leave placeholders for unknown details\. Return only the document\. Description:|Сипаттамаға сай құжат мәтінін дайында\. Жүйелі жаз\. Басқа тіл сұралмаса, сипаттама тілін қолдан\. Белгісіз деректерге толтырылатын орын қалдыр\. Тек құжат мәтінін бер\. Сипаттама:)$/u.test(header);
+  }
+  const isExplicitTextTask=text=>isProgrammingHelper(text)||isTranslationHelper(text)||isDocumentHelper(text);
   function buildRequestHistory(messages,effort,instructions){
+    // Scope before applying the byte/turn budget. Earlier unrelated questions
+    // must not consume space or displace the active text task header.
+    const taskStart=messages.findLastIndex(m=>m.role==="user"&&isExplicitTextTask(m.content));
+    if(taskStart>0)messages=messages.slice(taskStart);
     const latest=messages.at(-1);
     if(!latest||latest.role!=="user"||latest.content.length>20000)return null;
     const payload=messages=>({messages,effort,instructions});
@@ -2805,7 +2845,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     }
     // Preserve the original question when possible, as in the previous
     // context policy. Reserve one slot and its byte cost before older turns.
-    const original=turns.length>=8?turns[0][0]:null;
+    const original=turns.length&&(turns.length>=8||taskStart>=0)?turns[0][0]:null;
     const reserve=original&&original.content.length<=20000&&requestBytes(payload([original,...history]))<=50000?original:null;
     const fits=items=>requestBytes(payload(reserve?[reserve,...items]:items))<=50000;
     const max=reserve?15:16;
@@ -2822,7 +2862,16 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       }
       history.unshift(question);
     }
-    if(reserve)history.unshift(reserve);
+    if(reserve){
+      const answer=turns[0][1];
+      if(taskStart>=0&&answer&&history.length<15){
+        const budget=50000-requestBytes(payload([reserve,...history]));
+        const reply=answer.content.length<=20000&&messageBytes(answer)<=budget
+          ?answer:fitAssistantContext(answer,Math.min(budget,12000));
+        if(reply&&requestBytes(payload([reserve,reply,...history]))<=50000)history.unshift(reply);
+      }
+      history.unshift(reserve);
+    }
     return history;
   }
 
@@ -3421,6 +3470,19 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         area.setAttribute("aria-label",uiText("Личные инструкции"));
         area.placeholder="Например: отвечай кратко, на русском языке";
         body.append(area);appendLengthCounter(body,area);
+        const restore=make("button","session-button");restore.type="button";
+        const refreshRestore=()=>{
+          restore.textContent=uiText("Восстановить применённые инструкции");
+          restore.disabled=area.value===personalInstructions;
+        };
+        area.addEventListener("input",refreshRestore);
+        restore.addEventListener("click",()=>{
+          if(!area.isConnected)return;
+          area.value=personalInstructions;
+          area.dispatchEvent(new Event("input",{bubbles:true}));
+          instructionsDraft=null;area.focus();
+        });
+        refreshRestore();body.append(restore);
         const save=button("Применить","dialog-save",null,"session-primary");
         save.addEventListener("click",()=>{
           if(!area.isConnected)return;
@@ -4515,6 +4577,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   "Название проекта": {"en":"Project name","kk":"Жоба атауы"},
   "Проект с таким названием уже существует.": {"en":"A project with this name already exists.","kk":"Мұндай атауы бар жоба бұрыннан бар."},
   "Введите название.": {"en":"Enter a name.","kk":"Атау енгізіңіз."},
+  "Восстановить применённые инструкции": {"en":"Restore applied instructions","kk":"Қолданылған нұсқауларды қалпына келтіру"},
   "Инструкции применены на текущий сеанс.": {"en":"Instructions applied for this session.","kk":"Нұсқаулар осы сеансқа қолданылды."},
   "Для экспорта пока нет переписок.": {"en":"No conversations to export yet.","kk":"Экспорттауға әзірше әңгімелер жоқ."},
   "Переместить в проект": {"en":"Move to project","kk":"Жобаға көшіру"},

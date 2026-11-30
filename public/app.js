@@ -68,6 +68,11 @@ const viewLabels = {welcome:"Kaz AI",chat:"Переписка",history:"Чаты
 function icon(id){const svg = document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("class","icon");svg.setAttribute("aria-hidden","true");const use = document.createElementNS("http://www.w3.org/2000/svg","use");use.setAttribute("href","#ic-"+id);svg.append(use);return svg}
 function node(tag,className,text){const e=document.createElement(tag);if(className)e.className=className;if(text!==undefined)e.textContent=text;return e}
 function notify(message){const toast=$("#toast");clearTimeout(state.toastTimer);toast.textContent=message;toast.hidden=false;state.toastTimer=setTimeout(()=>{toast.hidden=true},3800)}
+function restorePopoverFocus(menuId,triggerId){
+  const menu=$("#"+menuId),trigger=$("#"+triggerId);
+  if(menu?.contains(document.activeElement)&&trigger?.getClientRects().length)
+    trigger.focus({preventScroll:true});
+}
 function closePopovers(){
   for(const id of ["attachMenu","reasonMenu","languageMenu","fontMenu"]){const panel=$("#"+id);if(panel)panel.hidden=true}
   for(const id of ["attachToggle","reasonToggle","languageToggle","fontToggle"]){const button=$("#"+id);if(button)button.setAttribute("aria-expanded","false")}
@@ -182,6 +187,7 @@ function selectReason(value,quiet=false){
     btn.classList.toggle("selected",active);
     if(btn.dataset.reason!=="deep")btn.setAttribute("aria-pressed",String(active));
   });
+  restorePopoverFocus("reasonMenu","reasonToggle");
   closePopovers();
   if(quiet)return;
   const lang=window.KazI18n?.language||"ru";
@@ -222,6 +228,7 @@ function selectLanguage(value,quiet=false){
   state.language=value;
   $$(".language-current").forEach(el=>{el.textContent=languages[value]});
   $$("[data-language]").forEach(el=>el.classList.toggle("selected",el.dataset.language===value));
+  restorePopoverFocus("languageMenu","languageToggle");
   closePopovers();
   window.KazI18n?.set(value);
   window.KazInternalSettings?.syncLanguage(value);
@@ -242,6 +249,7 @@ function selectFont(value,quiet=false){
     el.classList.toggle("selected",active);
     el.setAttribute("aria-pressed",String(active));
   });
+  restorePopoverFocus("fontMenu","fontToggle");
   closePopovers();
   try{localStorage.setItem("kaz-ai-font-size-v1",value)}catch{}
   // Recalculate the composer after the font changes; old inline height may clip
@@ -313,7 +321,17 @@ document.addEventListener("keydown",event=>{
   // Escape confirms or cancels a character in many Kazakh/Asian input methods.
   // Do not close a feature dialog or menu while text composition is active.
   if(event.isComposing||event.keyCode===229)return;
-  if(event.key==="Escape"){if(!$("#googleOverlay").hidden){closeGoogle();return}if(!$("#modalOverlay").hidden){closeModal();return}closePopovers();setDrawer(false)}
+  if(event.key==="Escape"){
+    if(!$("#googleOverlay").hidden){closeGoogle();return}
+    if(!$("#modalOverlay").hidden){closeModal();return}
+    const openMenu=[["attachMenu","attachToggle"],["reasonMenu","reasonToggle"],["languageMenu","languageToggle"],["fontMenu","fontToggle"]].find(([id])=>!$("#"+id).hidden);
+    if(openMenu){restorePopoverFocus(...openMenu);closePopovers();event.preventDefault();return}
+    const drawer=$("#sidebar");
+    if(drawer.classList.contains("open")){
+      const toggle=$('[data-action="toggle-sidebar"]');
+      setDrawer(false);toggle?.focus({preventScroll:true});event.preventDefault();
+    }
+  }
   if(!$("#googleOverlay").hidden&&event.key==="Tab"){
     const controls=$$("#googleOverlay button:not([disabled])");const first=controls[0],last=controls[controls.length-1];
     if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}

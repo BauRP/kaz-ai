@@ -910,7 +910,24 @@
 
   // Keep each assistant reply with its own question; never omit that question
   // to fit an unrelated reply. Reserve the latest question before older context.
+  function isProgrammingHelper(question){
+    const header=String(question||"").split(/\r?\n\r?\n/,1)[0];
+    return /^(?:Помоги с программированием\. Если информации не хватает, уточни её\. Объясняй простыми словами, а код приводи в удобном виде\. Задача:|Help with programming\. Ask for missing details\. Explain simply and format code clearly\. Task:|Бағдарламалауға көмектес\. Ақпарат жетіспесе, нақтылап сұра\. Қарапайым тілмен түсіндіріп, кодты түсінікті түрде көрсет\. Тапсырма:)$/u.test(header);
+  }
+  function isTranslationHelper(question){
+    const header=String(question||"").split(/\r?\n\r?\n/,1)[0];
+    return /^(?:Переведи следующий текст на [^\n]{1,60} язык\. Сохрани смысл, имена и форматирование\. Выведи только перевод\.|Translate the following text into [^\n]{1,60}\. Preserve meaning, names, and formatting\. Return only the translation\.|Келесі мәтінді [^\n]{1,60} тіліне аудар\. Мағынасын, есімдерді және пішімдеуді сақта\. Тек аударманы бер\.)$/u.test(header);
+  }
+  function isDocumentHelper(question){
+    const header=String(question||"").split(/\r?\n\r?\n/,1)[0];
+    return /^(?:Подготовь текст документа по описанию\. Структурируй его\. Язык описания, если не указан другой\. Не выдумывай реквизиты: оставь места для заполнения\. Выведи только документ\. Описание:|Draft the document text\. Structure it\. Use the description language unless specified otherwise\. Leave placeholders for unknown details\. Return only the document\. Description:|Сипаттамаға сай құжат мәтінін дайында\. Жүйелі жаз\. Басқа тіл сұралмаса, сипаттама тілін қолдан\. Белгісіз деректерге толтырылатын орын қалдыр\. Тек құжат мәтінін бер\. Сипаттама:)$/u.test(header);
+  }
+  const isExplicitTextTask=text=>isProgrammingHelper(text)||isTranslationHelper(text)||isDocumentHelper(text);
   function buildRequestHistory(messages,effort,instructions){
+    // Scope before applying the byte/turn budget. Earlier unrelated questions
+    // must not consume space or displace the active text task header.
+    const taskStart=messages.findLastIndex(m=>m.role==="user"&&isExplicitTextTask(m.content));
+    if(taskStart>0)messages=messages.slice(taskStart);
     const latest=messages.at(-1);
     if(!latest||latest.role!=="user"||latest.content.length>20000)return null;
     const payload=messages=>({messages,effort,instructions});
@@ -943,7 +960,7 @@
     }
     // Preserve the original question when possible, as in the previous
     // context policy. Reserve one slot and its byte cost before older turns.
-    const original=turns.length>=8?turns[0][0]:null;
+    const original=turns.length&&(turns.length>=8||taskStart>=0)?turns[0][0]:null;
     const reserve=original&&original.content.length<=20000&&requestBytes(payload([original,...history]))<=50000?original:null;
     const fits=items=>requestBytes(payload(reserve?[reserve,...items]:items))<=50000;
     const max=reserve?15:16;
@@ -960,7 +977,16 @@
       }
       history.unshift(question);
     }
-    if(reserve)history.unshift(reserve);
+    if(reserve){
+      const answer=turns[0][1];
+      if(taskStart>=0&&answer&&history.length<15){
+        const budget=50000-requestBytes(payload([reserve,...history]));
+        const reply=answer.content.length<=20000&&messageBytes(answer)<=budget
+          ?answer:fitAssistantContext(answer,Math.min(budget,12000));
+        if(reply&&requestBytes(payload([reserve,reply,...history]))<=50000)history.unshift(reply);
+      }
+      history.unshift(reserve);
+    }
     return history;
   }
 
@@ -1559,6 +1585,19 @@
         area.setAttribute("aria-label",uiText("Личные инструкции"));
         area.placeholder="Например: отвечай кратко, на русском языке";
         body.append(area);appendLengthCounter(body,area);
+        const restore=make("button","session-button");restore.type="button";
+        const refreshRestore=()=>{
+          restore.textContent=uiText("Восстановить применённые инструкции");
+          restore.disabled=area.value===personalInstructions;
+        };
+        area.addEventListener("input",refreshRestore);
+        restore.addEventListener("click",()=>{
+          if(!area.isConnected)return;
+          area.value=personalInstructions;
+          area.dispatchEvent(new Event("input",{bubbles:true}));
+          instructionsDraft=null;area.focus();
+        });
+        refreshRestore();body.append(restore);
         const save=button("Применить","dialog-save",null,"session-primary");
         save.addEventListener("click",()=>{
           if(!area.isConnected)return;

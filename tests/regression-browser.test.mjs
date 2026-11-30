@@ -2502,3 +2502,79 @@ test('interrupted response and incident identifier follow language switches with
     }
   });
 });
+
+
+test('keyboard focus returns to the visible trigger after choosing or escaping a popover',async()=>{
+  await withPage(async page=>{
+    await page.locator('#reasonToggle').click();
+    await page.locator('#reasonMenu [data-reason="high"]').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#reasonToggle').evaluate(el=>document.activeElement===el),true);
+    await page.locator('#reasonToggle').click();
+    await page.locator('#reasonMenu [data-reason="low"]').focus();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#reasonMenu').isVisible(),false);
+    assert.equal(await page.locator('#reasonToggle').evaluate(el=>document.activeElement===el),true);
+    await page.locator('#mainNavigation [data-screen="settings"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();
+    await page.locator('#fontToggle').click();
+    await page.locator('#fontMenu [data-font="large"]').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#fontToggle').evaluate(el=>document.activeElement===el),true);
+  });
+});
+
+test('personal instructions can restore the last applied value without transmitting an unsaved draft',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8'),requests=[];
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      requests.push(route.request().postDataJSON());
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:'Done'})});
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    await page.locator('#toolGroups [data-feature="tool-40"]').click();
+    const area=page.locator('#sessionBody textarea');
+    await area.fill('Applied instructions');
+    await page.locator('#sessionBody [data-session="dialog-save"]').click();
+    await page.locator('#toolGroups [data-feature="tool-40"]').click();
+    await area.fill('Unsaved draft');
+    await page.locator('#sessionBody button').filter({hasText:'Восстановить применённые инструкции'}).click();
+    assert.equal(await area.inputValue(),'Applied instructions');
+    await page.keyboard.press('Escape');
+    await page.locator('#sidebarPrimary').click();
+    await page.locator('#messageInput').fill('Question');
+    await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>document.querySelector('#chatMessages')?.textContent.includes('Done'));
+    assert.equal(requests[0].instructions,'Applied instructions');
+  });
+});
+
+test('long text tool conversation reserves its task header instead of earlier unrelated history',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8'),requests=[];
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      requests.push(route.request().postDataJSON());
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:'Answer '+requests.length})});
+    });
+    await page.goto('https://kaz-ai.test/');
+    const send=async text=>{
+      await page.locator('#messageInput').fill(text);
+      await page.locator('#sendButton').click();
+      await page.waitForFunction(()=>document.querySelector('#sessionStop')?.hidden===true);
+    };
+    await send('Unrelated earlier question');
+    const task='Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.\n\nCurrent translation source';
+    await send(task);
+    for(let i=0;i<9;i++)await send('Follow-up '+i);
+    const last=requests.at(-1);
+    assert.equal(last.messages[0].content,task);
+    assert.equal(last.messages.at(-1).content,'Follow-up 8');
+    assert.ok(last.messages.length<=16);
+    assert.ok(new TextEncoder().encode(JSON.stringify(last)).length<=50000);
+    assert.doesNotMatch(JSON.stringify(last),/Unrelated earlier question/);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),22);
+  });
+});

@@ -2819,3 +2819,39 @@ test('oversized personal instructions are rejected instead of silently truncated
     assert.equal(await area.inputValue(),'Valid instruction');
   });
 });
+
+
+test('project lists allow pin and rename without leaving the list or losing focus',async()=>{
+  await withPage(async page=>{
+    await page.locator('#messageInput').fill('First conversation');
+    await page.locator('#sendButton').click();
+    await page.locator('#sidebarPrimary').click();
+    await page.locator('#messageInput').fill('Second conversation');
+    await page.locator('#sendButton').click();
+    await page.locator('#mainNavigation [data-screen="projects"]').click();
+    const row=page.locator('#projectsWorkspace .session-project-chat-row').filter({hasText:'First conversation'});
+    await row.locator('[data-session="pin-chat"]').click();
+    assert.match(await page.locator('#projectsWorkspace .session-project-chat').first().innerText(),/First conversation/);
+    assert.equal(await row.locator('[data-session="pin-chat"]').getAttribute('aria-pressed'),'true');
+    assert.equal(await row.locator('[data-session="pin-chat"]').evaluate(el=>document.activeElement===el),true);
+    await row.locator('[data-session="rename-chat"]').click();
+    await page.locator('#sessionBody input').fill('Renamed conversation');
+    await page.locator('#sessionBody [data-session="dialog-save"]').click();
+    const renamed=page.locator('#projectsWorkspace .session-project-chat-row').filter({hasText:'Renamed conversation'});
+    assert.equal(await renamed.locator('[data-session="rename-chat"]').evaluate(el=>document.activeElement===el),true);
+    await page.locator('#mainNavigation [data-screen="history"]').click();
+    assert.match(await page.locator('#historyList .session-chat-name').first().innerText(),/Renamed conversation/);
+  });
+});
+
+test('unfinished block formula does not consume the next heading or code block',async()=>{
+  await withPage(async page=>{
+    const result=await page.evaluate(()=>{
+      const root=window.KazFormat.render('$$ x+1\n\n## Next section\n\n~~~js\nconst a = 1;\n~~~');
+      return {heading:root.querySelector('h2')?.textContent,code:root.querySelector('pre code')?.textContent,first:root.firstElementChild.textContent};
+    });
+    assert.equal(result.heading,'Next section');
+    assert.equal(result.code,'const a = 1;');
+    assert.equal(result.first,'$$ x+1');
+  });
+});

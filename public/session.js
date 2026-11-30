@@ -291,7 +291,8 @@
     if(paragraph)body.append(make("p","session-help",paragraph));
     if(build)build(body);
     overlay.hidden=false;
-    const focus=body.querySelector("input,textarea,select,button")||$("#sessionClose");
+    const focus=Array.from(body.querySelectorAll("input,textarea,select,button"))
+      .find(el=>!el.disabled&&!el.hidden&&el.getClientRects().length)||$("#sessionClose");
     focus.focus();
   }
   function closeDialog(){
@@ -778,6 +779,27 @@
       empty.append(make("h2","",uiText("Пока нет проектов")),make("p","",uiText("Создайте папку, чтобы сгруппировать переписки текущего сеанса.")));
       target.append(empty);
     }
+    function projectChatRow(c,removable){
+      const row=make("div","session-project-chat-row");
+      const open=button((c.pinned?"📌 ":"↳ ")+c.title,"open-chat",c.id,"session-project-chat");
+      open.dir="auto";
+      open.setAttribute("aria-label",uiText(c.pinned?"Закреплённый чат":"Открыть чат")+": "+c.title);
+      if(c.id===current)open.setAttribute("aria-current","true");
+      const controls=make("div","session-chat-ops");
+      const action=(label,key)=>{
+        const control=button(uiText(label),key,c.id,"session-button");
+        control.setAttribute("aria-label",uiText(label)+": "+c.title);return control;
+      };
+      const pin=action(c.pinned?"Открепить":"Закрепить","pin-chat");
+      pin.setAttribute("aria-pressed",String(Boolean(c.pinned)));
+      controls.append(pin,action("Название","rename-chat"));
+      if(removable){
+        const remove=action("Убрать","remove-chat-from-project");
+        remove.setAttribute("aria-label",uiText("Убрать из проекта")+": "+c.title);
+        controls.append(remove);
+      }
+      row.append(open,controls);return row;
+    }
     for(const project of projects){
       const card=make("section","session-project-card");
       const header=make("div","session-project-title");
@@ -786,16 +808,7 @@
       header.append(projectName,make("small","",projectCountLabel(chats.length)));
       card.append(header);
       if(!chats.length)card.append(make("p","session-help",uiText("Пока нет чатов в этом проекте.")));
-      for(const c of chats){
-        const row=make("div","session-project-chat-row");
-        const open=button((c.pinned?"📌 ":"↳ ")+c.title,"open-chat",c.id,"session-project-chat");
-        open.dir="auto";
-        open.setAttribute("aria-label",uiText(c.pinned?"Закреплённый чат":"Открыть чат")+": "+c.title);
-        const remove=button(uiText("Убрать"),"remove-chat-from-project",c.id,"session-button");
-        remove.setAttribute("aria-label",uiText("Убрать из проекта")+": "+c.title);
-        row.append(open,remove);
-        card.append(row);
-      }
+      for(const c of chats)card.append(projectChatRow(c,true));
       addButtons(card,[{label:"＋ Добавить чат",action:"add-chat-to-project",id:project.id},
         ...(chats.some(isExportable)?[{label:"Скачать чаты",action:"export-project",id:project.id}]:[]),
         {label:"Переименовать",action:"rename-project",id:project.id},
@@ -809,12 +822,7 @@
     if(ungrouped.length){
       const box=make("section","session-project-card");
       box.append(make("h2","",uiText("Без проекта")));
-      for(const c of ungrouped){
-        const open=button((c.pinned?"📌 ":"↳ ")+c.title,"open-chat",c.id,"session-project-chat");
-        open.dir="auto";
-        open.setAttribute("aria-label",uiText(c.pinned?"Закреплённый чат":"Открыть чат")+": "+c.title);
-        box.append(open);
-      }
+      for(const c of ungrouped)box.append(projectChatRow(c,false));
       target.append(box);
     }
     restoreFocus();
@@ -1402,9 +1410,10 @@
       chat.pinned=!chat.pinned;renderHistory();renderSessionProjects();
       // Reordering rebuilds the history list. Restore focus to the same action.
       if(focused){
-        const next=Array.from(document.querySelectorAll('#historyList [data-session="pin-chat"]'))
+        const root=state.screen==="projects"?"#projectsWorkspace":"#historyList";
+        const next=Array.from(document.querySelectorAll(root+' [data-session="pin-chat"]'))
           .find(el=>el.dataset.id===chat.id);
-        next?.focus();
+        next?.focus({preventScroll:true});
       }
       return;
     }
@@ -2052,8 +2061,8 @@
         if(number===9){
           showScreen("chat");
           if(chat.messages.at(-1)?.role==="user")return handle("retry-request");
-          if(lastAssistant)return handle("retry-answer",lastAssistant.id);
-          notify("Сначала напишите сообщение.");return;
+          if(lastAssistant&&!lastAssistant.localGreeting)return handle("retry-answer",lastAssistant.id);
+          notify(lastAssistant?"Нет ответа ИИ для повторной генерации.":"Сначала напишите сообщение.");return;
         }
         if(number===13){
           showScreen("chat");

@@ -210,16 +210,20 @@
       const trimmed=line.trim();
       if(trimmed.startsWith("$$")||trimmed.startsWith("\\[")){
         const start=trimmed.startsWith("$$")?"$$":"\\[",end=start==="$$"?"$$":"\\]",body=[];
-        let part=trimmed.slice(start.length);i++;
-        while(!part.includes(end)&&i<ls.length){body.push(part);part=ls[i++]}
+        let part=trimmed.slice(start.length),next=i+1;
+        while(!part.includes(end)&&next<ls.length){
+          const candidate=ls[next];
+          if(head(candidate)||fence(candidate)||rule(candidate)||/^\s*>/.test(candidate))break;
+          body.push(part);part=candidate;next++;
+        }
         const closeAt=part.indexOf(end);
         if(closeAt<0){
-          // A missing closing delimiter is text, not an excuse to swallow
-          // everything after the formula.
+          // Preserve the literal opener and parse subsequent blocks normally.
           const paragraph=node("p","answer-paragraph");
-          inline(paragraph,start+[...body,part].join(" "));
-          root.append(paragraph);continue;
+          paragraph.textContent=line;
+          root.append(paragraph);i++;continue;
         }
+        i=next;
         body.push(part.slice(0,closeAt));root.append(math(body.join(" "),true));
         // Keep ALL text following a closed block formula on the same line.
         const remainder=part.slice(closeAt+end.length);

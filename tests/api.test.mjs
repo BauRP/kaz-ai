@@ -1409,3 +1409,23 @@ test('a new source or unrecognized target is not mistaken for a language-only re
     assert.doesNotMatch(calls[0][1].input[0].content,/РЕЖИМ ПЕРЕВОДА|УТОЧНЕНИЕ ТЕКУЩЕЙ ЗАДАЧИ/);
   }
 });
+
+
+test('explicit formatting revisions retain the correct text tool mode',async()=>{
+  const cases=[
+    ['Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:','Make it 120 words.','РЕЖИМ ДОКУМЕНТА',false],
+    ['Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:','Оформи списком.','РЕЖИМ ДОКУМЕНТА',false],
+    ['Help with programming. Ask for missing details. Explain simply and format code clearly. Task:','Add comments to the code.','РЕЖИМ ПРОГРАММИРОВАНИЯ',true],
+    ['Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.','Сохрани переносы строк.','РЕЖИМ ПЕРЕВОДА',false]
+  ];
+  for(const [header,question,mode,audit] of cases){
+    const {env,calls}=envWithAI(async()=>({output_text:'Result'}));
+    const messages=[{role:'user',content:header+'\n\nOriginal task'},{role:'assistant',content:'Previous result'},{role:'user',content:question}];
+    const response=await worker.fetch(post({...good,messages}),env);
+    assert.equal(response.status,200);
+    assert.ok(calls[0][1].input[0].content.includes(mode));
+    assert.match(calls[0][1].input[0].content,/УТОЧНЕНИЕ ТЕКУЩЕЙ ЗАДАЧИ/);
+    assert.deepEqual(calls[0][1].input.slice(1),messages);
+    if(audit)assert.ok(calls.length>=2);else assert.equal(calls.length,1);
+  }
+});

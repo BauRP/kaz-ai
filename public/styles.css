@@ -901,3 +901,12 @@ body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .sidebar{background:var(--panel
 .rich-answer .answer-table td,.rich-answer .answer-table th{overflow-wrap:anywhere}
 .font-large .rich-answer .answer-code-copy{font-size:15px}
 .font-small .rich-answer .answer-code-copy{font-size:12px}
+
+/* Keep existing chat actions usable inside project rows at narrow widths. */
+.session-project-chat-row{flex-wrap:wrap;min-width:0}
+.session-project-chat-row .session-project-chat{flex:1 1 180px;min-width:0}
+.session-project-chat-row .session-chat-ops{flex:0 1 auto;min-width:0;max-width:100%}
+.session-project-chat-row .session-chat-ops .session-button{white-space:normal;overflow-wrap:anywhere}
+.font-large .session-chat-ops .session-button{font-size:15px}
+.font-small .session-chat-ops .session-button{font-size:12px}
+@media(max-width:600px){.session-project-chat-row .session-chat-ops{flex-basis:100%}}

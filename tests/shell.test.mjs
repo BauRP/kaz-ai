@@ -206,7 +206,7 @@ test('existing long chat and text helpers share safe input limits',()=>{
   const session=readFileSync('public/session.js','utf8');
   assert.match(html,/id="messageInput"[^>]+maxlength="8000"/);
   assert.match(session,/if\(text\.length>8000\)/);
-  assert.match(session,/field\.maxLength=7800/);
+  assert.match(session,/field\.maxLength=prefix===null\?8000:8000-prefix\.length/);
   assert.match(session,/if\(prompt\.length>8000\)/);
 });
 

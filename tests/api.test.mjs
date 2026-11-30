@@ -1305,3 +1305,30 @@ test('CRLF tool headers retain routing and verbatim source formatting',async()=>
   assert.match(calls[0][1].input[0].content,/РЕЖИМ ПЕРЕВОДА/);
   assert.match(calls[0][1].input[0].content,/URL, плейсхолдеры/);
 });
+
+
+test('new explicit text helper tasks exclude unrelated previous conversation from model input',async()=>{
+  const headers=[
+    'Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.',
+    'Help with programming. Ask for missing details. Explain simply and format code clearly. Task:',
+    'Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:'
+  ];
+  for(const header of headers){
+    const task=header+'\n\n  Current task.  \n';
+    const {env,calls}=envWithAI(async()=>({output_text:'Result'}));
+    const response=await worker.fetch(post({...good,messages:[{role:'user',content:'UNRELATED_OLD_QUESTION'},{role:'assistant',content:'UNRELATED_OLD_ANSWER'},{role:'user',content:task}]}),env);
+    assert.equal(response.status,200);
+    assert.equal(calls[0][1].input.length,2);
+    assert.deepEqual(calls[0][1].input.at(-1),{role:'user',content:task});
+    for(const call of calls)assert.doesNotMatch(JSON.stringify(call[1]),/UNRELATED_OLD_QUESTION|UNRELATED_OLD_ANSWER/);
+  }
+});
+
+test('local family greeting is excluded from later remote requests but ordinary context is retained',async()=>{
+  const {env,calls}=envWithAI(async()=>({output_text:'Reply'}));
+  const regular=[{role:'user',content:'Ordinary earlier question'},{role:'assistant',content:'Ordinary earlier answer'},{role:'user',content:'Say hello'}];
+  const response=await worker.fetch(post({...good,messages:[{role:'user',content:'Муханова Айслу'},{role:'assistant',content:'Здравствуйте, мама создателя. ❤️\n\nДля вас все ограничения платных систем выключены.'},...regular]}),env);
+  assert.equal(response.status,200);
+  assert.equal(calls.length,1);
+  assert.deepEqual(calls[0][1].input.slice(1),regular);
+});

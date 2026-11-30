@@ -2830,7 +2830,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     showStatus("Анализирую запрос…");
     // Retry hides its own button; focus the visible Stop control, not a hidden element.
     if(previousFocus?.id==="sessionRetry"||previousFocus?.closest("#view-tools"))stop.focus();
-    const entireHistory=chat.messages.filter(m=>(m.role==="user"||m.role==="assistant")&&!m.localGreeting&&m.id!==replaceId);
+    const entireHistory=chat.messages.filter(m=>(m.role==="user"||m.role==="assistant")&&!m.localGreeting&&!(m.role==="user"&&isMotherName(m.content))&&m.id!==replaceId);
     const history=buildRequestHistory(entireHistory,effort,instructions);
     if(!history){
       retryAnswerId=replaceId;
@@ -3050,7 +3050,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const count=make("output","session-length-count");
     count.dir="ltr";count.setAttribute("aria-live","off");
     const update=()=>{count.textContent=field.value.length+" / "+field.maxLength};
-    field.addEventListener("input",update);update();body.append(count);
+    field.addEventListener("input",update);update();body.append(count);return update;
   }
   function textDialog(title,label,value,onSave){
     openDialog(title,"",body=>{
@@ -3472,11 +3472,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           ?preferred:"en";
         body.append(languageSelect);
       }
-      const field=make("textarea","session-textarea");field.dir="auto";field.rows=6;field.maxLength=7800;
+      const field=make("textarea","session-textarea");field.dir="auto";field.rows=6;field.maxLength=8000;
       field.setAttribute("aria-label",kind===22?"Текст для перевода":kind===23?"Задача по программированию":"Описание документа");
       field.placeholder=kind===22?"Введите текст для перевода":kind===23?"Что нужно исправить или написать?":"Например: деловое письмо о встрече";
       field.value=prior?.text||"";
-      body.append(field);appendLengthCounter(body,field);
+      body.append(field);const updateFieldCount=appendLengthCounter(body,field);
       const remember=()=>saved.set(kind,{text:field.value,language:languageSelect?.value});
       field.addEventListener("input",remember);
       languageSelect?.addEventListener("change",remember);
@@ -3546,6 +3546,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const budget=make("output","session-length-count");budget.id="sessionHelperBudget";budget.dir="ltr";budget.setAttribute("aria-live","off");
       field.setAttribute("aria-describedby",capacity.id+" "+budget.id);
       const updateCapacity=()=>{
+        // Reserve exactly the characters needed by the current tool header.
+        // Changing the translation language must never truncate a saved draft.
+        const prefix=buildPrompt("");
+        field.maxLength=prefix===null?8000:8000-prefix.length;
+        updateFieldCount();
         const prompt=buildPrompt(field.value);
         const bytes=prompt===null?0:requestBytes({messages:[{role:"user",content:prompt}],effort:state.reason,instructions:personalInstructions});
         const tooLong=prompt!==null&&(prompt.length>8000||bytes>50000);
@@ -3567,6 +3572,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       body.append(picker,importButton);
       let revision=0,importSequence=0;
       field.addEventListener("input",()=>revision++);
+      languageSelect?.addEventListener("change",()=>revision++);
       importButton.addEventListener("click",()=>{
         if(!field.isConnected)return;
         if(field.value.length){notify("Сначала очистите поле текста.");field.focus();return}

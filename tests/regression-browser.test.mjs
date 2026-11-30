@@ -1686,7 +1686,8 @@ test('all three text helpers preserve longer source drafts',async()=>{
       await page.locator('.sidebar [data-screen="tools"]').click();
       await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click();
       const field=page.locator('#sessionBody textarea');
-      assert.equal(await field.getAttribute('maxlength'),'7800');
+      const max=Number(await field.getAttribute('maxlength'));
+      assert.ok(max>7700&&max<8000);
       const value='  Исходный текст\n'.repeat(260);
       assert.ok(value.length>3500&&value.length<7800);
       await field.fill(value);
@@ -1968,7 +1969,9 @@ test('text helpers and instructions show exact existing character limits',async(
       await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click();
       const field=page.locator('#sessionBody textarea');
       await field.fill('  abc\n');
-      assert.equal(await page.locator('#sessionBody .session-length-count:not(#sessionHelperBudget)').textContent(),'6 / '+(id===40?2000:7800));
+      const max=Number(await field.getAttribute('maxlength'));
+      assert.ok(id===40?max===2000:max>7700&&max<8000);
+      assert.equal(await page.locator('#sessionBody .session-length-count:not(#sessionHelperBudget)').textContent(),'6 / '+max);
       assert.equal(await page.locator('#sessionHelperBudget').count(),id===40?0:1);
       await field.press('Escape');
     }
@@ -2389,5 +2392,48 @@ test('manual Stop preserves received partial text without saving it or repeating
     assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),2);
     assert.doesNotMatch(await page.locator('#chatMessages').innerText(),/Полученный фрагмент/);
     assert.deepEqual(await page.evaluate(()=>window.KazSession.usageSnapshot()),{requestsAttempted:2,requestsSucceeded:1,requestsFailed:0,requestsStopped:1});
+  });
+});
+
+
+test('all text helpers reserve the exact composer capacity including their generated header',async()=>{
+  for(const id of [22,23,24]){
+    await withPage(async page=>{
+      await page.locator('#mainNavigation [data-screen="tools"]').click();
+      await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click();
+      const field=page.locator('#sessionBody textarea');
+      const max=Number(await field.getAttribute('maxlength'));
+      const source='x'.repeat(max);
+      await field.fill(source);
+      assert.equal(await field.inputValue(),source);
+      await page.locator('#sessionBody [data-session="dialog-save"]').click();
+      const draft=await page.locator('#messageInput').inputValue();
+      assert.equal(draft.length,8000);
+      assert.ok(draft.endsWith(source));
+    });
+  }
+});
+
+test('local greeting remains visible but is not part of a subsequent AI request',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8'),requests=[];
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname==='/api/chat'){
+        requests.push(route.request().postDataJSON());
+        return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:'Remote reply'})});
+      }
+      return route.fulfill({status:200,contentType:'text/html',body:html});
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('Муханова Айслу');
+    await page.locator('#sendButton').click();
+    assert.equal(requests.length,0);
+    await page.locator('#messageInput').fill('Say hello');
+    await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>[...document.querySelectorAll('.message-assistant .rich-answer')].some(el=>el.textContent==='Remote reply'));
+    assert.equal(requests.length,1);
+    assert.deepEqual(requests[0].messages,[{role:'user',content:'Say hello'}]);
+    assert.equal(await page.locator('#chatMessages .message-user').count(),2);
+    assert.equal(await page.locator('#chatMessages .message-assistant').count(),2);
   });
 });

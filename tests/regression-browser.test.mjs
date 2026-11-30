@@ -2696,3 +2696,37 @@ test('generated tables align body cells and refresh accessible labels without re
     assert.match(result.code,/example/);
   });
 });
+
+
+test('streaming and stopped previews retain the effort actually used by the request',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    await page.route('https://kaz-ai.test/**',route=>route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.addInitScript(()=>{
+      const original=window.fetch.bind(window);
+      window.fetch=(url,options)=>{
+        if(!String(url).endsWith('/api/chat'))return original(url,options);
+        const body=new ReadableStream({start(controller){
+          controller.enqueue(new TextEncoder().encode('data: {"response":"Effort partial"}\n\n'));
+          options.signal.addEventListener('abort',()=>controller.error(new DOMException('Aborted','AbortError')),{once:true});
+        }});
+        return Promise.resolve(new Response(body,{headers:{'content-type':'text/event-stream'}}));
+      };
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#reasonToggle').click();
+    await page.locator('#reasonMenu [data-reason="high"]').click();
+    await page.locator('#messageInput').fill('Request');
+    await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>document.querySelector('.session-stream-answer')?.textContent.includes('Effort partial'));
+    const effort=page.locator('#chatMessages .session-answer-effort');
+    assert.equal(await effort.getAttribute('data-effort'),'high');
+    await page.evaluate(()=>selectReason('low',true));
+    assert.equal(await effort.getAttribute('data-effort'),'high');
+    await page.locator('#sessionStop').click();
+    assert.equal(await effort.getAttribute('data-effort'),'high');
+    await page.evaluate(()=>{window.KazI18n.set('en');window.KazSession.refreshLocale()});
+    assert.match(await effort.innerText(),/Selected reasoning level.*High/i);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);
+  });
+});

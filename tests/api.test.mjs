@@ -1348,3 +1348,33 @@ test('follow-ups keep the current explicit helper task and exclude conversation 
     assert.doesNotMatch(JSON.stringify(calls[0][1]),/OLD_TASK|OLD_ANSWER/);
   }
 });
+
+
+test('explicit revision of a text helper keeps its mode without interpreting source text as a new task',async()=>{
+  const cases=[
+    ['Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.','Correct the translation.','РЕЖИМ ПЕРЕВОДА',false],
+    ['Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:','Edit the document.','РЕЖИМ ДОКУМЕНТА',false],
+    ['Help with programming. Ask for missing details. Explain simply and format code clearly. Task:','Fix the code.','РЕЖИМ ПРОГРАММИРОВАНИЯ',true]
+  ];
+  for(const [header,revision,mode,audit] of cases){
+    const {env,calls}=envWithAI(async()=>({output_text:'Revised result'}));
+    const messages=[{role:'user',content:header+'\n\nOriginal source or task'},{role:'assistant',content:'First result'},{role:'user',content:'Make it clearer.'},{role:'assistant',content:'Second result'},{role:'user',content:revision}];
+    const response=await worker.fetch(post({...good,messages}),env);
+    assert.equal(response.status,200);
+    const system=calls[0][1].input[0].content;
+    assert.ok(system.includes(mode));
+    assert.match(system,/УТОЧНЕНИЕ ТЕКУЩЕЙ ЗАДАЧИ/);
+    assert.deepEqual(calls[0][1].input.slice(1),messages);
+    if(audit)assert.ok(calls.length>=2);
+    else assert.equal(calls.length,1);
+  }
+});
+
+test('a topic change ends inherited helper mode even when the next turn is a short revision',async()=>{
+  const {env,calls}=envWithAI(async()=>({output_text:'Hello'}));
+  const messages=[{role:'user',content:'Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.\n\nOriginal source'},{role:'assistant',content:'Translation'},{role:'user',content:'Say hello to a friend.'},{role:'assistant',content:'Hello, my friend.'},{role:'user',content:'Make it shorter.'}];
+  const response=await worker.fetch(post({...good,messages}),env);
+  assert.equal(response.status,200);
+  assert.equal(calls.length,1);
+  assert.doesNotMatch(calls[0][1].input[0].content,/РЕЖИМ ПЕРЕВОДА|УТОЧНЕНИЕ ТЕКУЩЕЙ ЗАДАЧИ/);
+});

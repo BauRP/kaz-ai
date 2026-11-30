@@ -84,6 +84,12 @@
     notice.dataset.warning=warning;bubble.append(notice);
     return true;
   }
+  function appendAnswerEffort(bubble,effort){
+    if(!["low","medium","high"].includes(effort))return;
+    const level=make("span","session-answer-effort");level.dataset.effort=effort;
+    level.textContent=uiText("Выбранный уровень рассуждения")+": "+uiText(REASONS[effort].name);
+    bubble.append(level);
+  }
   function refreshIncompleteNotice(bubble){
     const notice=bubble?.querySelector(".session-stream-interrupted");
     if(notice?.dataset.warning)notice.textContent=uiText(notice.dataset.warning);
@@ -703,11 +709,7 @@
         }
         // Local greetings are not AI answers and cannot be rated.
         if(message.localGreeting)return;
-        if(["low","medium","high"].includes(message.effort)){
-          const level=make("span","session-answer-effort");level.dataset.effort=message.effort;
-          level.textContent=uiText("Выбранный уровень рассуждения")+": "+uiText(REASONS[message.effort].name);
-          bubble.append(level);
-        }
+        appendAnswerEffort(bubble,message.effort);
         const actions=make("div","session-message-actions");
         const up=button("👍","rate-up",message.id),down=button("👎","rate-down",message.id);
         if(message.rating==="up")up.classList.add("selected");
@@ -1042,6 +1044,7 @@
         const answerSpan=make("div","session-stream-answer");
         answerSpan.dir="auto";
         streamingBubble.append(answerSpan);
+        appendAnswerEffort(streamingBubble,effort);
         $("#chatMessages").append(streamingBubble);
         scrollChatToBottom();
         let lastPaint=0;
@@ -1115,6 +1118,7 @@
         if(window.KazFormat?.render)partial.append(window.KazFormat.render(data.text));
         else partial.textContent=data.text;
         streamingBubble.append(partial);
+        appendAnswerEffort(streamingBubble,effort);
         $("#chatMessages").append(streamingBubble);
         streamedPartial=data.text;
         const error=new Error("AI_OUTPUT_INCOMPLETE");error.code="AI_OUTPUT_INCOMPLETE";

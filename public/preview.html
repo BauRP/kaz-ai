@@ -937,6 +937,9 @@ body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .sidebar{background:var(--panel
 .font-small .session-chat-ops .session-button{font-size:12px}
 @media(max-width:600px){.session-project-chat-row .session-chat-ops{flex-basis:100%}}
 
+.message-assistant .rich-answer.answer-plain-fallback{white-space:pre-wrap;overflow-wrap:anywhere}
+.rich-answer .answer-code-download{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+
 </style>
   
   
@@ -1705,7 +1708,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     return values;
   }
   function separator(l){const c=cells(l);return c.length>=2&&c.every(x=>/^:?-{3,}:?$/.test(x))}
-  function code(lang,value){
+  function code(lang,value,options){
     const section=node("section","answer-code-block"),bar=node("div","answer-code-toolbar"),title=node("span"),button=node("button","answer-code-copy");
     title.textContent=lang||window.KazI18n?.translate?.("Код")||"Код";button.type="button";
     if(!lang)title.dataset.formatLabel="Код";
@@ -1738,7 +1741,16 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       catch{copyState=3}
       refreshCopy();
     });
-    bar.append(title,button);section.append(bar);
+    bar.append(title,button);
+    if(typeof options.downloadCode==="function"){
+      const save=node("button","answer-code-copy answer-code-download");
+      save.type="button";save.dataset.formatLabel="Скачать код";
+      save.textContent=window.KazI18n?.translate?.("Скачать код")||"Скачать код";
+      const index=++options.codeIndex;
+      save.addEventListener("click",()=>options.downloadCode(lang,value,index));
+      bar.append(save);
+    }
+    section.append(bar);
     const pre=node("pre"),inside=node("code");inside.textContent=value;pre.append(inside);section.append(pre);return section;
   }
   function table(lines){
@@ -1774,7 +1786,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     }
     t.append(tbody);scroll.append(t);return scroll;
   }
-  function blocks(root,body,depth=0){
+  function blocks(root,body,depth=0,options={}){
     const ls=String(body).replace(/\r\n?/g,"\n").split("\n");
     if(ls.length>4500){root.textContent=body;return}
     let i=0;
@@ -1787,7 +1799,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         i++;
         while(i<ls.length&&!(ls[i].trim().startsWith(marker[0].repeat(marker.length))&&[...ls[i].trim()].every(c=>c===marker[0])))body.push(ls[i++]);
         if(i<ls.length)i++;
-        root.append(code(label,body.join("\n")));continue;
+        root.append(code(label,body.join("\n"),options));continue;
       }
       const trimmed=line.trim();
       if(trimmed.startsWith("$$")||trimmed.startsWith("\\[")){
@@ -1818,7 +1830,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(/^\s*>/.test(line)){
         const group=[];while(i<ls.length&&/^\s*>/.test(ls[i]))group.push(ls[i++].replace(/^\s*>\s?/,""));
         const quote=node("blockquote","answer-quote");
-        if(depth<2)blocks(quote,group.join("\n"),depth+1);
+        if(depth<2)blocks(quote,group.join("\n"),depth+1,options);
         else{const p=node("p");inline(p,group.join(" "));quote.append(p)}
         root.append(quote);continue;
       }
@@ -1854,8 +1866,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       // document signatures. Ordinary wrapped prose still forms one paragraph.
       let part="";
       for(let j=0;j<para.length;j++){
-        const line=para[j],hard=j<para.length-1&&(/ {2,}$/u.test(line)||line.endsWith("\\"));
-        part+=hard?line.replace(/(?: {2,}|\\)$/u,""):line;
+        const line=para[j],explicitBreak=j<para.length-1&&(/ {2,}$/u.test(line)||line.endsWith("\\"));
+        const hard=explicitBreak||(options.preserveLines&&j<para.length-1);
+        part+=explicitBreak?line.replace(/(?: {2,}|\\)$/u,""):line;
         if(hard){inline(p,part);p.append(node("br"));part=""}
         else if(j<para.length-1)part+=" ";
       }
@@ -1863,10 +1876,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       root.append(p);
     }
   }
-  function render(value){
+  function render(value,options={}){
     const result=node("div","rich-answer"),input=String(value??"");
-    if(input.length>240000){result.classList.add("answer-plain-fallback");result.textContent=input;return result}
-    try{blocks(result,input)}catch{result.classList.add("answer-plain-fallback");result.replaceChildren(document.createTextNode(input))}
+    if(options.literal||input.length>240000){result.classList.add("answer-plain-fallback");result.textContent=input;return result}
+    try{blocks(result,input,0,{...options,codeIndex:0})}catch{result.classList.add("answer-plain-fallback");result.replaceChildren(document.createTextNode(input))}
     return result;
   }
   const refreshLabels=root=>{
@@ -2058,6 +2071,13 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   let incompleteBubble=null; // Visible transient UI only, never a saved message.
   const incompleteByThread=new WeakMap();
   // Keep only user-visible partial output, separately from saved messages.
+  const resultFormat=question=>isTranslationHelper(question)?"translation":isDocumentHelper(question)?"document":"normal";
+  const resultOptions=kind=>({literal:kind==="translation",preserveLines:kind==="document"});
+  function codeExtension(language){
+    const extensions={javascript:"js",js:"js",typescript:"ts",ts:"ts",python:"py",py:"py",java:"java",kotlin:"kt",kt:"kt",c:"c",cpp:"cpp","c++":"cpp",csharp:"cs","c#":"cs",cs:"cs",go:"go",rust:"rs",rs:"rs",sql:"sql",json:"json",yaml:"yaml",yml:"yaml",xml:"xml",html:"html",css:"css",bash:"sh",sh:"sh",shell:"sh",markdown:"md",md:"md",text:"txt",plaintext:"txt"};
+    const key=String(language||"").toLowerCase();
+    return Object.hasOwn(extensions,key)?extensions[key]:"txt";
+  }
   function retainIncomplete(chat,bubble,text,stopped=false){
     if(!chat||!bubble||!text.trim())return false;
     incompleteBubble=bubble;
@@ -2065,7 +2085,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     incompleteByThread.set(chat,bubble);
     const answer=bubble.querySelector(".session-stream-answer");
     if(answer){
-      if(window.KazFormat?.render)answer.replaceChildren(window.KazFormat.render(text));
+      if(window.KazFormat?.render)answer.replaceChildren(window.KazFormat.render(text,resultOptions(bubble.dataset.resultFormat)));
       else answer.textContent=text;
     }
     bubble.querySelector(".session-stream-interrupted")?.remove();
@@ -2704,7 +2724,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(message.role==="assistant"){
         const plain=bubble.querySelector(":scope > span");
         if(plain&&window.KazFormat?.render){
-          const formatted=window.KazFormat.render(message.content);
+          const kind=resultFormat(chat.messages[i-1]?.role==="user"?chat.messages[i-1].content:"");
+          const options=resultOptions(kind);
+          if(!message.localGreeting)options.downloadCode=(language,value,index)=>{
+            if(selected()!==chat||!chat.messages.includes(message)||!bubble.isConnected)return;
+            if(download("Kaz-AI-code-"+index+"."+codeExtension(language),value,"application/octet-stream"))
+              notify(uiText("Файл кода подготовлен."));
+          };
+          const formatted=window.KazFormat.render(message.content,options);
           formatted.dir="auto";
           plain.replaceWith(formatted);
         }
@@ -3036,6 +3063,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       abort=null;pending=null;pendingReplaceId=null;stop.hidden=true;resizeInput();
       return;
     }
+    const kind=resultFormat(history.at(-1)?.content);
+    const formatting=resultOptions(kind);
     let streamingBubble=null,streamedPartial="",keepIncomplete=false;
     try{
       requestsAttempted++;activeAttempts.add(controller);
@@ -3054,6 +3083,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       let data=null;
       if(response.ok&&/text\/event-stream/i.test(response.headers.get("content-type")||"")){
         streamingBubble=make("div","message message-assistant");
+        streamingBubble.dataset.resultFormat=kind;
         activeStreamingBubble=streamingBubble;
         streamingBubble.dataset.thread=chat.id;
         streamingBubble.append(make("div","message-label","Kaz AI"));
@@ -3078,13 +3108,13 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           const area=$("#mainContent");
           const following=area.scrollHeight-area.scrollTop-area.clientHeight<130;
           if(value&&window.KazFormat?.render){
-            answerSpan.replaceChildren(window.KazFormat.render(value));
+            answerSpan.replaceChildren(window.KazFormat.render(value,formatting));
           }else answerSpan.textContent=value;
           if(following)area.scrollTop=area.scrollHeight;
           showStatus(status||"ИИ отвечает…");
         });
         if(abort!==controller||controller.signal.aborted)return;
-        if(window.KazFormat?.render)answerSpan.replaceChildren(window.KazFormat.render(streamed));
+        if(window.KazFormat?.render)answerSpan.replaceChildren(window.KazFormat.render(streamed,formatting));
         else answerSpan.textContent=streamed;
         data={text:streamed};
       }else{
@@ -3128,10 +3158,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(data.incomplete===true){
         // The JSON fallback must never silently save an unfinished AI answer.
         streamingBubble=make("div","message message-assistant");
+        streamingBubble.dataset.resultFormat=kind;
         streamingBubble.append(make("div","message-label","Kaz AI"));
         const partial=make("div","session-stream-answer");
         partial.dir="auto";
-        if(window.KazFormat?.render)partial.append(window.KazFormat.render(data.text));
+        if(window.KazFormat?.render)partial.append(window.KazFormat.render(data.text,formatting));
         else partial.textContent=data.text;
         streamingBubble.append(partial);
         appendAnswerEffort(streamingBubble,effort);
@@ -4854,6 +4885,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     "Не удалось прочитать текстовый файл UTF-8.":{en:"Could not read the UTF-8 text file.",kk:"UTF-8 мәтіндік файлын оқу мүмкін болмады."},
     "Выбранный уровень рассуждения":{en:"Selected reasoning level",kk:"Таңдалған ойлау деңгейі",pt:"Nível de raciocínio selecionado",es:"Nivel de razonamiento seleccionado",fr:"Niveau de raisonnement sélectionné",ar:"مستوى الاستدلال المحدد",zh:"所选推理级别",ko:"선택한 추론 수준",ja:"選択した推論レベル",de:"Gewählte Schlussfolgerungsstufe",it:"Livello di ragionamento selezionato",tr:"Seçilen akıl yürütme düzeyi",pl:"Wybrany poziom rozumowania",hi:"चुना गया तर्क स्तर",vi:"Mức suy luận đã chọn",id:"Tingkat penalaran yang dipilih"},
     "Скачать ответ":{en:"Download answer",kk:"Жауапты жүктеу",pt:"Baixar resposta",es:"Descargar respuesta",fr:"Télécharger la réponse",ar:"تنزيل الإجابة",zh:"下载回答",ko:"답변 다운로드",ja:"回答をダウンロード",de:"Antwort herunterladen",it:"Scarica risposta",tr:"Yanıtı indir",pl:"Pobierz odpowiedź",hi:"उत्तर डाउनलोड करें",vi:"Tải câu trả lời",id:"Unduh jawaban"},
+    "Скачать код":{en:"Download code",kk:"Кодты жүктеу",pt:"Baixar código",es:"Descargar código",fr:"Télécharger le code",ar:"تنزيل الرمز",zh:"下载代码",ko:"코드 다운로드",ja:"コードをダウンロード",de:"Code herunterladen",it:"Scarica codice",tr:"Kodu indir",pl:"Pobierz kod",hi:"कोड डाउनलोड करें",vi:"Tải mã",id:"Unduh kode"},
+    "Файл кода подготовлен.":{en:"Code file prepared.",kk:"Код файлы дайын.",pt:"Arquivo de código preparado.",es:"Archivo de código preparado.",fr:"Fichier de code préparé.",ar:"تم تجهيز ملف الرمز.",zh:"代码文件已准备好。",ko:"코드 파일이 준비되었습니다。",ja:"コードファイルが準備されました。",de:"Codedatei vorbereitet.",it:"File di codice preparato.",tr:"Kod dosyası hazırlandı.",pl:"Plik kodu przygotowany.",hi:"कोड फ़ाइल तैयार है।",vi:"Đã chuẩn bị tệp mã.",id:"Berkas kode siap."},
     "Файл ответа подготовлен.":{en:"Answer file prepared.",kk:"Жауап файлы дайын.",pt:"Arquivo da resposta preparado.",es:"Archivo de respuesta preparado.",fr:"Fichier de réponse préparé.",ar:"تم تجهيز ملف الإجابة.",zh:"回答文件已准备好。",ko:"답변 파일이 준비되었습니다.",ja:"回答ファイルを準備しました。",de:"Antwortdatei vorbereitet.",it:"File della risposta preparato.",tr:"Yanıt dosyası hazırlandı.",pl:"Plik odpowiedzi przygotowany.",hi:"उत्तर फ़ाइल तैयार है।",vi:"Đã chuẩn bị tệp câu trả lời.",id:"Berkas jawaban siap."},
     "Восстановить текст":{en:"Restore text",kk:"Мәтінді қалпына келтіру",pt:"Restaurar texto",es:"Restaurar texto",fr:"Restaurer le texte",ar:"استعادة النص",zh:"恢复文本",ko:"텍스트 복원",ja:"テキストを復元",de:"Text wiederherstellen",it:"Ripristina testo",tr:"Metni geri yükle",pl:"Przywróć tekst",hi:"पाठ पुनर्स्थापित करें",vi:"Khôi phục văn bản",id:"Pulihkan teks"},
     "Переписок для экспорта:":{en:"Conversations to export:",kk:"Экспортталатын чаттар:"},

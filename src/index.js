@@ -10,7 +10,8 @@ const json=(data,status=200)=>new Response(JSON.stringify(data),{
 });
 const codeError=(code,message,status)=>json({code,message},status);
 const MAX_CHAT_BYTES=50000;
-const INCOMPLETE_FINISH_REASONS=["length","max_tokens","max_output_tokens","content_filter","tool_calls","function_call"];
+// Only an explicit normal stop is a successful provider finish reason.
+const isAbnormalFinish=reason=>reason!=null&&reason!=="stop";
 const MAX_REVIEW_CHARS=85000;
 const MAX_DISPLAY_CHARS=240000;
 const DRAFT_DEADLINE_MS=240000;
@@ -29,13 +30,26 @@ function completionState(result){
   // A text-bearing provider response is not necessarily finished. Failed,
   // cancelled or still-running Responses API output must never be displayed as
   // an audited, complete answer even when partial output_text exists.
-  const incompleteStatuses=["incomplete","failed","cancelled","in_progress","queued"];
-  const incomplete= incompleteStatuses.includes(result?.status)
+  const nonComplete=status=>status!=null&&status!=="completed";
+  const incomplete=nonComplete(result?.status)
     ||result?.incomplete_details!=null
-    ||INCOMPLETE_FINISH_REASONS.includes(result?.finish_reason)
-    ||INCOMPLETE_FINISH_REASONS.includes(result?.choices?.[0]?.finish_reason)
-    ||(Array.isArray(result?.output)&&result.output.some(item=>incompleteStatuses.includes(item?.status)));
+    ||isAbnormalFinish(result?.finish_reason)
+    ||isAbnormalFinish(result?.choices?.[0]?.finish_reason)
+    ||(Array.isArray(result?.output)&&result.output.some(item=>nonComplete(item?.status)));
   return incomplete?"incomplete":"completed";
+}
+// Responses streaming lifecycle events can legitimately be queued or running.
+// Only terminal packets (or explicit failures) determine final completeness.
+function streamCompletionState(packet){
+  const intermediate=["response.created","response.in_progress","response.queued"].includes(packet?.type);
+  if(intermediate){
+    const allowed=status=>status==null||["queued","in_progress"].includes(status);
+    if(allowed(packet.status)&&allowed(packet.response?.status)&&packet.incomplete_details==null&&packet.response?.incomplete_details==null&&!isAbnormalFinish(packet.finish_reason)&&!isAbnormalFinish(packet.choices?.[0]?.finish_reason))return "pending";
+    return "incomplete";
+  }
+  if(["response.incomplete","response.failed","response.cancelled"].includes(packet?.type)||completionState(packet)==="incomplete"||(packet?.type==="response.completed"&&completionState(packet.response)==="incomplete"))return "incomplete";
+  if(packet?.type==="response.completed"||packet?.finish_reason==="stop"||packet?.choices?.[0]?.finish_reason==="stop")return "completed";
+  return "pending";
 }
 function markIncomplete(text){
   return "## Ответ модели не завершён\n\nНиже сохранён полученный текст. Это неполное решение.\n\n"+text;
@@ -721,13 +735,13 @@ function streamedAIResponse(env,messages,effort,auditMode=null,incidentId=newInc
                 // Responses-style terminal failures may identify themselves only by
                 // event type, without a top-level status or finish_reason.
                 // Do not treat a trailing [DONE] as proof of success in that case.
-                if(completionState(packet)==="incomplete"||
-                    ["response.incomplete","response.failed","response.cancelled"].includes(packet?.type)||
-                    (packet?.type==="response.completed"&&completionState(packet.response)==="incomplete"))
-                  modelIncomplete=true;
-                if(packet?.type==="response.completed"||packet?.choices?.some?.(x=>x?.finish_reason==="stop"))
-                  modelCompleted=true;
-                const piece=parseSSEAnswerPiece(frame);
+                const completion=streamCompletionState(packet);
+                if(completion==="incomplete")modelIncomplete=true;
+                if(completion==="completed")modelCompleted=true;
+                let piece=parseSSEAnswerPiece(frame);
+                // Some Responses transports supply visible text only in the
+                // final envelope. Never append it twice after streamed deltas.
+                if(!piece&&!collected&&packet?.type==="response.completed")piece=answerText(packet.response);
                 if(piece)collected+=piece;
                 if(collected.length>MAX_DISPLAY_CHARS){
                   const error=new Error("Model output exceeds display limit");

@@ -1429,3 +1429,36 @@ test('explicit formatting revisions retain the correct text tool mode',async()=>
     if(audit)assert.ok(calls.length>=2);else assert.equal(calls.length,1);
   }
 });
+
+test('unknown terminal statuses and finish reasons fail closed before any audit',async()=>{
+  for(const effort of ['low','medium','high']){
+    for(const result of [{output_text:'Partial',status:'unexpected'},{response:'Partial',finish_reason:'unexpected'},{choices:[{message:{content:'Partial'},finish_reason:'unexpected'}]}]){
+      const {env,calls}=envWithAI(async()=>result);
+      const answer=await (await worker.fetch(post({...good,effort}),env)).json();
+      assert.equal(answer.incomplete,true);
+      assert.equal(calls.length,1);
+    }
+  }
+});
+test('Responses lifecycle events do not turn a complete answer into a partial one',async()=>{
+  for(const withDelta of [true,false]){
+    const packets=[{type:'response.created',response:{status:'queued'}},{type:'response.in_progress',response:{status:'in_progress'}}];
+    if(withDelta)packets.push({type:'response.output_text.delta',delta:'Visible answer'});
+    packets.push({type:'response.completed',response:{status:'completed',output_text:'Visible answer'}});
+    const {env,calls}=envWithAI(async()=>new ReadableStream({start(c){
+      c.enqueue(new TextEncoder().encode(packets.map(p=>'data: '+JSON.stringify(p)+'\n\n').join('')+'data: [DONE]\n\n'));c.close();
+    }}));
+    const body=await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),env)).text();
+    assert.match(body,/event: done/);assert.doesNotMatch(body,/event: error/);
+    assert.equal(body.split('Visible answer').length,2);assert.equal(calls.length,1);
+  }
+});
+test('unknown stream termination and a stop from another choice cannot complete the visible answer',async()=>{
+  for(const terminal of [{choices:[{finish_reason:'unexpected'}]},{choices:[{finish_reason:null},{finish_reason:'stop'}]},{type:'response.completed',response:{status:'unexpected'}}]){
+    const {env}=envWithAI(async()=>new ReadableStream({start(c){
+      c.enqueue(new TextEncoder().encode('data: {"response":"Partial"}\n\ndata: '+JSON.stringify(terminal)+'\n\n'));c.close();
+    }}));
+    const body=await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),env)).text();
+    assert.match(body,/"code":"AI_OUTPUT_INCOMPLETE"/);assert.doesNotMatch(body,/event: done/);
+  }
+});

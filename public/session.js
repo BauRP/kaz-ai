@@ -1183,6 +1183,11 @@
         if(response.body&&!response.body.locked)void response.body.cancel().catch(()=>{});
         return;
       }
+      const reportedEffort=response.headers.get("x-kaz-ai-reasoning-effort");
+      if(response.ok&&reportedEffort!==null&&reportedEffort!==effort){
+        if(response.body&&!response.body.locked)void response.body.cancel().catch(()=>{});
+        const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error;
+      }
       let data=null;
       if(response.ok&&/text\/event-stream/i.test(response.headers.get("content-type")||"")){
         streamingBubble=make("div","message message-assistant");
@@ -1255,6 +1260,7 @@
       }
       if(abort!==controller||controller.signal.aborted||!threads.includes(chat))return;
       if(!data||typeof data.text!=="string"||!data.text.trim())throw new Error("EMPTY_RESPONSE");
+      if(data.effort!==undefined&&data.effort!==effort){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
       if(data.text.length>500000){const error=new Error("STREAM_TOO_LONG");error.code="STREAM_TOO_LONG";throw error}
       // A nonempty, validated replacement can now supersede the old preview.
       clearIncomplete(chat);

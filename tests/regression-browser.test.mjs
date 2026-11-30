@@ -3112,3 +3112,30 @@ test('personal instructions distinguish applied text from an unsaved draft in th
     assert.match(await page.locator('#sessionInstructionsSummary').innerText(),/7 \/ 2000.*Unapplied changes/);
   });
 });
+
+test('a reply reporting the wrong reasoning level is not saved and can be retried',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');let calls=0;
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      const effort=route.request().postDataJSON().effort;
+      const wrong=effort==='high'?'low':'high';
+      calls++;
+      if(calls===1)return route.fulfill({status:200,contentType:'text/event-stream',headers:{'x-kaz-ai-reasoning-effort':wrong},body:'data: {"response":"Wrong stream"}\n\nevent: done\ndata: {}\n\n'});
+      if(calls===2)return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:'Wrong JSON',effort:wrong})});
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:'Correct answer',effort})});
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('Question');await page.locator('#sendButton').click();
+    const retry=page.locator('#sessionRetry');
+    for(let n=1;n<=2;n++){
+      await retry.waitFor({state:'visible'});
+      await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+      assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);
+      assert.doesNotMatch(await page.locator('#chatMessages').innerText(),/Wrong stream|Wrong JSON/);
+      await retry.click();
+    }
+    await page.waitForFunction(()=>document.querySelector('#chatMessages').textContent.includes('Correct answer'));
+    assert.equal(calls,3);
+  });
+});

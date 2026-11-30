@@ -941,6 +941,12 @@ body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .sidebar{background:var(--panel
 .message-assistant .rich-answer.answer-plain-fallback{white-space:pre-wrap;overflow-wrap:anywhere}
 .rich-answer .answer-code-download{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 
+/* Keep existing form fields consistent with the selected custom colors. */
+.session-instructions-state{overflow-wrap:anywhere;max-width:100%;font-variant-numeric:tabular-nums}
+.font-large .session-instructions-state{font-size:15px}
+.font-small .session-instructions-state{font-size:12px}
+body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .session-textarea{background:var(--panel);color:var(--text)}
+
 </style>
   
   
@@ -2075,6 +2081,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   };
   let current=null,serial=0,modalReturn=null,abort=null,pending=null,pendingReplaceId=null,personalInstructions="",retryAnswerId=null;
   let instructionsDraft=null;
+  let refreshSessionDialog=()=>{};
   let activeStreamingBubble=null,activeStreamText="";
   let incompleteBubble=null; // Visible transient UI only, never a saved message.
   const incompleteByThread=new WeakMap();
@@ -2176,6 +2183,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   const requestEncoder=new TextEncoder();
   const requestBytes=payload=>requestEncoder.encode(JSON.stringify(payload)).length;
   const latestFits=text=>requestBytes({messages:[{role:"user",content:text}],effort:state.reason,instructions:personalInstructions})<=50000;
+  function refreshInstructionsSummary(){
+    const label=uiText("Применённые инструкции:")+" "+personalInstructions.length+" / 2000";
+    const dirty=instructionsDraft!==null&&instructionsDraft!==personalInstructions;
+    for(const id of ["sessionInstructionsSummary","sessionInstructionsState"]){
+      const el=$("#"+id);if(!el)continue;
+      el.textContent=label+(dirty?" · "+uiText("Есть неприменённые изменения"):"");
+    }
+  }
   function showStatus(text,quota=false,retryable=false,remember=true){
     const banner=$("#statusBanner");
     // Keep the incident identifier separate so the status and its label can
@@ -2316,6 +2331,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   function openDialog(title,paragraph="",build){
     modalReturn=document.activeElement;
     const overlay=$("#sessionOverlay");const titleEl=$("#sessionTitle"),body=$("#sessionBody");
+    refreshSessionDialog=()=>{};
     titleEl.textContent=title;body.replaceChildren();
     if(paragraph)body.append(make("p","session-help",paragraph));
     if(build)build(body);
@@ -2327,7 +2343,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   function closeDialog(){
     const previous=modalReturn;
     const overlay=$("#sessionOverlay");
-    overlay.hidden=true;
+    overlay.hidden=true;refreshSessionDialog=()=>{};
     $("#sessionBody").replaceChildren();
     $("#sessionTitle").textContent="";
     // Editing chats/projects rebuilds their buttons. Restore focus to the same
@@ -3773,10 +3789,12 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     if(action==="instructions"){
       openDialog("Личные инструкции","Правила действуют только в этой вкладке. Они передаются модели вместе с вашим запросом при подключённом ИИ.",body=>{
         const area=make("textarea","session-textarea");area.dir="auto";area.value=instructionsDraft??personalInstructions;area.maxLength=2000;
-        area.addEventListener("input",()=>{instructionsDraft=area.value;area.removeAttribute("aria-invalid")});
+        area.addEventListener("input",()=>{instructionsDraft=area.value;area.removeAttribute("aria-invalid");refreshInstructionsSummary()});
         area.setAttribute("aria-label",uiText("Личные инструкции"));
         area.placeholder="Например: отвечай кратко, на русском языке";
         body.append(area);appendLengthCounter(body,area);
+        const status=make("p","session-help session-instructions-state");status.id="sessionInstructionsState";status.setAttribute("aria-live","polite");
+        body.append(status);area.setAttribute("aria-describedby",status.id);refreshInstructionsSummary();
         const restore=make("button","session-button");restore.type="button";
         const refreshRestore=()=>{
           restore.textContent=uiText("Восстановить применённые инструкции");
@@ -3787,9 +3805,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           if(!area.isConnected)return;
           area.value=personalInstructions;
           area.dispatchEvent(new Event("input",{bubbles:true}));
-          instructionsDraft=null;area.focus();
+          instructionsDraft=null;refreshInstructionsSummary();area.focus();
         });
         refreshRestore();body.append(restore);
+        refreshSessionDialog=()=>{if(area.isConnected){refreshRestore();refreshInstructionsSummary()}};
         const save=button("Применить","dialog-save",null,"session-primary");
         save.addEventListener("click",()=>{
           if(!area.isConnected)return;
@@ -3798,7 +3817,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
             notify("Личные инструкции не должны превышать 2000 символов.");area.focus();return;
           }
           personalInstructions=area.value;
-          instructionsDraft=null;
+          instructionsDraft=null;refreshInstructionsSummary();
           closeDialog();notify("Инструкции применены на текущий сеанс.");
         });
         area.addEventListener("keydown",event=>{
@@ -3816,12 +3835,15 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     if(!file||!Number.isSafeInteger(file.size)||file.size<0||file.size>limit*4+3)
       throw new Error("FILE_SIZE");
     if(file.size===0)throw new Error("FILE_EMPTY");
+    // Reject explicit binary document/media types without requiring a MIME type.
+    const mime=String(file.type||"").toLowerCase();
+    if(/^(?:image|audio|video)\//u.test(mime)||/^application\/(?:pdf(?:;|$)|msword(?:;|$)|vnd\.ms-|vnd\.openxmlformats-|vnd\.oasis\.opendocument|zip(?:;|$)|x-7z-compressed(?:;|$)|x-rar-compressed(?:;|$)|gzip(?:;|$))/u.test(mime))throw new Error("FILE_ENCODING");
     const bytes=await file.arrayBuffer();
     if(bytes.byteLength>limit*4+3)throw new Error("FILE_SIZE");
     let text;
     try{text=new TextDecoder("utf-8",{fatal:true}).decode(bytes)}
     catch{throw new Error("FILE_ENCODING")}
-    if(/[\x00-\x08\x0b\x0c\x0e-\x1f]/u.test(text))throw new Error("FILE_ENCODING");
+    if(/[\x00-\x08\x0b\x0c\x0e-\x1f]/u.test(text)||/^%PDF-\d+\.\d+/u.test(text))throw new Error("FILE_ENCODING");
     // A textarea normalizes line endings; validate the same representation.
     text=text.replace(/\r\n?/g,"\n");
     if(text.length>limit)throw new Error("FILE_SIZE");
@@ -3878,7 +3900,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const updateClear=()=>{clear.textContent=uiText(clearedText!==null?"Восстановить текст":"Очистить");clear.disabled=clearedText===null&&!field.value.length};
       field.addEventListener("input",()=>{clearedText=null;updateClear()});
       clear.addEventListener("click",()=>{
-        if(!field.isConnected)return;
+        if(!stillOwnsDraft())return;
         if(clearedText!==null){field.value=clearedText;clearedText=null;}
         else if(field.value.length){const previous=field.value;field.value="";field.dispatchEvent(new Event("input",{bubbles:true}));clearedText=previous;updateClear();field.focus();return;}
         field.dispatchEvent(new Event("input",{bubbles:true}));updateClear();field.focus();
@@ -3963,11 +3985,17 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const importButton=make("button","session-button",uiText("Загрузить текстовый файл"));importButton.type="button";
       importButton.title=uiText("Можно также перетащить текстовый файл в поле.");
       body.append(picker,importButton);
+      refreshSessionDialog=()=>{
+        if(!stillOwnsDraft())return;
+        updateCapacity();updateClear();
+        importButton.textContent=uiText("Загрузить текстовый файл");
+        importButton.title=uiText("Можно также перетащить текстовый файл в поле.");
+      };
       let revision=0,importSequence=0;
       field.addEventListener("input",()=>revision++);
       languageSelect?.addEventListener("change",()=>revision++);
       importButton.addEventListener("click",()=>{
-        if(!field.isConnected)return;
+        if(!stillOwnsDraft())return;
         if(field.value.length){notify("Сначала очистите поле текста.");field.focus();return}
         picker.click();
       });
@@ -4016,7 +4044,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       prepare.addEventListener("click",()=>{
         // Leading whitespace and final newlines can be meaningful in code or
         // source text. Validate using trim, but preserve the original payload.
-        if(!field.isConnected)return;
+        if(!stillOwnsDraft())return;
         const value=field.value;
         if(!value.trim()){notify("Сначала введите текст или описание задачи.");field.focus();return}
         const input=$("#messageInput");
@@ -4025,8 +4053,6 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         if(prompt===null){notify("Выберите язык перевода.");languageSelect?.focus();return}
         if(prompt.length>8000){notify("Текст слишком длинный. Сократите описание.");field.focus();return}
         if(!latestFits(prompt)){notify("Запрос слишком большой. Сократите последнее сообщение.");field.focus();return}
-        // Never move a prepared draft into a different conversation.
-        if(!stillOwnsDraft()){closeDialog();return}
         // Retain the chosen target language, not a second copy of the source.
         if(languageSelect)saved.set(kind,{text:"",language:languageSelect.value});
         else saved.delete(kind);
@@ -4090,6 +4116,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const checkbox=make("input","");checkbox.type="checkbox";checkbox.id="sessionTemporary";
     label.append(checkbox,make("span","","Включить"));tempRow.append(label);
     settings?.append(tempRow);
+    const instructionsRow=settings?.querySelector('[data-feature="instructions"]')?.closest(".setting-item");
+    if(instructionsRow){const summary=make("p","session-instructions-state");summary.id="sessionInstructionsSummary";summary.setAttribute("aria-live","polite");instructionsRow.firstElementChild.append(summary);refreshInstructionsSummary()}
     const exportRow=settings?.querySelector('[data-settings-destination="export"]');
     if(exportRow){const summary=make("p","session-export-summary");summary.id="sessionExportSummary";summary.setAttribute("aria-live","polite");exportRow.firstElementChild.append(summary);refreshExportSummary()}
     const overlay=make("div","session-overlay");overlay.id="sessionOverlay";overlay.hidden=true;
@@ -4292,7 +4320,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const control=$(selector);if(control)control.textContent=uiText(key);
     }
     // Merged settings text is owned by the i18n walker; do not replace its original labels.
-    refreshExportSummary();
+    refreshExportSummary();refreshInstructionsSummary();refreshSessionDialog();
     for(const [action,key] of [["rate-up","Положительная оценка ответа"],["rate-down","Отрицательная оценка ответа"]]){
       for(const control of document.querySelectorAll('#chatMessages [data-session="'+action+'"]')){
         control.setAttribute("aria-label",uiText(key));
@@ -5009,6 +5037,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     "Скачать код":{en:"Download code",kk:"Кодты жүктеу",pt:"Baixar código",es:"Descargar código",fr:"Télécharger le code",ar:"تنزيل الرمز",zh:"下载代码",ko:"코드 다운로드",ja:"コードをダウンロード",de:"Code herunterladen",it:"Scarica codice",tr:"Kodu indir",pl:"Pobierz kod",hi:"कोड डाउनलोड करें",vi:"Tải mã",id:"Unduh kode"},
     "Файл кода подготовлен.":{en:"Code file prepared.",kk:"Код файлы дайын.",pt:"Arquivo de código preparado.",es:"Archivo de código preparado.",fr:"Fichier de code préparé.",ar:"تم تجهيز ملف الرمز.",zh:"代码文件已准备好。",ko:"코드 파일이 준비되었습니다。",ja:"コードファイルが準備されました。",de:"Codedatei vorbereitet.",it:"File di codice preparato.",tr:"Kod dosyası hazırlandı.",pl:"Plik kodu przygotowany.",hi:"कोड फ़ाइल तैयार है।",vi:"Đã chuẩn bị tệp mã.",id:"Berkas kode siap."},
     "Файл ответа подготовлен.":{en:"Answer file prepared.",kk:"Жауап файлы дайын.",pt:"Arquivo da resposta preparado.",es:"Archivo de respuesta preparado.",fr:"Fichier de réponse préparé.",ar:"تم تجهيز ملف الإجابة.",zh:"回答文件已准备好。",ko:"답변 파일이 준비되었습니다.",ja:"回答ファイルを準備しました。",de:"Antwortdatei vorbereitet.",it:"File della risposta preparato.",tr:"Yanıt dosyası hazırlandı.",pl:"Plik odpowiedzi przygotowany.",hi:"उत्तर फ़ाइल तैयार है।",vi:"Đã chuẩn bị tệp câu trả lời.",id:"Berkas jawaban siap."},
+    "Применённые инструкции:":{en:"Applied instructions:",kk:"Қолданылған нұсқаулар:",pt:"Instruções aplicadas:",es:"Instrucciones aplicadas:",fr:"Instructions appliquées :",ar:"التعليمات المطبقة:",zh:"已应用的指令：",ko:"적용된 지침:",ja:"適用済みの指示：",de:"Angewendete Anweisungen:",it:"Istruzioni applicate:",tr:"Uygulanan talimatlar:",pl:"Zastosowane instrukcje:",hi:"लागू निर्देश:",vi:"Hướng dẫn đã áp dụng:",id:"Instruksi yang diterapkan:"},
+    "Есть неприменённые изменения":{en:"Unapplied changes",kk:"Қолданылмаған өзгерістер бар",pt:"Alterações não aplicadas",es:"Cambios sin aplicar",fr:"Modifications non appliquées",ar:"تغييرات غير مطبقة",zh:"有未应用的更改",ko:"적용되지 않은 변경 사항",ja:"未適用の変更があります",de:"Nicht angewendete Änderungen",it:"Modifiche non applicate",tr:"Uygulanmamış değişiklikler",pl:"Niezastosowane zmiany",hi:"लागू न किए गए बदलाव",vi:"Có thay đổi chưa áp dụng",id:"Perubahan belum diterapkan"},
     "Восстановить текст":{en:"Restore text",kk:"Мәтінді қалпына келтіру",pt:"Restaurar texto",es:"Restaurar texto",fr:"Restaurer le texte",ar:"استعادة النص",zh:"恢复文本",ko:"텍스트 복원",ja:"テキストを復元",de:"Text wiederherstellen",it:"Ripristina testo",tr:"Metni geri yükle",pl:"Przywróć tekst",hi:"पाठ पुनर्स्थापित करें",vi:"Khôi phục văn bản",id:"Pulihkan teks"},
     "Переписок для экспорта:":{en:"Conversations to export:",kk:"Экспортталатын чаттар:"},
     "Сообщений:":{en:"Messages:",kk:"Хабарламалар:"},
@@ -5449,6 +5479,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     if(typeof state!=="undefined"&&state.light!==isLight&&typeof toggleTheme==="function")toggleTheme(true);
     const color=preset[prefs.theme],bg=prefs.bg||(isLight?"#edf4fb":color.bg),fg=prefs.fg||(isLight?"#11273d":color.fg);
     document.body.dataset.kazTheme=prefs.theme;
+    document.body.toggleAttribute("data-kaz-custom-colors",Boolean(prefs.bg||prefs.fg));
     if(prefs.theme!=="kaz"||prefs.bg||prefs.fg){
       document.body.style.setProperty("--panel",`color-mix(in srgb, ${bg} 90%, ${fg})`);
       document.body.style.setProperty("--panel2",`color-mix(in srgb, ${bg} 78%, ${fg})`);
@@ -5637,9 +5668,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     });
     if(typeof matchMedia==="function"){
       themeWatch=matchMedia("(prefers-color-scheme: light)");
-      themeWatch.addEventListener?.("change",()=>{
-        if(prefs.mode==="system")applyAppearance();
-      });
+      const onSystemTheme=()=>{if(prefs.mode==="system")applyAppearance()};
+      if(typeof themeWatch.addEventListener==="function")themeWatch.addEventListener("change",onSystemTheme);
+      else themeWatch.addListener?.(onSystemTheme);
     }
     showTab(active);
     refreshUsage();

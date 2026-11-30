@@ -311,6 +311,7 @@
     if(typeof state!=="undefined"&&state.light!==isLight&&typeof toggleTheme==="function")toggleTheme(true);
     const color=preset[prefs.theme],bg=prefs.bg||(isLight?"#edf4fb":color.bg),fg=prefs.fg||(isLight?"#11273d":color.fg);
     document.body.dataset.kazTheme=prefs.theme;
+    document.body.toggleAttribute("data-kaz-custom-colors",Boolean(prefs.bg||prefs.fg));
     if(prefs.theme!=="kaz"||prefs.bg||prefs.fg){
       document.body.style.setProperty("--panel",`color-mix(in srgb, ${bg} 90%, ${fg})`);
       document.body.style.setProperty("--panel2",`color-mix(in srgb, ${bg} 78%, ${fg})`);
@@ -499,9 +500,9 @@
     });
     if(typeof matchMedia==="function"){
       themeWatch=matchMedia("(prefers-color-scheme: light)");
-      themeWatch.addEventListener?.("change",()=>{
-        if(prefs.mode==="system")applyAppearance();
-      });
+      const onSystemTheme=()=>{if(prefs.mode==="system")applyAppearance()};
+      if(typeof themeWatch.addEventListener==="function")themeWatch.addEventListener("change",onSystemTheme);
+      else themeWatch.addListener?.(onSystemTheme);
     }
     showTab(active);
     refreshUsage();

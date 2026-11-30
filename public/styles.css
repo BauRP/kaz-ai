@@ -914,3 +914,9 @@ body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .sidebar{background:var(--panel
 
 .message-assistant .rich-answer.answer-plain-fallback{white-space:pre-wrap;overflow-wrap:anywhere}
 .rich-answer .answer-code-download{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+
+/* Keep existing form fields consistent with the selected custom colors. */
+.session-instructions-state{overflow-wrap:anywhere;max-width:100%;font-variant-numeric:tabular-nums}
+.font-large .session-instructions-state{font-size:15px}
+.font-small .session-instructions-state{font-size:12px}
+body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .session-textarea{background:var(--panel);color:var(--text)}

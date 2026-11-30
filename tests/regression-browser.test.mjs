@@ -2203,6 +2203,9 @@ test('text tools import a UTF-8 file locally without replacing existing text',as
       await picker.setInputFiles({name:'empty.txt',mimeType:'text/plain',buffer:Buffer.alloc(0)});
       await page.waitForFunction(()=>document.querySelector('#toast')?.textContent==='Текстовый файл пуст.');
       assert.equal(await field.inputValue(),'');
+      await picker.setInputFiles({name:'file.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nExample')});
+      await page.waitForFunction(()=>document.querySelector('#toast')?.textContent==='Не удалось прочитать текстовый файл UTF-8.');
+      assert.equal(await field.inputValue(),'');
       await picker.setInputFiles({name:'source.txt',mimeType:'text/plain',buffer:Buffer.from(original,'utf8')});
       await page.waitForFunction(value=>document.querySelector('#sessionBody textarea')?.value===value,original);
       assert.equal(await page.locator('#messageInput').inputValue(),'');
@@ -3062,5 +3065,50 @@ test('focused rich answer control survives a later answer redraw',async()=>{
     await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
     assert.equal(await pre.evaluate(el=>el===document.activeElement),true);
     assert.equal(await pre.evaluate(el=>el.scrollLeft),offset);
+  });
+});
+
+test('open text helpers recalculate their capacity when the interface language changes',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    for(const id of [22,23,24]){
+      await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click();
+      const field=page.locator('#sessionBody textarea');
+      const source='  Source '+id+'\n';
+      await field.fill(source);
+      if(id===22)await page.locator('#sessionBody select').selectOption('ja');
+      const before=Number(await field.getAttribute('maxlength'));
+      await page.evaluate(()=>selectLanguage('en',true));
+      const after=Number(await field.getAttribute('maxlength'));
+      assert.notEqual(before,after);
+      assert.equal(await field.inputValue(),source);
+      if(id===22)assert.equal(await page.locator('#sessionBody select').inputValue(),'ja');
+      await page.locator('#sessionBody [data-session="dialog-save"]').click();
+      assert.ok((await page.locator('#messageInput').inputValue()).endsWith(source));
+      await page.locator('#messageInput').fill('');
+      await page.evaluate(()=>selectLanguage('ru',true));
+      await page.locator('#mainNavigation [data-screen="tools"]').click();
+    }
+  });
+});
+test('personal instructions distinguish applied text from an unsaved draft in the modal and settings',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    const tool=page.locator('#toolGroups [data-feature="tool-40"]');
+    await tool.click();
+    const field=page.locator('#sessionBody textarea'),status=page.locator('#sessionInstructionsState');
+    await field.fill('Applied');
+    assert.match(await status.innerText(),/0 \/ 2000.*Есть неприменённые изменения/);
+    await page.locator('#sessionBody [data-session="dialog-save"]').click();
+    await tool.click();
+    assert.match(await status.innerText(),/7 \/ 2000/);
+    await field.fill('Draft');
+    await page.evaluate(()=>selectLanguage('en',true));
+    assert.match(await status.innerText(),/Applied instructions: 7 \/ 2000.*Unapplied changes/);
+    assert.equal(await field.inputValue(),'Draft');
+    await page.keyboard.press('Escape');
+    await page.locator('#mainNavigation [data-screen="settings"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="personal"]').click();
+    assert.match(await page.locator('#sessionInstructionsSummary').innerText(),/7 \/ 2000.*Unapplied changes/);
   });
 });

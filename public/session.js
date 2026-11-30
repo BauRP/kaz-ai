@@ -62,6 +62,7 @@
   };
   let current=null,serial=0,modalReturn=null,abort=null,pending=null,pendingReplaceId=null,personalInstructions="",retryAnswerId=null;
   let instructionsDraft=null;
+  let refreshSessionDialog=()=>{};
   let activeStreamingBubble=null,activeStreamText="";
   let incompleteBubble=null; // Visible transient UI only, never a saved message.
   const incompleteByThread=new WeakMap();
@@ -163,6 +164,14 @@
   const requestEncoder=new TextEncoder();
   const requestBytes=payload=>requestEncoder.encode(JSON.stringify(payload)).length;
   const latestFits=text=>requestBytes({messages:[{role:"user",content:text}],effort:state.reason,instructions:personalInstructions})<=50000;
+  function refreshInstructionsSummary(){
+    const label=uiText("Применённые инструкции:")+" "+personalInstructions.length+" / 2000";
+    const dirty=instructionsDraft!==null&&instructionsDraft!==personalInstructions;
+    for(const id of ["sessionInstructionsSummary","sessionInstructionsState"]){
+      const el=$("#"+id);if(!el)continue;
+      el.textContent=label+(dirty?" · "+uiText("Есть неприменённые изменения"):"");
+    }
+  }
   function showStatus(text,quota=false,retryable=false,remember=true){
     const banner=$("#statusBanner");
     // Keep the incident identifier separate so the status and its label can
@@ -303,6 +312,7 @@
   function openDialog(title,paragraph="",build){
     modalReturn=document.activeElement;
     const overlay=$("#sessionOverlay");const titleEl=$("#sessionTitle"),body=$("#sessionBody");
+    refreshSessionDialog=()=>{};
     titleEl.textContent=title;body.replaceChildren();
     if(paragraph)body.append(make("p","session-help",paragraph));
     if(build)build(body);
@@ -314,7 +324,7 @@
   function closeDialog(){
     const previous=modalReturn;
     const overlay=$("#sessionOverlay");
-    overlay.hidden=true;
+    overlay.hidden=true;refreshSessionDialog=()=>{};
     $("#sessionBody").replaceChildren();
     $("#sessionTitle").textContent="";
     // Editing chats/projects rebuilds their buttons. Restore focus to the same
@@ -1760,10 +1770,12 @@
     if(action==="instructions"){
       openDialog("Личные инструкции","Правила действуют только в этой вкладке. Они передаются модели вместе с вашим запросом при подключённом ИИ.",body=>{
         const area=make("textarea","session-textarea");area.dir="auto";area.value=instructionsDraft??personalInstructions;area.maxLength=2000;
-        area.addEventListener("input",()=>{instructionsDraft=area.value;area.removeAttribute("aria-invalid")});
+        area.addEventListener("input",()=>{instructionsDraft=area.value;area.removeAttribute("aria-invalid");refreshInstructionsSummary()});
         area.setAttribute("aria-label",uiText("Личные инструкции"));
         area.placeholder="Например: отвечай кратко, на русском языке";
         body.append(area);appendLengthCounter(body,area);
+        const status=make("p","session-help session-instructions-state");status.id="sessionInstructionsState";status.setAttribute("aria-live","polite");
+        body.append(status);area.setAttribute("aria-describedby",status.id);refreshInstructionsSummary();
         const restore=make("button","session-button");restore.type="button";
         const refreshRestore=()=>{
           restore.textContent=uiText("Восстановить применённые инструкции");
@@ -1774,9 +1786,10 @@
           if(!area.isConnected)return;
           area.value=personalInstructions;
           area.dispatchEvent(new Event("input",{bubbles:true}));
-          instructionsDraft=null;area.focus();
+          instructionsDraft=null;refreshInstructionsSummary();area.focus();
         });
         refreshRestore();body.append(restore);
+        refreshSessionDialog=()=>{if(area.isConnected){refreshRestore();refreshInstructionsSummary()}};
         const save=button("Применить","dialog-save",null,"session-primary");
         save.addEventListener("click",()=>{
           if(!area.isConnected)return;
@@ -1785,7 +1798,7 @@
             notify("Личные инструкции не должны превышать 2000 символов.");area.focus();return;
           }
           personalInstructions=area.value;
-          instructionsDraft=null;
+          instructionsDraft=null;refreshInstructionsSummary();
           closeDialog();notify("Инструкции применены на текущий сеанс.");
         });
         area.addEventListener("keydown",event=>{
@@ -1803,12 +1816,15 @@
     if(!file||!Number.isSafeInteger(file.size)||file.size<0||file.size>limit*4+3)
       throw new Error("FILE_SIZE");
     if(file.size===0)throw new Error("FILE_EMPTY");
+    // Reject explicit binary document/media types without requiring a MIME type.
+    const mime=String(file.type||"").toLowerCase();
+    if(/^(?:image|audio|video)\//u.test(mime)||/^application\/(?:pdf(?:;|$)|msword(?:;|$)|vnd\.ms-|vnd\.openxmlformats-|vnd\.oasis\.opendocument|zip(?:;|$)|x-7z-compressed(?:;|$)|x-rar-compressed(?:;|$)|gzip(?:;|$))/u.test(mime))throw new Error("FILE_ENCODING");
     const bytes=await file.arrayBuffer();
     if(bytes.byteLength>limit*4+3)throw new Error("FILE_SIZE");
     let text;
     try{text=new TextDecoder("utf-8",{fatal:true}).decode(bytes)}
     catch{throw new Error("FILE_ENCODING")}
-    if(/[\x00-\x08\x0b\x0c\x0e-\x1f]/u.test(text))throw new Error("FILE_ENCODING");
+    if(/[\x00-\x08\x0b\x0c\x0e-\x1f]/u.test(text)||/^%PDF-\d+\.\d+/u.test(text))throw new Error("FILE_ENCODING");
     // A textarea normalizes line endings; validate the same representation.
     text=text.replace(/\r\n?/g,"\n");
     if(text.length>limit)throw new Error("FILE_SIZE");
@@ -1865,7 +1881,7 @@
       const updateClear=()=>{clear.textContent=uiText(clearedText!==null?"Восстановить текст":"Очистить");clear.disabled=clearedText===null&&!field.value.length};
       field.addEventListener("input",()=>{clearedText=null;updateClear()});
       clear.addEventListener("click",()=>{
-        if(!field.isConnected)return;
+        if(!stillOwnsDraft())return;
         if(clearedText!==null){field.value=clearedText;clearedText=null;}
         else if(field.value.length){const previous=field.value;field.value="";field.dispatchEvent(new Event("input",{bubbles:true}));clearedText=previous;updateClear();field.focus();return;}
         field.dispatchEvent(new Event("input",{bubbles:true}));updateClear();field.focus();
@@ -1950,11 +1966,17 @@
       const importButton=make("button","session-button",uiText("Загрузить текстовый файл"));importButton.type="button";
       importButton.title=uiText("Можно также перетащить текстовый файл в поле.");
       body.append(picker,importButton);
+      refreshSessionDialog=()=>{
+        if(!stillOwnsDraft())return;
+        updateCapacity();updateClear();
+        importButton.textContent=uiText("Загрузить текстовый файл");
+        importButton.title=uiText("Можно также перетащить текстовый файл в поле.");
+      };
       let revision=0,importSequence=0;
       field.addEventListener("input",()=>revision++);
       languageSelect?.addEventListener("change",()=>revision++);
       importButton.addEventListener("click",()=>{
-        if(!field.isConnected)return;
+        if(!stillOwnsDraft())return;
         if(field.value.length){notify("Сначала очистите поле текста.");field.focus();return}
         picker.click();
       });
@@ -2003,7 +2025,7 @@
       prepare.addEventListener("click",()=>{
         // Leading whitespace and final newlines can be meaningful in code or
         // source text. Validate using trim, but preserve the original payload.
-        if(!field.isConnected)return;
+        if(!stillOwnsDraft())return;
         const value=field.value;
         if(!value.trim()){notify("Сначала введите текст или описание задачи.");field.focus();return}
         const input=$("#messageInput");
@@ -2012,8 +2034,6 @@
         if(prompt===null){notify("Выберите язык перевода.");languageSelect?.focus();return}
         if(prompt.length>8000){notify("Текст слишком длинный. Сократите описание.");field.focus();return}
         if(!latestFits(prompt)){notify("Запрос слишком большой. Сократите последнее сообщение.");field.focus();return}
-        // Never move a prepared draft into a different conversation.
-        if(!stillOwnsDraft()){closeDialog();return}
         // Retain the chosen target language, not a second copy of the source.
         if(languageSelect)saved.set(kind,{text:"",language:languageSelect.value});
         else saved.delete(kind);
@@ -2077,6 +2097,8 @@
     const checkbox=make("input","");checkbox.type="checkbox";checkbox.id="sessionTemporary";
     label.append(checkbox,make("span","","Включить"));tempRow.append(label);
     settings?.append(tempRow);
+    const instructionsRow=settings?.querySelector('[data-feature="instructions"]')?.closest(".setting-item");
+    if(instructionsRow){const summary=make("p","session-instructions-state");summary.id="sessionInstructionsSummary";summary.setAttribute("aria-live","polite");instructionsRow.firstElementChild.append(summary);refreshInstructionsSummary()}
     const exportRow=settings?.querySelector('[data-settings-destination="export"]');
     if(exportRow){const summary=make("p","session-export-summary");summary.id="sessionExportSummary";summary.setAttribute("aria-live","polite");exportRow.firstElementChild.append(summary);refreshExportSummary()}
     const overlay=make("div","session-overlay");overlay.id="sessionOverlay";overlay.hidden=true;
@@ -2279,7 +2301,7 @@
       const control=$(selector);if(control)control.textContent=uiText(key);
     }
     // Merged settings text is owned by the i18n walker; do not replace its original labels.
-    refreshExportSummary();
+    refreshExportSummary();refreshInstructionsSummary();refreshSessionDialog();
     for(const [action,key] of [["rate-up","Положительная оценка ответа"],["rate-down","Отрицательная оценка ответа"]]){
       for(const control of document.querySelectorAll('#chatMessages [data-session="'+action+'"]')){
         control.setAttribute("aria-label",uiText(key));

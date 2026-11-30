@@ -928,6 +928,15 @@ body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .sidebar{background:var(--panel
 .font-large .rich-answer .answer-code-copy{font-size:15px}
 .font-small .rich-answer .answer-code-copy{font-size:12px}
 
+/* Keep existing chat actions usable inside project rows at narrow widths. */
+.session-project-chat-row{flex-wrap:wrap;min-width:0}
+.session-project-chat-row .session-project-chat{flex:1 1 180px;min-width:0}
+.session-project-chat-row .session-chat-ops{flex:0 1 auto;min-width:0;max-width:100%}
+.session-project-chat-row .session-chat-ops .session-button{white-space:normal;overflow-wrap:anywhere}
+.font-large .session-chat-ops .session-button{font-size:15px}
+.font-small .session-chat-ops .session-button{font-size:12px}
+@media(max-width:600px){.session-project-chat-row .session-chat-ops{flex-basis:100%}}
+
 </style>
   
   
@@ -1783,16 +1792,20 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const trimmed=line.trim();
       if(trimmed.startsWith("$$")||trimmed.startsWith("\\[")){
         const start=trimmed.startsWith("$$")?"$$":"\\[",end=start==="$$"?"$$":"\\]",body=[];
-        let part=trimmed.slice(start.length);i++;
-        while(!part.includes(end)&&i<ls.length){body.push(part);part=ls[i++]}
+        let part=trimmed.slice(start.length),next=i+1;
+        while(!part.includes(end)&&next<ls.length){
+          const candidate=ls[next];
+          if(head(candidate)||fence(candidate)||rule(candidate)||/^\s*>/.test(candidate))break;
+          body.push(part);part=candidate;next++;
+        }
         const closeAt=part.indexOf(end);
         if(closeAt<0){
-          // A missing closing delimiter is text, not an excuse to swallow
-          // everything after the formula.
+          // Preserve the literal opener and parse subsequent blocks normally.
           const paragraph=node("p","answer-paragraph");
-          inline(paragraph,start+[...body,part].join(" "));
-          root.append(paragraph);continue;
+          paragraph.textContent=line;
+          root.append(paragraph);i++;continue;
         }
+        i=next;
         body.push(part.slice(0,closeAt));root.append(math(body.join(" "),true));
         // Keep ALL text following a closed block formula on the same line.
         const remainder=part.slice(closeAt+end.length);
@@ -2270,7 +2283,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     if(paragraph)body.append(make("p","session-help",paragraph));
     if(build)build(body);
     overlay.hidden=false;
-    const focus=body.querySelector("input,textarea,select,button")||$("#sessionClose");
+    const focus=Array.from(body.querySelectorAll("input,textarea,select,button"))
+      .find(el=>!el.disabled&&!el.hidden&&el.getClientRects().length)||$("#sessionClose");
     focus.focus();
   }
   function closeDialog(){
@@ -2757,6 +2771,27 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       empty.append(make("h2","",uiText("Пока нет проектов")),make("p","",uiText("Создайте папку, чтобы сгруппировать переписки текущего сеанса.")));
       target.append(empty);
     }
+    function projectChatRow(c,removable){
+      const row=make("div","session-project-chat-row");
+      const open=button((c.pinned?"📌 ":"↳ ")+c.title,"open-chat",c.id,"session-project-chat");
+      open.dir="auto";
+      open.setAttribute("aria-label",uiText(c.pinned?"Закреплённый чат":"Открыть чат")+": "+c.title);
+      if(c.id===current)open.setAttribute("aria-current","true");
+      const controls=make("div","session-chat-ops");
+      const action=(label,key)=>{
+        const control=button(uiText(label),key,c.id,"session-button");
+        control.setAttribute("aria-label",uiText(label)+": "+c.title);return control;
+      };
+      const pin=action(c.pinned?"Открепить":"Закрепить","pin-chat");
+      pin.setAttribute("aria-pressed",String(Boolean(c.pinned)));
+      controls.append(pin,action("Название","rename-chat"));
+      if(removable){
+        const remove=action("Убрать","remove-chat-from-project");
+        remove.setAttribute("aria-label",uiText("Убрать из проекта")+": "+c.title);
+        controls.append(remove);
+      }
+      row.append(open,controls);return row;
+    }
     for(const project of projects){
       const card=make("section","session-project-card");
       const header=make("div","session-project-title");
@@ -2765,16 +2800,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       header.append(projectName,make("small","",projectCountLabel(chats.length)));
       card.append(header);
       if(!chats.length)card.append(make("p","session-help",uiText("Пока нет чатов в этом проекте.")));
-      for(const c of chats){
-        const row=make("div","session-project-chat-row");
-        const open=button((c.pinned?"📌 ":"↳ ")+c.title,"open-chat",c.id,"session-project-chat");
-        open.dir="auto";
-        open.setAttribute("aria-label",uiText(c.pinned?"Закреплённый чат":"Открыть чат")+": "+c.title);
-        const remove=button(uiText("Убрать"),"remove-chat-from-project",c.id,"session-button");
-        remove.setAttribute("aria-label",uiText("Убрать из проекта")+": "+c.title);
-        row.append(open,remove);
-        card.append(row);
-      }
+      for(const c of chats)card.append(projectChatRow(c,true));
       addButtons(card,[{label:"＋ Добавить чат",action:"add-chat-to-project",id:project.id},
         ...(chats.some(isExportable)?[{label:"Скачать чаты",action:"export-project",id:project.id}]:[]),
         {label:"Переименовать",action:"rename-project",id:project.id},
@@ -2788,12 +2814,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     if(ungrouped.length){
       const box=make("section","session-project-card");
       box.append(make("h2","",uiText("Без проекта")));
-      for(const c of ungrouped){
-        const open=button((c.pinned?"📌 ":"↳ ")+c.title,"open-chat",c.id,"session-project-chat");
-        open.dir="auto";
-        open.setAttribute("aria-label",uiText(c.pinned?"Закреплённый чат":"Открыть чат")+": "+c.title);
-        box.append(open);
-      }
+      for(const c of ungrouped)box.append(projectChatRow(c,false));
       target.append(box);
     }
     restoreFocus();
@@ -3381,9 +3402,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       chat.pinned=!chat.pinned;renderHistory();renderSessionProjects();
       // Reordering rebuilds the history list. Restore focus to the same action.
       if(focused){
-        const next=Array.from(document.querySelectorAll('#historyList [data-session="pin-chat"]'))
+        const root=state.screen==="projects"?"#projectsWorkspace":"#historyList";
+        const next=Array.from(document.querySelectorAll(root+' [data-session="pin-chat"]'))
           .find(el=>el.dataset.id===chat.id);
-        next?.focus();
+        next?.focus({preventScroll:true});
       }
       return;
     }
@@ -4031,8 +4053,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         if(number===9){
           showScreen("chat");
           if(chat.messages.at(-1)?.role==="user")return handle("retry-request");
-          if(lastAssistant)return handle("retry-answer",lastAssistant.id);
-          notify("Сначала напишите сообщение.");return;
+          if(lastAssistant&&!lastAssistant.localGreeting)return handle("retry-answer",lastAssistant.id);
+          notify(lastAssistant?"Нет ответа ИИ для повторной генерации.":"Сначала напишите сообщение.");return;
         }
         if(number===13){
           showScreen("chat");
@@ -4733,6 +4755,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   "Нет других чатов для добавления.": {"en":"No other chats to add.","kk":"Қосатын басқа чаттар жоқ."},
   "В этом проекте пока нет переписок для скачивания.": {"en":"No conversations in this project to download yet.","kk":"Бұл жобада жүктейтін әңгімелер жоқ."},
   "Сначала создайте чат.": {"en":"Create a chat first.","kk":"Алдымен чат жасаңыз."},
+  "Нет ответа ИИ для повторной генерации.": {"en":"There is no AI response to regenerate.","kk":"Қайта жасайтын ЖИ жауабы жоқ."},
   "Сначала напишите сообщение.": {"en":"Write a message first.","kk":"Алдымен хабарлама жазыңыз."},
   "Удалить проект?": {"en":"Delete project?","kk":"Жобаны жою керек пе?"},
   "Чаты не удалятся, они перейдут в раздел «Без проекта».": {"en":"Chats will be moved to No project, not deleted.","kk":"Чаттар жойылмайды, «Жобасыз» бөліміне көшіріледі."},

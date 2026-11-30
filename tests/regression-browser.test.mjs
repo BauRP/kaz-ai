@@ -2855,3 +2855,56 @@ test('unfinished block formula does not consume the next heading or code block',
     assert.equal(result.first,'$$ x+1');
   });
 });
+
+
+test('direct translation displays literal formatting and document retains source line breaks',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    const translation='  Price: $5 and $10\n\n**literal**\n  End\n';
+    const document='Name: A\nAddress: B\n\n## Signature\nDate: C\nName: D';
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!=='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      const question=route.request().postDataJSON().messages.at(-1).content;
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:question.startsWith('Translate')?translation:document})});
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('Translate the following text into English. Preserve meaning, names, and formatting. Return only the translation.\n\nSource');
+    await page.locator('#sendButton').click();
+    const result=page.locator('#chatMessages .rich-answer').last();
+    await result.waitFor();
+    assert.equal(await result.textContent(),translation);
+    assert.equal(await result.evaluate(el=>getComputedStyle(el).whiteSpace),'pre-wrap');
+    assert.equal(await result.locator('strong,.answer-math').count(),0);
+    await page.locator('#messageInput').fill('Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:\n\nSource');
+    await page.locator('#sendButton').click();
+    await page.locator('#chatMessages .rich-answer h2').waitFor();
+    assert.equal(await result.locator('p br').count(),2);
+    assert.equal(await result.locator('h2').textContent(),'Signature');
+  });
+});
+
+test('completed code blocks download contents with safe names and no BOM',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8'),ticks=String.fromCharCode(96).repeat(3);
+    const first='def greet():\n    return "hello"';
+    const answer=ticks+'python\n'+first+'\n'+ticks+'\n\n'+ticks+'../../bad\nplain\n'+ticks;
+    await page.route('https://kaz-ai.test/**',route=>new URL(route.request().url()).pathname==='/api/chat'
+      ?route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:answer})})
+      :route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('Show code');
+    await page.locator('#sendButton').click();
+    const controls=page.locator('#chatMessages .answer-code-download');
+    await controls.first().waitFor();
+    assert.equal(await controls.count(),2);
+    for(const [index,name,value] of [[0,'Kaz-AI-code-1.py',first],[1,'Kaz-AI-code-2.txt','plain']]){
+      const pending=page.waitForEvent('download');
+      await controls.nth(index).click();
+      const file=await pending;
+      assert.equal(file.suggestedFilename(),name);
+      assert.equal(readFileSync(await file.path(),'utf8'),value);
+    }
+    await page.evaluate(()=>{window.KazI18n.set('en');window.KazSession.refreshLocale()});
+    assert.equal(await controls.first().innerText(),'Download code');
+  });
+});

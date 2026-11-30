@@ -123,7 +123,7 @@
     return values;
   }
   function separator(l){const c=cells(l);return c.length>=2&&c.every(x=>/^:?-{3,}:?$/.test(x))}
-  function code(lang,value){
+  function code(lang,value,options){
     const section=node("section","answer-code-block"),bar=node("div","answer-code-toolbar"),title=node("span"),button=node("button","answer-code-copy");
     title.textContent=lang||window.KazI18n?.translate?.("Код")||"Код";button.type="button";
     if(!lang)title.dataset.formatLabel="Код";
@@ -156,7 +156,16 @@
       catch{copyState=3}
       refreshCopy();
     });
-    bar.append(title,button);section.append(bar);
+    bar.append(title,button);
+    if(typeof options.downloadCode==="function"){
+      const save=node("button","answer-code-copy answer-code-download");
+      save.type="button";save.dataset.formatLabel="Скачать код";
+      save.textContent=window.KazI18n?.translate?.("Скачать код")||"Скачать код";
+      const index=++options.codeIndex;
+      save.addEventListener("click",()=>options.downloadCode(lang,value,index));
+      bar.append(save);
+    }
+    section.append(bar);
     const pre=node("pre"),inside=node("code");inside.textContent=value;pre.append(inside);section.append(pre);return section;
   }
   function table(lines){
@@ -192,7 +201,7 @@
     }
     t.append(tbody);scroll.append(t);return scroll;
   }
-  function blocks(root,body,depth=0){
+  function blocks(root,body,depth=0,options={}){
     const ls=String(body).replace(/\r\n?/g,"\n").split("\n");
     if(ls.length>4500){root.textContent=body;return}
     let i=0;
@@ -205,7 +214,7 @@
         i++;
         while(i<ls.length&&!(ls[i].trim().startsWith(marker[0].repeat(marker.length))&&[...ls[i].trim()].every(c=>c===marker[0])))body.push(ls[i++]);
         if(i<ls.length)i++;
-        root.append(code(label,body.join("\n")));continue;
+        root.append(code(label,body.join("\n"),options));continue;
       }
       const trimmed=line.trim();
       if(trimmed.startsWith("$$")||trimmed.startsWith("\\[")){
@@ -236,7 +245,7 @@
       if(/^\s*>/.test(line)){
         const group=[];while(i<ls.length&&/^\s*>/.test(ls[i]))group.push(ls[i++].replace(/^\s*>\s?/,""));
         const quote=node("blockquote","answer-quote");
-        if(depth<2)blocks(quote,group.join("\n"),depth+1);
+        if(depth<2)blocks(quote,group.join("\n"),depth+1,options);
         else{const p=node("p");inline(p,group.join(" "));quote.append(p)}
         root.append(quote);continue;
       }
@@ -272,8 +281,9 @@
       // document signatures. Ordinary wrapped prose still forms one paragraph.
       let part="";
       for(let j=0;j<para.length;j++){
-        const line=para[j],hard=j<para.length-1&&(/ {2,}$/u.test(line)||line.endsWith("\\"));
-        part+=hard?line.replace(/(?: {2,}|\\)$/u,""):line;
+        const line=para[j],explicitBreak=j<para.length-1&&(/ {2,}$/u.test(line)||line.endsWith("\\"));
+        const hard=explicitBreak||(options.preserveLines&&j<para.length-1);
+        part+=explicitBreak?line.replace(/(?: {2,}|\\)$/u,""):line;
         if(hard){inline(p,part);p.append(node("br"));part=""}
         else if(j<para.length-1)part+=" ";
       }
@@ -281,10 +291,10 @@
       root.append(p);
     }
   }
-  function render(value){
+  function render(value,options={}){
     const result=node("div","rich-answer"),input=String(value??"");
-    if(input.length>240000){result.classList.add("answer-plain-fallback");result.textContent=input;return result}
-    try{blocks(result,input)}catch{result.classList.add("answer-plain-fallback");result.replaceChildren(document.createTextNode(input))}
+    if(options.literal||input.length>240000){result.classList.add("answer-plain-fallback");result.textContent=input;return result}
+    try{blocks(result,input,0,{...options,codeIndex:0})}catch{result.classList.add("answer-plain-fallback");result.replaceChildren(document.createTextNode(input))}
     return result;
   }
   const refreshLabels=root=>{

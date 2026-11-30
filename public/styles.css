@@ -910,3 +910,6 @@ body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .sidebar{background:var(--panel
 .font-large .session-chat-ops .session-button{font-size:15px}
 .font-small .session-chat-ops .session-button{font-size:12px}
 @media(max-width:600px){.session-project-chat-row .session-chat-ops{flex-basis:100%}}
+
+.message-assistant .rich-answer.answer-plain-fallback{white-space:pre-wrap;overflow-wrap:anywhere}
+.rich-answer .answer-code-download{max-width:100%;white-space:normal;overflow-wrap:anywhere}

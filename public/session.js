@@ -66,6 +66,13 @@
   let incompleteBubble=null; // Visible transient UI only, never a saved message.
   const incompleteByThread=new WeakMap();
   // Keep only user-visible partial output, separately from saved messages.
+  const resultFormat=question=>isTranslationHelper(question)?"translation":isDocumentHelper(question)?"document":"normal";
+  const resultOptions=kind=>({literal:kind==="translation",preserveLines:kind==="document"});
+  function codeExtension(language){
+    const extensions={javascript:"js",js:"js",typescript:"ts",ts:"ts",python:"py",py:"py",java:"java",kotlin:"kt",kt:"kt",c:"c",cpp:"cpp","c++":"cpp",csharp:"cs","c#":"cs",cs:"cs",go:"go",rust:"rs",rs:"rs",sql:"sql",json:"json",yaml:"yaml",yml:"yaml",xml:"xml",html:"html",css:"css",bash:"sh",sh:"sh",shell:"sh",markdown:"md",md:"md",text:"txt",plaintext:"txt"};
+    const key=String(language||"").toLowerCase();
+    return Object.hasOwn(extensions,key)?extensions[key]:"txt";
+  }
   function retainIncomplete(chat,bubble,text,stopped=false){
     if(!chat||!bubble||!text.trim())return false;
     incompleteBubble=bubble;
@@ -73,7 +80,7 @@
     incompleteByThread.set(chat,bubble);
     const answer=bubble.querySelector(".session-stream-answer");
     if(answer){
-      if(window.KazFormat?.render)answer.replaceChildren(window.KazFormat.render(text));
+      if(window.KazFormat?.render)answer.replaceChildren(window.KazFormat.render(text,resultOptions(bubble.dataset.resultFormat)));
       else answer.textContent=text;
     }
     bubble.querySelector(".session-stream-interrupted")?.remove();
@@ -712,7 +719,14 @@
       if(message.role==="assistant"){
         const plain=bubble.querySelector(":scope > span");
         if(plain&&window.KazFormat?.render){
-          const formatted=window.KazFormat.render(message.content);
+          const kind=resultFormat(chat.messages[i-1]?.role==="user"?chat.messages[i-1].content:"");
+          const options=resultOptions(kind);
+          if(!message.localGreeting)options.downloadCode=(language,value,index)=>{
+            if(selected()!==chat||!chat.messages.includes(message)||!bubble.isConnected)return;
+            if(download("Kaz-AI-code-"+index+"."+codeExtension(language),value,"application/octet-stream"))
+              notify(uiText("Файл кода подготовлен."));
+          };
+          const formatted=window.KazFormat.render(message.content,options);
           formatted.dir="auto";
           plain.replaceWith(formatted);
         }
@@ -1044,6 +1058,8 @@
       abort=null;pending=null;pendingReplaceId=null;stop.hidden=true;resizeInput();
       return;
     }
+    const kind=resultFormat(history.at(-1)?.content);
+    const formatting=resultOptions(kind);
     let streamingBubble=null,streamedPartial="",keepIncomplete=false;
     try{
       requestsAttempted++;activeAttempts.add(controller);
@@ -1062,6 +1078,7 @@
       let data=null;
       if(response.ok&&/text\/event-stream/i.test(response.headers.get("content-type")||"")){
         streamingBubble=make("div","message message-assistant");
+        streamingBubble.dataset.resultFormat=kind;
         activeStreamingBubble=streamingBubble;
         streamingBubble.dataset.thread=chat.id;
         streamingBubble.append(make("div","message-label","Kaz AI"));
@@ -1086,13 +1103,13 @@
           const area=$("#mainContent");
           const following=area.scrollHeight-area.scrollTop-area.clientHeight<130;
           if(value&&window.KazFormat?.render){
-            answerSpan.replaceChildren(window.KazFormat.render(value));
+            answerSpan.replaceChildren(window.KazFormat.render(value,formatting));
           }else answerSpan.textContent=value;
           if(following)area.scrollTop=area.scrollHeight;
           showStatus(status||"ИИ отвечает…");
         });
         if(abort!==controller||controller.signal.aborted)return;
-        if(window.KazFormat?.render)answerSpan.replaceChildren(window.KazFormat.render(streamed));
+        if(window.KazFormat?.render)answerSpan.replaceChildren(window.KazFormat.render(streamed,formatting));
         else answerSpan.textContent=streamed;
         data={text:streamed};
       }else{
@@ -1136,10 +1153,11 @@
       if(data.incomplete===true){
         // The JSON fallback must never silently save an unfinished AI answer.
         streamingBubble=make("div","message message-assistant");
+        streamingBubble.dataset.resultFormat=kind;
         streamingBubble.append(make("div","message-label","Kaz AI"));
         const partial=make("div","session-stream-answer");
         partial.dir="auto";
-        if(window.KazFormat?.render)partial.append(window.KazFormat.render(data.text));
+        if(window.KazFormat?.render)partial.append(window.KazFormat.render(data.text,formatting));
         else partial.textContent=data.text;
         streamingBubble.append(partial);
         appendAnswerEffort(streamingBubble,effort);

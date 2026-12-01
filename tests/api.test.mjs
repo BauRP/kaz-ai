@@ -1966,12 +1966,22 @@ test('compound referential edits preserve all text tool modes and require a comp
 test('programming refinements audit only the current task on both response transports',async()=>{
   const messages=[{"role":"user","content":"Old task: Raft messenger, HLC, CRDT. OLD_REQUIREMENT"},{"role":"assistant","content":"Old implementation OLD_ANSWER"},{"role":"user","content":"Help with programming. Ask for missing details. Explain simply and format code clearly. Task:\n\nImplement a plain JavaScript addition function. NEW_REQUIREMENT"},{"role":"assistant","content":"function add(a,b){return a+b}"},{"role":"user","content":"Make it shorter and clearer"}];
   for(const streaming of [false,true]){
-    const {env,calls}=envWithAI(async()=>calls.length===1?{output_text:'function add(a,b){return a+b}'}:{output_text:JSON.stringify({
-      verdict:'pass',checks:{requirements:true,ordering:true,partitions:true,code:true,claims:true},issues:[],corrected_answer:''
-    })});
+    const {env,calls}=envWithAI(async(_name,params)=>{
+      if(calls.length===1){
+        const answer='function add(a,b){return a+b}';
+        if(!params.stream)return {output_text:answer};
+        return new ReadableStream({start(controller){
+          controller.enqueue(new TextEncoder().encode('data: '+JSON.stringify({response:answer})+'\n\ndata: [DONE]\n\n'));
+          controller.close();
+        }});
+      }
+      return {output_text:JSON.stringify({verdict:'pass',checks:{requirements:true,ordering:true,partitions:true,code:true,claims:true},issues:[],corrected_answer:''})};
+    });
     const response=await worker.fetch(post({...good,messages},TOKEN,streaming?{Accept:'text/event-stream'}:{}),env);
     assert.equal(response.status,200);
-    await response.text();
+    const body=await response.text();
+    if(streaming){assert.match(body,/event: final/);assert.doesNotMatch(body,/event: error/)}
+    else assert.match(JSON.parse(body).text,/function add/);
     assert.equal(calls.length,2);
     const initial=(calls[0][1].messages||calls[0][1].input)[0].content;
     assert.match(initial,/РЕЖИМ ПРОГРАММИРОВАНИЯ/);
@@ -1981,5 +1991,20 @@ test('programming refinements audit only the current task on both response trans
     assert.match(audit,/Make it shorter and clearer/);
     assert.match(audit,/function add/);
     assert.doesNotMatch(audit,/OLD_REQUIREMENT|OLD_ANSWER|Для распределённого чата:/);
+  }
+});
+
+test('engineering review cannot replace fenced code with prose or an unfinished fence',async()=>{
+  for(const corrected of ['An explanation that omits the requested Python implementation entirely.','~~~python\nprint("unfinished")']){
+    const draft='~~~python\nprint("original")\n~~~';
+    const {env,calls}=envWithAI(async()=>calls.length===1?{output_text:draft}:{output_text:JSON.stringify({
+      verdict:'revise',checks:{requirements:true,ordering:true,partitions:true,code:true,claims:true},issues:['Fix code'],corrected_answer:corrected
+    })});
+    const response=await worker.fetch(post({...good,messages:[{role:'user',content:'Help with programming. Ask for missing details. Explain simply and format code clearly. Task:\n\nWrite Python code.'}]}),env);
+    assert.equal(response.status,200);
+    const body=await response.json();
+    assert.match(body.text,/print\("original"\)/);
+    assert.match(body.text,/потерялся программный код/);
+    assert.equal(calls.length,2);
   }
 });

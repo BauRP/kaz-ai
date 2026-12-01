@@ -529,6 +529,21 @@ async function independentEngineeringReview(env,question,answer,effort,repair=fa
     return {verdict:"uncertain",issues:["Дополнительная проверка не завершилась из-за ограничения ответа."],corrected:""};
   return parseEngineeringReview(answerText(result));
 }
+function countCompleteCodeBlocks(value){
+  let open=null,count=0,hasContent=false;
+  for(const line of String(value).split(/\r\n?|\n/u)){
+    const match=/^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
+    if(open){
+      if(match&&match[1][0]===open[0]&&match[1].length>=open.length&&!match[2].trim()){
+        if(hasContent)count++;
+        open=null;hasContent=false;
+      }else if(line.trim())hasContent=true;
+    }else if(match){
+      open=match[1];hasContent=false;
+    }
+  }
+  return count;
+}
 function correctionIssues(question,draft,corrected){
   const issues=[];
   if(corrected.length>MAX_REVIEW_CHARS)
@@ -537,10 +552,11 @@ function correctionIssues(question,draft,corrected){
   // Such an answer is useful as criticism, but cannot replace the original work.
   if(corrected.length<Math.max(20,Math.min(Math.round(draft.length*0.45),1600)))
     issues.push("Исправление намного короче исходного решения и может не содержать всех шагов.");
-  const hasCode=/```(?:[A-Za-z0-9+#-]*)\n[\s\S]*?```/u.test(draft);
-  if(hasCode&&!/```/u.test(corrected))
+  const originalBlocks=countCompleteCodeBlocks(draft);
+  const hasCode=originalBlocks>0;
+  if(hasCode&&countCompleteCodeBlocks(corrected)===0)
     issues.push("В исправлении потерялся программный код из исходного решения.");
-  if(/(?:python|пайтон|программн[а-яё]*\s+код)/iu.test(question)&&hasCode&&!/(?:```|\bdef\s+\w+)/u.test(corrected))
+  if(/(?:python|пайтон|программн[а-яё]*\s+код)/iu.test(question)&&hasCode&&countCompleteCodeBlocks(corrected)===0&&!/\bdef\s+\w+/u.test(corrected))
     issues.push("Требуемый программный код отсутствует в исправленном ответе.");
   if(/(?:полный\s+многочлен|коэффициент\s+при\s+x|polynomial)/iu.test(question)
     &&/[xх]\s*\^?\s*[3-5]/iu.test(draft)

@@ -1,34 +1,34 @@
 {
   "scope": "25 directions total: 14 active and 11 completed. Same-scope overall before/after; active averages reflect cohort changes.",
-  "basis": "2026-12-02: CI 1035 confirmed; CI 1036 browser stage running at initial review. Scoped programming review context and completed existing translations; new CI pending.",
+  "basis": "2026-12-02: CI 1037 failed due to incorrect SSE mock in new regression. Fixed mock and strengthened code fence correction guard; translations completed for selected keys. New full CI pending.",
   "branch": "main",
   "date": "2026-12-02",
-  "previous": 81.71785714285714,
-  "now": 81.86214285714287,
-  "delta": 0.14428571428572923,
+  "previous": 81.86214285714287,
+  "now": 81.96357142857143,
+  "delta": 0.10142857142855632,
   "groups": [
     {
       "name": "Чаты",
       "count": 3,
-      "previous": 93.59666666666668,
+      "previous": 93.64666666666666,
       "now": 93.64666666666666,
-      "delta": 0.04999999999998295,
+      "delta": 0,
       "previous_count": 3
     },
     {
       "name": "Интеллект",
       "count": 5,
-      "previous": 65.326,
-      "now": 65.666,
-      "delta": 0.3400000000000034,
+      "previous": 65.666,
+      "now": 65.916,
+      "delta": 0.25,
       "previous_count": 5
     },
     {
       "name": "Настройки",
       "count": 5,
-      "previous": 94.236,
-      "now": 94.27000000000001,
-      "delta": 0.034000000000006025,
+      "previous": 94.27000000000001,
+      "now": 94.304,
+      "delta": 0.033999999999991815,
       "previous_count": 5
     },
     {
@@ -45,9 +45,9 @@
       "id": 9,
       "name": "Повторить ответ",
       "group": "Чаты",
-      "previous": 90.89,
+      "previous": 91.04,
       "now": 91.04,
-      "delta": 0.15000000000000568,
+      "delta": 0,
       "summary": "Повтор уточнения программирования не возвращает старые требования в техническую проверку.",
       "status": "in_progress"
     },
@@ -75,20 +75,20 @@
       "id": 15,
       "name": "Обычный чат с GPT-OSS",
       "group": "Интеллект",
-      "previous": 89.12,
-      "now": 89.32,
-      "delta": 0.19999999999998863,
-      "summary": "Техническая проверка активной задачи изолирована от предыдущих задач.",
+      "previous": 89.32,
+      "now": 89.47,
+      "delta": 0.15000000000000568,
+      "summary": "Защита полного кода при исправлении ответа независимым рецензентом.",
       "status": "in_progress"
     },
     {
       "id": 16,
       "name": "Уровни рассуждения",
       "group": "Интеллект",
-      "previous": 68.06,
-      "now": 68.56,
-      "delta": 0.5,
-      "summary": "Рецензент учитывает только текущую задачу программирования и её уточнения.",
+      "previous": 68.56,
+      "now": 68.96,
+      "delta": 0.3999999999999915,
+      "summary": "Проверка целостности исправлений учитывает тильды, длинные и незакрытые блоки кода.",
       "status": "in_progress"
     },
     {
@@ -105,10 +105,10 @@
       "id": 23,
       "name": "Программирование с ИИ",
       "group": "Интеллект",
-      "previous": 56.75,
-      "now": 57.75,
-      "delta": 1,
-      "summary": "Проверка уточнённого кода не наследует посторонние ограничения и специальные правила старой задачи.",
+      "previous": 57.75,
+      "now": 58.45,
+      "delta": 0.7000000000000028,
+      "summary": "Рецензент не может заменить исходный блок кода обычным текстом или незакрытым блоком.",
       "status": "in_progress"
     },
     {
@@ -145,10 +145,10 @@
       "id": 43,
       "name": "Язык интерфейса",
       "group": "Настройки",
-      "previous": 99.93,
-      "now": 99.95,
+      "previous": 99.95,
+      "now": 99.97,
       "delta": 0.01999999999999602,
-      "summary": "42 существующие строки интерфейса дополнены переводами на 17 языках.",
+      "summary": "30 ключей локализации дополнены с сохранением прежних значений.",
       "status": "in_progress"
     },
     {
@@ -165,10 +165,10 @@
       "id": 47,
       "name": "внутренности настроек",
       "group": "Настройки",
-      "previous": 93.19,
-      "now": 93.34,
-      "delta": 0.15000000000000568,
-      "summary": "Локализованы дополнительные существующие подписи меню, проектов и настроек.",
+      "previous": 93.34,
+      "now": 93.49,
+      "delta": 0.14999999999999147,
+      "summary": "Локализованы уведомления проектов, экспорта и временной истории.",
       "status": "in_progress"
     },
     {
@@ -360,11 +360,11 @@
       }
     }
   ],
-  "overall_previous": 89.762,
-  "overall_now": 89.84280000000001,
-  "overall_delta": 0.08080000000001064,
+  "overall_previous": 89.84280000000001,
+  "overall_now": 89.89959999999999,
+  "overall_delta": 0.05679999999998131,
   "previous_incomplete_count": 14,
-  "previous_scope_overall": 89.762,
+  "previous_scope_overall": 89.84280000000001,
   "total_count": 25,
   "added_ids": []
 }

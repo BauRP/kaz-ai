@@ -952,6 +952,9 @@
           let packet;
           try{packet=JSON.parse(data)}
           catch{const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
+          if(!packet||typeof packet!=="object"||Array.isArray(packet)){
+            const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error;
+          }
           if(event==="progress"){
             const message=typeof packet?.message==="string"?packet.message:"";
             onText(preview||output,message||"Проверяю доказательство…");
@@ -984,8 +987,10 @@
             continue;
           }
           if(event==="error"||packet?.error){
-            const error=new Error(packet.message||packet?.error?.message||"Ошибка ответа");
-            error.code=packet.code||"AI_UNAVAILABLE";
+            const rawMessage=packet.message??packet.error?.message;
+            const message=typeof rawMessage==="string"&&rawMessage.length<=2000?rawMessage:"Ошибка ответа";
+            const error=new Error(message);
+            error.code=typeof packet.code==="string"&&/^[A-Z_]{1,80}$/.test(packet.code)?packet.code:"AI_UNAVAILABLE";
             if(typeof packet.incidentId==="string"&&/^[a-f0-9]{12}$/.test(packet.incidentId))
               error.incidentId=packet.incidentId;
             throw error;
@@ -1040,13 +1045,14 @@
   const revisionLanguages=new Set([
     "english","russian","kazakh","portuguese","spanish","french","arabic","chinese","korean","japanese","german","italian","turkish","polish","hindi","vietnamese","indonesian",
     "английский","русский","казахский","португальский","испанский","французский","арабский","китайский","корейский","японский","немецкий","итальянский","турецкий","польский","хинди","вьетнамский","индонезийский",
-    "ағылшын","орыс","қазақ","португал","испан","француз","араб","қытай","корей","жапон","неміс","итальян","түрік","поляк","хинди","вьетнам","индонезия"
+    "ағылшын","орыс","қазақ","португал","испан","француз","араб","қытай","корей","жапон","неміс","итальян","түрік","поляк","хинди","вьетнам","индонезия",
+    "español","français","deutsch","português","italiano","türkçe","polski","العربية","عربي","الإنجليزية","الروسية","الكازاخية","الفرنسية","الإسبانية","الألمانية","الصينية","اليابانية","الكورية","البرتغالية","الإيطالية","التركية","البولندية","الهندية","الفيتنامية","الإندونيسية","中文","日本語","한국어","हिन्दी","tiếng việt","bahasa indonesia","қазақ тілі","қазақша"
   ]);
   function helperLanguageRevision(q,kind){
     const patterns={
-      translation:[/^(?:translate (?:it|the (?:original )?text) into|translate into) (.+?)(?: instead)?$/u,/^(?:теперь )?переведи (?:(?:его|это|исходный текст) )?на (.+?)(?: язык)?$/u,/^(?:енді )?(.+?) тіліне аудар$/u],
-      document:[/^(?:rewrite|edit|write) the document in (.+?)(?: instead)?$/u,/^(?:перепиши|напиши) документ на (.+?)(?: языке)?$/u,/^құжатты (.+?) тілінде жаз$/u],
-      programming:[/^explain the code in (.+?)(?: instead)?$/u,/^объясни код на (.+?)(?: языке)?$/u,/^кодты (.+?) тілінде түсіндір$/u]
+      translation:[/^(?:translate (?:it|the (?:original )?text) into|translate into) (.+?)(?: instead)?$/u,/^(?:теперь )?переведи (?:(?:его|это|исходный текст) )?на (.+?)(?: язык)?$/u,/^(?:енді )?(.+?) тіліне аудар$/u,/^(?:ترجم النص|ترجم هذا النص|ترجمه|ترجم) إلى (.+)$/u,/^(?:traduce el texto|tradúcelo|traduce) al (.+)$/u,/^(?:traduis le texte|traduis-le|traduis) en (.+)$/u,/^(?:übersetze den text|übersetze ihn|übersetze) (?:ins|auf) (.+)$/u],
+      document:[/^(?:rewrite|edit|write) the document in (.+?)(?: instead)?$/u,/^(?:перепиши|напиши) документ на (.+?)(?: языке)?$/u,/^құжатты (.+?) тілінде жаз$/u,/^(?:أعد كتابة|اكتب) المستند (?:باللغة |ب)(.+)$/u,/^(?:reescribe|escribe) el documento en (.+)$/u,/^(?:réécris|écris) le document en (.+)$/u,/^schreibe das dokument auf (.+)$/u],
+      programming:[/^explain the code in (.+?)(?: instead)?$/u,/^объясни код на (.+?)(?: языке)?$/u,/^кодты (.+?) тілінде түсіндір$/u,/^اشرح (?:الكود|الشفرة) (?:باللغة |ب)(.+)$/u,/^explica el código en (.+)$/u,/^explique le code en (.+)$/u,/^erkläre den code auf (.+)$/u]
     };
     // Russian prepositional forms are explicit, not a wildcard.
     const russianCases={"английском":"английский","русском":"русский","казахском":"казахский","португальском":"португальский","испанском":"испанский","французском":"французский","арабском":"арабский","китайском":"китайский","корейском":"корейский","японском":"японский","немецком":"немецкий","итальянском":"итальянский","турецком":"турецкий","польском":"польский","вьетнамском":"вьетнамский","индонезийском":"индонезийский"};
@@ -1057,7 +1063,7 @@
     });
   }
   function isHelperRevision(question,kind){
-    const q=String(question||"").trim().replace(/\s+/gu," ").replace(/[.!?。]+$/u,"").toLocaleLowerCase();
+    const q=String(question||"").trim().replace(/\s+/gu," ").replace(/[.!?。؟！]+$/u,"").toLowerCase();
     if(/^(?:make (?:it|the answer) (?:shorter|longer|clearer)|shorten it|rewrite it|revise it|сделай (?:его |это |ответ )?(?:короче|длиннее|понятнее)|сократи (?:его|ответ|текст)|перепиши (?:его|это|ответ)|қысқарт|қысқаша жаз|қайта жаз)$/u.test(q))return true;
     if(helperLanguageRevision(q,kind))return true;
     // Presentation changes must not be mistaken for a new source to translate.
@@ -1088,7 +1094,7 @@
     if(latest?.role!=="user"||helperKind(latest.content))return false;
     const mode=resolveHelperMode(messages);
     if(!mode)return false;
-    const normalized=latest.content.trim().replace(/\s+/gu," ").replace(/[.!?。]+$/u,"").toLocaleLowerCase();
+    const normalized=latest.content.trim().replace(/\s+/gu," ").replace(/[.!?。؟！]+$/u,"").toLowerCase();
     // A language-only revision can be generated from the original source.
     // Other edits need the immediately preceding completed answer, not an
     // older answer from before an unsuccessful revision.
@@ -1175,10 +1181,15 @@
     // A revision of an existing result must not silently lose its middle.
     // A language-only change can be recreated from the original source.
     if(fullMode&&!helperKind(latest.content)){
-      const normalized=latest.content.trim().replace(/\s+/gu," ").replace(/[.!?。]+$/u,"").toLocaleLowerCase();
+      const normalized=latest.content.trim().replace(/\s+/gu," ").replace(/[.!?。؟！]+$/u,"").toLowerCase();
       const previousAnswer=messages.at(-2)?.role==="assistant"?messages.at(-2):null;
-      if(previousAnswer&&!helperLanguageRevision(normalized,fullMode)&&history.findLast(m=>m.role==="assistant")?.content!==previousAnswer.content)return null;
+      if(!helperLanguageRevision(normalized,fullMode)){
+        // The final packed pair must contain the exact immediately preceding
+        // completed result, not a matching older reply or compressed fragment.
+        if(!previousAnswer||history.at(-2)?.role!=="assistant"||history.at(-2).content!==previousAnswer.content)return null;
+      }
     }
+    if(missingHelperResult(history))return null;
     return history;
   }
 
@@ -1193,7 +1204,7 @@
       showStatus("Предпросмотр: настоящий GPT-OSS 120B ещё не подключён. Сообщения никуда не отправляются.");
       return;
     }
-    if(abort){notify("Завершите предыдущий запрос.");return}
+    if(abort||composerComposing){if(!composerComposing)notify("Завершите предыдущий запрос.");return}
     // A retry must not destroy the previous fragment before a replacement
     // arrives. A new user message already clears that fragment in sendMessage.
     activeStreamText="";

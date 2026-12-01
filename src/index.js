@@ -313,13 +313,14 @@ function helperKind(question){
 const revisionLanguages=new Set([
   "english","russian","kazakh","portuguese","spanish","french","arabic","chinese","korean","japanese","german","italian","turkish","polish","hindi","vietnamese","indonesian",
   "английский","русский","казахский","португальский","испанский","французский","арабский","китайский","корейский","японский","немецкий","итальянский","турецкий","польский","хинди","вьетнамский","индонезийский",
-  "ағылшын","орыс","қазақ","португал","испан","француз","араб","қытай","корей","жапон","неміс","итальян","түрік","поляк","хинди","вьетнам","индонезия"
+  "ағылшын","орыс","қазақ","португал","испан","француз","араб","қытай","корей","жапон","неміс","итальян","түрік","поляк","хинди","вьетнам","индонезия",
+  "español","français","deutsch","português","italiano","türkçe","polski","العربية","عربي","الإنجليزية","الروسية","الكازاخية","الفرنسية","الإسبانية","الألمانية","الصينية","اليابانية","الكورية","البرتغالية","الإيطالية","التركية","البولندية","الهندية","الفيتنامية","الإندونيسية","中文","日本語","한국어","हिन्दी","tiếng việt","bahasa indonesia","қазақ тілі","қазақша"
 ]);
 function helperLanguageRevision(q,kind){
   const patterns={
-    translation:[/^(?:translate (?:it|the (?:original )?text) into|translate into) (.+?)(?: instead)?$/u,/^(?:теперь )?переведи (?:(?:его|это|исходный текст) )?на (.+?)(?: язык)?$/u,/^(?:енді )?(.+?) тіліне аудар$/u],
-    document:[/^(?:rewrite|edit|write) the document in (.+?)(?: instead)?$/u,/^(?:перепиши|напиши) документ на (.+?)(?: языке)?$/u,/^құжатты (.+?) тілінде жаз$/u],
-    programming:[/^explain the code in (.+?)(?: instead)?$/u,/^объясни код на (.+?)(?: языке)?$/u,/^кодты (.+?) тілінде түсіндір$/u]
+    translation:[/^(?:translate (?:it|the (?:original )?text) into|translate into) (.+?)(?: instead)?$/u,/^(?:теперь )?переведи (?:(?:его|это|исходный текст) )?на (.+?)(?: язык)?$/u,/^(?:енді )?(.+?) тіліне аудар$/u,/^(?:ترجم النص|ترجم هذا النص|ترجمه|ترجم) إلى (.+)$/u,/^(?:traduce el texto|tradúcelo|traduce) al (.+)$/u,/^(?:traduis le texte|traduis-le|traduis) en (.+)$/u,/^(?:übersetze den text|übersetze ihn|übersetze) (?:ins|auf) (.+)$/u],
+    document:[/^(?:rewrite|edit|write) the document in (.+?)(?: instead)?$/u,/^(?:перепиши|напиши) документ на (.+?)(?: языке)?$/u,/^құжатты (.+?) тілінде жаз$/u,/^(?:أعد كتابة|اكتب) المستند (?:باللغة |ب)(.+)$/u,/^(?:reescribe|escribe) el documento en (.+)$/u,/^(?:réécris|écris) le document en (.+)$/u,/^schreibe das dokument auf (.+)$/u],
+    programming:[/^explain the code in (.+?)(?: instead)?$/u,/^объясни код на (.+?)(?: языке)?$/u,/^кодты (.+?) тілінде түсіндір$/u,/^اشرح (?:الكود|الشفرة) (?:باللغة |ب)(.+)$/u,/^explica el código en (.+)$/u,/^explique le code en (.+)$/u,/^erkläre den code auf (.+)$/u]
   };
   // Russian prepositional forms are explicit, not a wildcard.
   const russianCases={"английском":"английский","русском":"русский","казахском":"казахский","португальском":"португальский","испанском":"испанский","французском":"французский","арабском":"арабский","китайском":"китайский","корейском":"корейский","японском":"японский","немецком":"немецкий","итальянском":"итальянский","турецком":"турецкий","польском":"польский","вьетнамском":"вьетнамский","индонезийском":"индонезийский"};
@@ -330,7 +331,7 @@ function helperLanguageRevision(q,kind){
   });
 }
 function isHelperRevision(question,kind){
-  const q=String(question||"").trim().replace(/\s+/gu," ").replace(/[.!?。]+$/u,"").toLocaleLowerCase();
+  const q=String(question||"").trim().replace(/\s+/gu," ").replace(/[.!?。؟！]+$/u,"").toLowerCase();
   if(/^(?:make (?:it|the answer) (?:shorter|longer|clearer)|shorten it|rewrite it|revise it|сделай (?:его |это |ответ )?(?:короче|длиннее|понятнее)|сократи (?:его|ответ|текст)|перепиши (?:его|это|ответ)|қысқарт|қысқаша жаз|қайта жаз)$/u.test(q))return true;
   if(helperLanguageRevision(q,kind))return true;
   // Presentation changes must not be mistaken for a new source to translate.
@@ -360,7 +361,7 @@ function missingHelperResult(messages){
   if(latest?.role!=="user"||helperKind(latest.content))return false;
   const mode=resolveHelperMode(messages);
   if(!mode)return false;
-  const normalized=latest.content.trim().replace(/\s+/gu," ").replace(/[.!?。]+$/u,"").toLocaleLowerCase();
+  const normalized=latest.content.trim().replace(/\s+/gu," ").replace(/[.!?。؟！]+$/u,"").toLowerCase();
   // A language-only revision can be generated from the original source.
   // Other edits need the immediately preceding completed answer, not an
   // older answer from before an unsuccessful revision.

@@ -3560,3 +3560,26 @@ test('failed regeneration preserves a rating, re-enables Retry before focus, and
     assert.equal(calls,3);
   });
 });
+
+test('non-object stream packet cannot be followed by an apparently successful saved reply',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    let calls=0;
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!=='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      calls++;
+      const body=calls===1?'data: {"response":"Partial answer"}\n\ndata: null\n\nevent: done\ndata: {}\n\n':'data: {"response":"Complete answer"}\n\nevent: done\ndata: {}\n\n';
+      return route.fulfill({status:200,contentType:'text/event-stream',body});
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('Test stream');await page.locator('#sendButton').click();
+    await page.locator('#sessionRetry').waitFor({state:'visible'});
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);
+    assert.equal(await page.locator('.session-stream-interrupted').isVisible(),true);
+    await page.locator('#sessionRetry').click();
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0].messages===2);
+    assert.equal(calls,2);
+    assert.equal(await page.locator('.session-stream-interrupted').count(),0);
+  });
+});

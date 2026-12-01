@@ -2343,6 +2343,406 @@
     "id": "Menyiapkan teks dan dokumen"
   }
 }))dictionary[key]={...dictionary[key],...values};
+  // Complete common controls and release-facing labels while preserving existing wording.
+  for(const [key,values] of Object.entries({
+  "Закрыть окно": {
+    "pt": "Fechar janela",
+    "es": "Cerrar ventana",
+    "fr": "Fermer la fenêtre",
+    "ar": "إغلاق النافذة",
+    "zh": "关闭窗口",
+    "ko": "창 닫기",
+    "ja": "ウィンドウを閉じる",
+    "de": "Fenster schließen",
+    "it": "Chiudi finestra",
+    "tr": "Pencereyi kapat",
+    "pl": "Zamknij okno",
+    "hi": "विंडो बंद करें",
+    "vi": "Đóng cửa sổ",
+    "id": "Tutup jendela"
+  },
+  "Новый чат": {
+    "pt": "Nova conversa",
+    "es": "Nuevo chat",
+    "fr": "Nouvelle discussion",
+    "zh": "新建聊天",
+    "ko": "새 채팅",
+    "ja": "新しいチャット",
+    "de": "Neuer Chat",
+    "it": "Nuova chat",
+    "tr": "Yeni sohbet",
+    "pl": "Nowy czat",
+    "hi": "नई चैट",
+    "vi": "Cuộc trò chuyện mới",
+    "id": "Obrolan baru"
+  },
+  "Язык интерфейса": {
+    "pt": "Idioma da interface",
+    "es": "Idioma de la interfaz",
+    "fr": "Langue de l’interface",
+    "zh": "界面语言",
+    "ko": "인터페이스 언어",
+    "ja": "インターフェース言語",
+    "de": "Oberflächensprache",
+    "it": "Lingua dell’interfaccia",
+    "tr": "Arayüz dili",
+    "pl": "Język interfejsu",
+    "hi": "इंटरफ़ेस की भाषा",
+    "vi": "Ngôn ngữ giao diện",
+    "id": "Bahasa antarmuka"
+  },
+  "Тёмная": {
+    "pt": "Escuro",
+    "es": "Oscuro",
+    "fr": "Sombre",
+    "ar": "داكن",
+    "zh": "深色",
+    "ko": "어두운 테마",
+    "ja": "ダーク",
+    "de": "Dunkel",
+    "it": "Scuro",
+    "tr": "Koyu",
+    "pl": "Ciemny",
+    "hi": "गहरा",
+    "vi": "Tối",
+    "id": "Gelap"
+  },
+  "Светлая": {
+    "pt": "Claro",
+    "es": "Claro",
+    "fr": "Clair",
+    "ar": "فاتح",
+    "zh": "浅色",
+    "ko": "밝은 테마",
+    "ja": "ライト",
+    "de": "Hell",
+    "it": "Chiaro",
+    "tr": "Açık",
+    "pl": "Jasny",
+    "hi": "हल्का",
+    "vi": "Sáng",
+    "id": "Terang"
+  },
+  "Углублённый": {
+    "pt": "Aprofundado",
+    "es": "Profundo",
+    "fr": "Approfondi",
+    "ar": "متعمق",
+    "zh": "深度",
+    "ko": "심층",
+    "ja": "深い",
+    "de": "Vertieft",
+    "it": "Approfondito",
+    "tr": "Derinlemesine",
+    "pl": "Pogłębiony",
+    "hi": "गहन",
+    "vi": "Chuyên sâu",
+    "id": "Mendalam"
+  },
+  "Максимально глубокий анализ": {
+    "pt": "Análise aprofundada",
+    "es": "Análisis en profundidad",
+    "fr": "Analyse approfondie",
+    "ar": "تحليل معمق",
+    "zh": "深度分析",
+    "ko": "심층 분석",
+    "ja": "深い分析",
+    "de": "Vertiefte Analyse",
+    "it": "Analisi approfondita",
+    "tr": "Derinlemesine analiz",
+    "pl": "Pogłębiona analiza",
+    "hi": "गहन विश्लेषण",
+    "vi": "Phân tích chuyên sâu",
+    "id": "Analisis mendalam"
+  },
+  "Напишите сообщение...": {
+    "pt": "Digite uma mensagem...",
+    "es": "Escribe un mensaje...",
+    "fr": "Écrivez un message...",
+    "zh": "输入消息...",
+    "ko": "메시지를 입력하세요...",
+    "ja": "メッセージを入力...",
+    "de": "Nachricht eingeben...",
+    "it": "Scrivi un messaggio...",
+    "tr": "Mesaj yazın...",
+    "pl": "Wpisz wiadomość...",
+    "hi": "संदेश लिखें...",
+    "vi": "Nhập tin nhắn...",
+    "id": "Tulis pesan..."
+  },
+  "Сохранить": {
+    "pt": "Salvar",
+    "es": "Guardar",
+    "fr": "Enregistrer",
+    "ar": "حفظ",
+    "zh": "保存",
+    "ko": "저장",
+    "ja": "保存",
+    "de": "Speichern",
+    "it": "Salva",
+    "tr": "Kaydet",
+    "pl": "Zapisz",
+    "hi": "सहेजें",
+    "vi": "Lưu",
+    "id": "Simpan"
+  },
+  "Применить": {
+    "pt": "Aplicar",
+    "es": "Aplicar",
+    "fr": "Appliquer",
+    "ar": "تطبيق",
+    "zh": "应用",
+    "ko": "적용",
+    "ja": "適用",
+    "de": "Anwenden",
+    "it": "Applica",
+    "tr": "Uygula",
+    "pl": "Zastosuj",
+    "hi": "लागू करें",
+    "vi": "Áp dụng",
+    "id": "Terapkan"
+  },
+  "Отменить": {
+    "pt": "Cancelar",
+    "es": "Cancelar",
+    "fr": "Annuler",
+    "ar": "إلغاء",
+    "zh": "取消",
+    "ko": "취소",
+    "ja": "キャンセル",
+    "de": "Abbrechen",
+    "it": "Annulla",
+    "tr": "İptal et",
+    "pl": "Anuluj",
+    "hi": "रद्द करें",
+    "vi": "Hủy",
+    "id": "Batalkan"
+  },
+  "Очистить": {
+    "pt": "Limpar",
+    "es": "Limpiar",
+    "fr": "Effacer",
+    "ar": "مسح",
+    "zh": "清空",
+    "ko": "지우기",
+    "ja": "クリア",
+    "de": "Leeren",
+    "it": "Svuota",
+    "tr": "Temizle",
+    "pl": "Wyczyść",
+    "hi": "साफ़ करें",
+    "vi": "Xóa",
+    "id": "Kosongkan"
+  },
+  "Закрыть": {
+    "pt": "Fechar",
+    "es": "Cerrar",
+    "fr": "Fermer",
+    "ar": "إغلاق",
+    "zh": "关闭",
+    "ko": "닫기",
+    "ja": "閉じる",
+    "de": "Schließen",
+    "it": "Chiudi",
+    "tr": "Kapat",
+    "pl": "Zamknij",
+    "hi": "बंद करें",
+    "vi": "Đóng",
+    "id": "Tutup"
+  },
+  "Серверный ИИ ещё не настроен. Повторите запрос после настройки сервера.": {
+    "pt": "A IA ainda não está configurada no servidor. Repita a solicitação após a configuração.",
+    "es": "La IA aún no está configurada en el servidor. Repite la solicitud tras configurarlo.",
+    "fr": "L’IA n’est pas encore configurée sur le serveur. Réessayez après sa configuration.",
+    "ar": "لم يُضبط الذكاء الاصطناعي على الخادم بعد. أعد الطلب بعد إعداده.",
+    "zh": "服务器上的 AI 尚未配置。请在服务器配置完成后重试。",
+    "ko": "서버의 AI가 아직 설정되지 않았습니다. 서버 설정 후 다시 시도하세요.",
+    "ja": "サーバーの AI はまだ設定されていません。設定後に再試行してください。",
+    "de": "Die KI ist auf dem Server noch nicht eingerichtet. Wiederhole die Anfrage nach der Einrichtung.",
+    "it": "L’IA non è ancora configurata sul server. Riprova dopo la configurazione.",
+    "tr": "Sunucudaki yapay zekâ henüz yapılandırılmadı. Yapılandırmadan sonra tekrar deneyin.",
+    "pl": "AI nie jest jeszcze skonfigurowana na serwerze. Ponów żądanie po konfiguracji.",
+    "hi": "सर्वर पर एआई अभी कॉन्फ़िगर नहीं है। कॉन्फ़िगरेशन के बाद फिर कोशिश करें।",
+    "vi": "AI chưa được cấu hình trên máy chủ. Hãy thử lại sau khi cấu hình.",
+    "id": "AI belum dikonfigurasi di server. Ulangi permintaan setelah konfigurasi."
+  },
+  "Оформление": {
+    "pt": "Aparência",
+    "es": "Apariencia",
+    "fr": "Apparence",
+    "ar": "المظهر",
+    "zh": "外观",
+    "ko": "모양",
+    "ja": "外観",
+    "de": "Erscheinungsbild",
+    "it": "Aspetto",
+    "tr": "Görünüm",
+    "pl": "Wygląd",
+    "hi": "दिखावट",
+    "vi": "Giao diện",
+    "id": "Tampilan"
+  },
+  "Настроить": {
+    "pt": "Configurar",
+    "es": "Configurar",
+    "fr": "Configurer",
+    "ar": "إعداد",
+    "zh": "设置",
+    "ko": "설정",
+    "ja": "設定",
+    "de": "Konfigurieren",
+    "it": "Configura",
+    "tr": "Yapılandır",
+    "pl": "Skonfiguruj",
+    "hi": "कॉन्फ़िगर करें",
+    "vi": "Cấu hình",
+    "id": "Konfigurasikan"
+  },
+  "Помощь с кодом и ошибками": {
+    "pt": "Ajuda com código e erros",
+    "es": "Ayuda con el código y los errores",
+    "fr": "Aide avec le code et les erreurs",
+    "ar": "مساعدة في البرمجة والأخطاء",
+    "zh": "代码和错误处理帮助",
+    "ko": "코드 및 오류 해결 도움",
+    "ja": "コードとエラーの解決を支援",
+    "de": "Hilfe bei Code und Fehlern",
+    "it": "Aiuto con codice ed errori",
+    "tr": "Kod ve hatalarla ilgili yardım",
+    "pl": "Pomoc z kodem i błędami",
+    "hi": "कोड और त्रुटियों में सहायता",
+    "vi": "Hỗ trợ mã và lỗi",
+    "id": "Bantuan kode dan kesalahan"
+  },
+  "Переводить между языками": {
+    "pt": "Traduzir entre idiomas",
+    "es": "Traducir entre idiomas",
+    "fr": "Traduire entre les langues",
+    "ar": "الترجمة بين اللغات",
+    "zh": "语言间翻译",
+    "ko": "언어 간 번역",
+    "ja": "言語間の翻訳",
+    "de": "Zwischen Sprachen übersetzen",
+    "it": "Tradurre tra lingue",
+    "tr": "Diller arasında çeviri",
+    "pl": "Tłumaczenie między językami",
+    "hi": "भाषाओं के बीच अनुवाद",
+    "vi": "Dịch giữa các ngôn ngữ",
+    "id": "Menerjemahkan antarbahasa"
+  },
+  "Правила общения с ИИ": {
+    "pt": "Regras para conversar com a IA",
+    "es": "Reglas para conversar con la IA",
+    "fr": "Règles de conversation avec l’IA",
+    "ar": "قواعد المحادثة مع الذكاء الاصطناعي",
+    "zh": "AI 对话规则",
+    "ko": "AI 대화 규칙",
+    "ja": "AI との会話ルール",
+    "de": "Regeln für KI-Unterhaltungen",
+    "it": "Regole per le conversazioni con l’IA",
+    "tr": "Yapay zekâyla konuşma kuralları",
+    "pl": "Zasady rozmów z AI",
+    "hi": "एआई से बातचीत के नियम",
+    "vi": "Quy tắc trò chuyện với AI",
+    "id": "Aturan percakapan dengan AI"
+  },
+  "Лайк или дизлайк": {
+    "pt": "Gostar ou não da resposta",
+    "es": "Me gusta o no me gusta una respuesta",
+    "fr": "Apprécier ou non une réponse",
+    "ar": "الإعجاب بالرد أو عدم الإعجاب",
+    "zh": "赞同或不赞同回答",
+    "ko": "답변에 좋아요 또는 싫어요",
+    "ja": "回答を高評価または低評価",
+    "de": "Antwort positiv oder negativ bewerten",
+    "it": "Valuta positivamente o negativamente una risposta",
+    "tr": "Yanıtı beğen veya beğenme",
+    "pl": "Polub lub oceń negatywnie odpowiedź",
+    "hi": "उत्तर पसंद या नापसंद करें",
+    "vi": "Thích hoặc không thích câu trả lời",
+    "id": "Sukai atau tidak sukai jawaban"
+  },
+  "Прервать генерацию": {
+    "pt": "Interromper a geração",
+    "es": "Detener la generación",
+    "fr": "Arrêter la génération",
+    "ar": "إيقاف التوليد",
+    "zh": "停止生成",
+    "ko": "생성 중지",
+    "ja": "生成を停止",
+    "de": "Generierung stoppen",
+    "it": "Interrompi generazione",
+    "tr": "Üretimi durdur",
+    "pl": "Zatrzymaj generowanie",
+    "hi": "उत्तर बनाना रोकें",
+    "vi": "Dừng tạo câu trả lời",
+    "id": "Hentikan pembuatan jawaban"
+  },
+  "Два варианта оформления": {
+    "pt": "Duas opções de aparência",
+    "es": "Dos opciones de apariencia",
+    "fr": "Deux options d’apparence",
+    "ar": "خياران للمظهر",
+    "zh": "两种外观选项",
+    "ko": "두 가지 테마 옵션",
+    "ja": "2つの外観オプション",
+    "de": "Zwei Erscheinungsbildoptionen",
+    "it": "Due opzioni di aspetto",
+    "tr": "İki görünüm seçeneği",
+    "pl": "Dwa warianty wyglądu",
+    "hi": "दिखावट के दो विकल्प",
+    "vi": "Hai tùy chọn giao diện",
+    "id": "Dua pilihan tampilan"
+  },
+  "Удобное чтение": {
+    "pt": "Leitura confortável",
+    "es": "Lectura cómoda",
+    "fr": "Lecture confortable",
+    "ar": "قراءة مريحة",
+    "zh": "舒适阅读",
+    "ko": "편안한 읽기",
+    "ja": "快適な読書",
+    "de": "Angenehmes Lesen",
+    "it": "Lettura comoda",
+    "tr": "Rahat okuma",
+    "pl": "Wygodne czytanie",
+    "hi": "आरामदायक पठन",
+    "vi": "Đọc thoải mái",
+    "id": "Nyaman dibaca"
+  },
+  "Найти функцию": {
+    "pt": "Encontrar função",
+    "es": "Buscar función",
+    "fr": "Rechercher une fonctionnalité",
+    "ar": "البحث عن ميزة",
+    "zh": "查找功能",
+    "ko": "기능 찾기",
+    "ja": "機能を検索",
+    "de": "Funktion suchen",
+    "it": "Trova funzione",
+    "tr": "Özellik bul",
+    "pl": "Znajdź funkcję",
+    "hi": "सुविधा खोजें",
+    "vi": "Tìm tính năng",
+    "id": "Cari fitur"
+  },
+  "Выбран язык": {
+    "pt": "Idioma selecionado",
+    "es": "Idioma seleccionado",
+    "fr": "Langue sélectionnée",
+    "ar": "تم اختيار اللغة",
+    "zh": "已选择语言",
+    "ko": "언어 선택됨",
+    "ja": "言語が選択されました",
+    "de": "Sprache ausgewählt",
+    "it": "Lingua selezionata",
+    "tr": "Dil seçildi",
+    "pl": "Wybrano język",
+    "hi": "भाषा चुनी गई",
+    "vi": "Đã chọn ngôn ngữ",
+    "id": "Bahasa dipilih"
+  }
+}))dictionary[key]={...dictionary[key],...values};
   const selectors=[
     ".primary-nav", ".sidebar-header", ".new-chat-button",".sidebar-footer",".sidebar-recent-header",
     "#view-about",
@@ -2365,14 +2765,16 @@
   function translateNode(node){
     if(shouldSkip(node))return;
     const value=node.nodeValue||"";
-    if(!value.trim())return;
-    if(!captured.has(node))captured.set(node,value);
-    const original=captured.get(node);
+    if(!value.trim()){captured.delete(node);return}
+    // Distinguish a translation we wrote from a later authored in-place update.
+    const previous=captured.get(node);
+    const original=previous&&value===previous.rendered?previous.original:value;
     const key=original.trim();
     const translated=translateFor(language,key);
     const prefix=original.match(/^\s*/)?.[0]||"";
     const suffix=original.match(/\s*$/)?.[0]||"";
     const output=prefix+translated+suffix;
+    captured.set(node,{original,rendered:output});
     if(value!==output)node.nodeValue=output;
   }
   function translateText(root){
@@ -2423,6 +2825,11 @@
   let refreshQueued=false;
   const observer=new MutationObserver(changes=>{
     for(const change of changes){
+      if(change.type==="characterData"){
+        // A direct text update only needs its own node. Our own mutations
+        // settle immediately because translateNode remembers the rendered value.
+        translateNode(change.target);continue;
+      }
       if(change.type!=="childList")continue;
       const root=observedRoots.find(el=>el===change.target||el.contains(change.target));
       if(root)dirtyRoots.add(root);
@@ -2465,7 +2872,7 @@
     refresh();
     for(const selector of selectors){
       const root=document.querySelector(selector);
-      if(root){observedRoots.push(root);observer.observe(root,{childList:true,subtree:true})}
+      if(root){observedRoots.push(root);observer.observe(root,{childList:true,characterData:true,subtree:true})}
     }
   },{once:true});
 })();

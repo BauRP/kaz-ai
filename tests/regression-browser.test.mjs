@@ -3944,3 +3944,71 @@ test('high-priority chat and reasoning labels have explicit translations in ever
     }
   });
 });
+
+test('in-place interface text updates replace the old source without changing user text',async()=>{
+  await withPage(async page=>{
+    await page.evaluate(()=>window.KazI18n.set('de'));
+    await page.evaluate(()=>{
+      const banner=document.querySelector('#statusBanner');
+      banner.textContent='Сохранить';
+    });
+    await page.waitForFunction(()=>document.querySelector('#statusBanner').textContent==='Speichern');
+    await page.evaluate(()=>{document.querySelector('#statusBanner').firstChild.nodeValue='Отменить'});
+    await page.waitForFunction(()=>document.querySelector('#statusBanner').textContent==='Abbrechen');
+    await page.locator('#messageInput').fill('Сохранить');
+    await page.evaluate(()=>window.KazI18n.set('ru'));
+    assert.equal(await page.locator('#statusBanner').textContent(),'Отменить');
+    assert.equal(await page.locator('#messageInput').inputValue(),'Сохранить');
+  });
+});
+
+test('code copy ignores hidden and detached replies but preserves visible source',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8'),ticks=String.fromCharCode(96).repeat(3);
+    const answer=ticks+'js\nconst value = 42;\n'+ticks;
+    await page.route('https://kaz-ai.test/**',route=>new URL(route.request().url()).pathname==='/api/chat'
+      ?route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:answer})})
+      :route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.goto('https://kaz-ai.test/');
+    await page.evaluate(()=>{window.__codeCopies=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.__codeCopies.push(value)}}})});
+    await page.locator('#messageInput').fill('Show code');
+    await page.locator('#sendButton').click();
+    const copy=page.locator('#chatMessages .answer-code-copy:not(.answer-code-download)').first();
+    await copy.waitFor();
+    await page.evaluate(()=>{window.__oldCopy=document.querySelector('#chatMessages .answer-code-copy:not(.answer-code-download)')});
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    await page.evaluate(()=>window.__oldCopy.click());
+    assert.deepEqual(await page.evaluate(()=>window.__codeCopies),[]);
+    await page.evaluate(()=>showScreen('chat'));
+    await copy.click();
+    assert.deepEqual(await page.evaluate(()=>window.__codeCopies),['const value = 42;']);
+    await page.evaluate(()=>{const control=window.__oldCopy;control.remove();control.click()});
+    assert.deepEqual(await page.evaluate(()=>window.__codeCopies),['const value = 42;']);
+  });
+});
+
+test('oversized clipboard paste cancels a pending file read for every text tool',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    for(const id of [22,23,24]){
+      await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click();
+      const field=page.locator('#sessionBody textarea');
+      const result=await field.evaluate(async el=>{
+        const original=File.prototype.arrayBuffer;let release;
+        File.prototype.arrayBuffer=function(){return new Promise(resolve=>{release=()=>resolve(new TextEncoder().encode('Older source').buffer)})};
+        try{
+          const dataTransfer=new DataTransfer();dataTransfer.items.add(new File(['Older source'],'source.txt',{type:'text/plain'}));
+          el.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer}));
+          if(!release)throw new Error('Read did not start');
+          const clipboardData=new DataTransfer();clipboardData.setData('text/plain','x'.repeat(el.maxLength+1));
+          el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData}));
+          release();await new Promise(resolve=>setTimeout(resolve,0));
+          const error=document.querySelector('#sessionHelperImportError');
+          return {value:el.value,error:error.textContent,hidden:error.hidden};
+        }finally{File.prototype.arrayBuffer=original}
+      });
+      assert.deepEqual(result,{value:'',error:'Текст слишком длинный. Сократите описание.',hidden:false});
+      await field.press('Escape');
+    }
+  });
+});

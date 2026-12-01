@@ -72,7 +72,9 @@
   // Match the same bounded conversation the Worker receives. Store the result mode
   // with each answer so reopening the chat never reclassifies old content.
   const resultFormat=history=>resolveHelperMode(history)||"normal";
-  const resultOptions=kind=>({literal:kind==="translation",preserveLines:kind==="document"});
+  const resultOptions=(kind,chat)=>({literal:kind==="translation",preserveLines:kind==="document",
+    // Copying is local but must still belong to the visible conversation.
+    canCopy:()=>state.screen==="chat"&&selected()===chat});
   function codeExtension(language){
     const extensions={javascript:"js",js:"js",typescript:"ts",ts:"ts",python:"py",py:"py",java:"java",kotlin:"kt",kt:"kt",c:"c",cpp:"cpp","c++":"cpp",csharp:"cs","c#":"cs",cs:"cs",go:"go",rust:"rs",rs:"rs",sql:"sql",json:"json",yaml:"yaml",yml:"yaml",xml:"xml",html:"html",css:"css",bash:"sh",sh:"sh",shell:"sh",markdown:"md",md:"md",text:"txt",plaintext:"txt",jsx:"jsx",tsx:"tsx",mjs:"mjs",cjs:"cjs",swift:"swift",ruby:"rb",rb:"rb",php:"php",dart:"dart",lua:"lua",r:"r",racket:"rkt",scala:"scala",groovy:"groovy",gradle:"gradle",toml:"toml",ini:"ini",powershell:"ps1",ps1:"ps1",bat:"bat",batch:"bat",vue:"vue",svelte:"svelte",scss:"scss",sass:"sass",less:"less",dockerfile:"dockerfile",makefile:"mk",latex:"tex",tex:"tex",csv:"csv",tsv:"tsv",diff:"diff",patch:"patch"};
     const key=String(language||"").toLowerCase();
@@ -85,7 +87,7 @@
     incompleteByThread.set(chat,bubble);
     const answer=bubble.querySelector(".session-stream-answer");
     if(answer){
-      if(window.KazFormat?.render)answer.replaceChildren(window.KazFormat.render(text,resultOptions(bubble.dataset.resultFormat)));
+      if(window.KazFormat?.render)answer.replaceChildren(window.KazFormat.render(text,resultOptions(bubble.dataset.resultFormat,chat)));
       else answer.textContent=text;
     }
     bubble.querySelector(".session-stream-interrupted")?.remove();
@@ -785,7 +787,7 @@
         const plain=bubble.querySelector(":scope > span");
         if(plain&&window.KazFormat?.render){
           const kind=message.resultFormat||"normal";
-          const options=resultOptions(kind);
+          const options=resultOptions(kind,chat);
           if(!message.localGreeting)options.downloadCode=(language,value,index)=>{
             if(state.screen!=="chat"||selected()!==chat||!chat.messages.includes(message)||!bubble.isConnected)return;
             if(download("Kaz-AI-code-"+index+"."+codeExtension(language),value,"application/octet-stream"))
@@ -1259,7 +1261,7 @@
       return;
     }
     const kind=resultFormat(history);
-    const formatting=resultOptions(kind);
+    const formatting=resultOptions(kind,chat);
     let streamingBubble=null,streamedPartial="",keepIncomplete=false;
     try{
       requestsAttempted++;activeAttempts.add(controller);
@@ -1326,6 +1328,7 @@
       // An outdated answer cannot change the status of a different chat.
       if(abort!==controller||controller.signal.aborted||!threads.includes(chat)||current!==chat.id)return;
       if(!response.ok){
+        const incident=typeof data?.incidentId==="string"&&/^[a-f0-9]{12}$/.test(data.incidentId)?" Код ошибки: "+data.incidentId:"";
         finishAttempt(controller,"failed");
         if(data?.code==="AI_QUOTA_EXHAUSTED"){
           // A quota reset must not require resending and duplicating a question.
@@ -1334,17 +1337,17 @@
           const mayRetry=replaceId
             ? chat.messages.at(-1)?.id===replaceId
             : chat.messages.at(-1)?.role==="user";
-          showStatus("Дневной лимит ИИ исчерпан. Попробуйте после его обновления.",true,Boolean(mayRetry));
+          showStatus("Дневной лимит ИИ исчерпан. Попробуйте после его обновления."+incident,true,Boolean(mayRetry));
         }
         else if(data?.code==="AI_RATE_LIMITED"){
           retryAnswerId=replaceId;
-          showStatus("Слишком много запросов за короткое время. Попробуйте позднее.",false,true);
+          showStatus("Слишком много запросов за короткое время. Попробуйте позднее."+incident,false,true);
         }else if(data?.code==="ACCESS_REQUIRED"){
           retryAnswerId=replaceId;
           const mayRetry=replaceId
             ? chat.messages.at(-1)?.id===replaceId
             : chat.messages.at(-1)?.role==="user";
-          showStatus("Серверный ИИ ещё не настроен. Повторите запрос после настройки сервера.",false,Boolean(mayRetry));
+          showStatus("Серверный ИИ ещё не настроен. Повторите запрос после настройки сервера."+incident,false,Boolean(mayRetry));
         }
         else if(["AI_RESPONSE_INTERRUPTED","AI_PROVIDER_TIMEOUT","AI_STAGE_TIMEOUT","AI_PROVIDER_ABORTED","AI_CAPACITY_UNAVAILABLE","AI_PROVIDER_REQUEST_TOO_LARGE","AI_MODEL_ACCESS_DENIED","AI_MODEL_UNAVAILABLE","AI_MODEL_EMPTY","AI_EMPTY","AI_REVIEW_OUTPUT_LIMIT","AI_STREAM_FRAME_LIMIT","AI_STREAM_INVALID","AI_OUTPUT_INCOMPLETE"].includes(data?.code)){
           const error=new Error("AI request failed");error.code=data.code;
@@ -1355,7 +1358,6 @@
           retryAnswerId=replaceId;
           const message=typeof data?.message==="string"&&data.message.trim()&&data.message.length<=2000
             ?data.message:"Ответ ИИ сейчас недоступен. Попробуйте позже.";
-          const incident=typeof data?.incidentId==="string"&&/^[a-f0-9]{12}$/.test(data.incidentId)?" Код ошибки: "+data.incidentId:"";
           showStatus(message+incident,false,true);
         }
         window.KazInternalSettings?.notify("failed");
@@ -2248,9 +2250,12 @@
       };
       let revision=0,importSequence=0;
       // An invalid newer file operation must also supersede an earlier pending read.
+      const invalidateFileRead=()=>{
+        ++importSequence;importButton.disabled=false;
+      };
       const rejectFileSelection=()=>{
         if(!stillOwnsDraft()||composing)return;
-        ++importSequence;importButton.disabled=false;
+        invalidateFileRead();
         showImportError("Выберите один текстовый файл.");notify("Выберите один текстовый файл.");
       };
       field.addEventListener("input",()=>revision++);
@@ -2286,7 +2291,7 @@
         const file=picker.files?.[0];picker.value="";
         void importFile(file);
       });
-      protectTextPaste(field,()=>{showImportError("Текст слишком длинный. Сократите описание.");notify(uiText("Текст слишком длинный. Сократите описание."))});
+      protectTextPaste(field,()=>{invalidateFileRead();showImportError("Текст слишком длинный. Сократите описание.");notify(uiText("Текст слишком длинный. Сократите описание."))});
       field.addEventListener("paste",event=>{
         if(event.defaultPrevented)return;
         const clipboard=event.clipboardData;

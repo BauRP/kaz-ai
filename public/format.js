@@ -150,13 +150,14 @@
     const refreshCopy=()=>{button.textContent=copyLabels()[copyState];button.setAttribute("aria-label",copyLabels()[copyState])};
     button.refreshCopyLabel=refreshCopy;
     refreshCopy();
+    const canCopy=()=>section.isConnected&&(typeof options.canCopy!=="function"||options.canCopy());
     button.addEventListener("click",async()=>{
-      if(copyPending)return;
+      if(copyPending||!canCopy())return;
       if(!navigator.clipboard?.writeText){copyState=2;refreshCopy();return}
       copyPending=true;button.setAttribute("aria-busy","true");
-      try{await navigator.clipboard.writeText(value);copyState=1}
-      catch{copyState=3}
-      finally{copyPending=false;button.removeAttribute("aria-busy");if(button.isConnected)refreshCopy()}
+      try{await navigator.clipboard.writeText(value);if(canCopy())copyState=1}
+      catch{if(canCopy())copyState=3}
+      finally{copyPending=false;button.removeAttribute("aria-busy");if(canCopy())refreshCopy()}
     });
     bar.append(title,button);
     if(closed&&typeof options.downloadCode==="function"){

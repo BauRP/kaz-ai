@@ -3241,6 +3241,8 @@ test('97 percent directions: projects reject names made entirely of invisible Un
     await page.locator('#sessionBody [data-session="dialog-save"]').click();
     assert.equal(await page.locator('#sessionOverlay').isVisible(),true,'invalid name keeps dialog open');
     assert.equal(await page.locator('#toast').innerText(),'Введите название.');
+    assert.equal(await page.locator('#sessionNameError').innerText(),'Введите название.');
+    assert.equal(await page.locator('#sessionBody input').getAttribute('aria-invalid'),'true');
     assert.equal((await page.evaluate(()=>window.KazSession.snapshot())).projects.length,0);
     await page.locator('#sessionBody input').fill('Рабочие проекты');
     await page.locator('#sessionBody [data-session="dialog-save"]').click();

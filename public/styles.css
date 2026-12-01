@@ -954,3 +954,7 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 /* Keep name validation attached to its input in both themes. */
 .session-name-error{overflow-wrap:anywhere;color:var(--text);border-inline-start:2px solid var(--accent);padding-inline-start:8px}
 .session-input[aria-invalid="true"]{border-color:var(--accent);outline:1px solid var(--accent)}
+
+/* The draft conflict action stays in the tool form without replacing text. */
+.session-helper-conflict{display:flex;flex-direction:column;gap:8px;min-width:0;overflow-wrap:anywhere;border-inline-start:2px solid var(--accent);padding-inline-start:8px}
+.session-helper-conflict .session-button{white-space:normal;overflow-wrap:anywhere;max-width:100%;min-height:36px}

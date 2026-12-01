@@ -1229,7 +1229,7 @@
           if(!status&&Date.now()-lastPaint<minInterval)return;
           lastPaint=Date.now();
           const area=$("#mainContent");
-          const following=area.scrollHeight-area.scrollTop-area.clientHeight<130;
+          const following=state.screen==="chat"&&area.scrollHeight-area.scrollTop-area.clientHeight<130;
           if(value&&window.KazFormat?.render){
             answerSpan.replaceChildren(window.KazFormat.render(value,formatting));
           }else answerSpan.textContent=value;
@@ -1303,9 +1303,13 @@
       }
       if(activeStreamingBubble===streamingBubble)activeStreamingBubble=null;
       if(current===chat.id){
+        const viewport=$("#mainContent"),outsideChat=state.screen!=="chat",previousTop=viewport.scrollTop;
         touchChat(chat);displayThread(chat);renderChat();renderHistory();
         // Activity order must also stay current in the already-open project list.
         if(state.screen==="projects")renderSessionProjects();
+        // Rebuilding a visible list can temporarily shrink its height and
+        // clamp scrollTop even when the hidden transcript preserved it.
+        if(outsideChat)viewport.scrollTop=previousTop;
       }
       showStatus("");
       finishAttempt(controller,"success");
@@ -1454,7 +1458,7 @@
       save.addEventListener("click",()=>{
         if(!field.isConnected)return;
         const key=nameError(value,initial,field.value,field.maxLength);
-        if(key){showError(key);field.focus();return}
+        if(key){showError(key);notify(uiText(key));field.focus();return}
         if(onSave(editedName(value,initial,field.value))===false)return;
         closeDialog();
       });
@@ -2017,6 +2021,23 @@
       };
       field.addEventListener("input",updateCapacity);languageSelect?.addEventListener("change",updateCapacity);
       updateCapacity();body.append(budget,capacity);
+      // A prepared tool must never overwrite another unsent message. Make
+      // the blocking reason and a safe way back to that draft discoverable.
+      const conflict=make("div","session-helper-conflict");conflict.id="sessionHelperDraftConflict";
+      const conflictText=make("p","session-help");conflictText.setAttribute("aria-live","polite");
+      const returnDraft=make("button","session-button");returnDraft.type="button";
+      conflict.append(conflictText,returnDraft);body.append(conflict);
+      field.setAttribute("aria-describedby",capacity.id+" "+budget.id+" "+conflict.id);
+      const refreshDraftConflict=()=>{
+        conflict.hidden=!$("#messageInput").value.length;
+        conflictText.textContent=uiText("В поле сообщения есть черновик. Сначала отправьте или очистите его.");
+        returnDraft.textContent=uiText("Вернуться к черновику");
+      };
+      returnDraft.addEventListener("click",()=>{
+        if(!stillOwnsDraft())return;
+        remember();closeDialog();showScreen(selected()?"chat":"welcome");$("#messageInput").focus();
+      });
+      refreshDraftConflict();
       const picker=make("input","session-helper-file");picker.type="file";picker.hidden=true;
       picker.accept="text/*,.txt,.md,.csv,.json,.xml,.html,.css,.js,.ts,.py,.java,.kt,.c,.cpp,.h,.hpp,.rs,.go,.sql,.sh,.yaml,.yml,.log";
       const importButton=make("button","session-button",uiText("Загрузить текстовый файл"));importButton.type="button";
@@ -2024,7 +2045,7 @@
       body.append(picker,importButton);
       refreshSessionDialog=()=>{
         if(!stillOwnsDraft())return;
-        updateCapacity();updateClear();
+        updateCapacity();updateClear();refreshDraftConflict();
         importButton.textContent=uiText("Загрузить текстовый файл");
         importButton.title=uiText("Можно также перетащить текстовый файл в поле.");
       };
@@ -2085,7 +2106,7 @@
         const value=field.value;
         if(!value.trim()){notify("Сначала введите текст или описание задачи.");field.focus();return}
         const input=$("#messageInput");
-        if(input.value.length){notify("В поле сообщения есть черновик. Сначала отправьте или очистите его.");return}
+        if(input.value.length){refreshDraftConflict();notify(uiText("В поле сообщения есть черновик. Сначала отправьте или очистите его."));returnDraft.focus();return}
         const prompt=buildPrompt(value);
         if(prompt===null){notify("Выберите язык перевода.");languageSelect?.focus();return}
         if(prompt.length>8000){notify("Текст слишком длинный. Сократите описание.");field.focus();return}

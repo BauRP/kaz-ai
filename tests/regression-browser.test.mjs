@@ -3311,3 +3311,67 @@ test('background AI completion does not jump the history scroll or interrupt a r
     assert.ok(await page.locator('#historyList .session-chat-name').filter({hasText:'Unsent name'}).isVisible());
   });
 });
+
+test('all three text helpers return safely to an existing composer draft and preserve the source',async()=>{
+  await withPage(async page=>{
+    const input=page.locator('#messageInput');
+    for(const id of [22,23,24]){
+      const original='Unsent message '+id,source='  Tool source '+id+'\n';
+      await input.fill(original);
+      await page.locator('.sidebar [data-screen="tools"]').click();
+      const tool=page.locator('#toolGroups [data-feature="tool-'+id+'"]');
+      await tool.click();
+      const field=page.locator('#sessionBody textarea'),conflict=page.locator('#sessionHelperDraftConflict');
+      await field.fill(source);
+      if(id===22)await page.locator('#sessionBody select').selectOption('ja');
+      assert.equal(await conflict.isVisible(),true);
+      await page.locator('#sessionBody [data-session="dialog-save"]').click();
+      const back=conflict.locator('button');
+      assert.equal(await back.evaluate(el=>el===document.activeElement),true);
+      await page.evaluate(()=>selectLanguage('de',true));
+      assert.equal(await back.innerText(),'Zum Entwurf zurückkehren');
+      await back.click();
+      assert.equal(await input.inputValue(),original);
+      assert.equal(await input.evaluate(el=>el===document.activeElement),true);
+      await input.fill('');
+      await page.locator('.sidebar [data-screen="tools"]').click();
+      await tool.click();
+      assert.equal(await conflict.isHidden(),true);
+      assert.equal(await field.inputValue(),source);
+      if(id===22)assert.equal(await page.locator('#sessionBody select').inputValue(),'ja');
+      await page.locator('#sessionBody [data-session="dialog-save"]').click();
+      assert.ok((await input.inputValue()).endsWith(source));
+      await input.fill('');
+      await page.evaluate(()=>selectLanguage('ru',true));
+    }
+  });
+});
+test('stream progress on a different screen does not move its scroll position',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    await page.route('https://kaz-ai.test/**',route=>route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.goto('https://kaz-ai.test/');
+    await page.evaluate(()=>{
+      const enc=new TextEncoder();
+      window.fetch=async()=>new Response(new ReadableStream({start(c){
+        c.enqueue(enc.encode('data: {"response":"Start"}\n\n'));
+        window.advanceTestStream=()=>c.enqueue(enc.encode('event: progress\ndata: {"message":"Test progress"}\n\n'));
+        window.finishTestStream=()=>{c.enqueue(enc.encode('data: {"response":" end"}\n\nevent: done\ndata: {}\n\n'));c.close()};
+      }}),{headers:{"content-type":"text/event-stream"}});
+    });
+    await page.locator('#messageInput').fill('Streaming question');
+    await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>document.querySelector('#chatMessages')?.textContent.includes('Start'));
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    const before=await page.locator('#mainContent').evaluate(el=>{
+      el.scrollTop=Math.max(0,el.scrollHeight-el.clientHeight-75);return el.scrollTop
+    });
+    assert.ok(before>0);
+    await page.evaluate(()=>window.advanceTestStream());
+    await page.waitForFunction(()=>document.querySelector('#statusBanner').textContent==='Test progress');
+    assert.ok(Math.abs(await page.locator('#mainContent').evaluate(el=>el.scrollTop)-before)<=2);
+    await page.evaluate(()=>window.finishTestStream());
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+    assert.ok(Math.abs(await page.locator('#mainContent').evaluate(el=>el.scrollTop)-before)<=2);
+  });
+});

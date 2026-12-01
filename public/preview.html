@@ -947,6 +947,13 @@ body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .sidebar{background:var(--panel
 .font-small .session-instructions-state{font-size:12px}
 body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .session-textarea{background:var(--panel);color:var(--text)}
 
+/* Preserve access to chat operations and rating controls at narrow widths. */
+.session-chat-name{min-width:0;overflow-wrap:anywhere}
+.session-chat-label{min-width:0;overflow-wrap:anywhere}
+.session-chat-row .session-chat-ops{min-width:0;max-width:100%}
+.session-chat-row .session-chat-ops .session-button{white-space:normal;overflow-wrap:anywhere}
+.session-message-actions .session-button:focus-visible,.session-chat-ops .session-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
 </style>
   
   
@@ -2797,6 +2804,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         if(message.rating==="down")down.classList.add("selected");
         up.setAttribute("aria-label",uiText("Положительная оценка ответа"));
         down.setAttribute("aria-label",uiText("Отрицательная оценка ответа"));
+        up.title=up.getAttribute("aria-label");down.title=down.getAttribute("aria-label");
         up.setAttribute("aria-pressed",String(message.rating==="up"));
         down.setAttribute("aria-pressed",String(message.rating==="down"));
         actions.append(up,down);
@@ -3439,18 +3447,21 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const update=()=>{count.textContent=field.value.length+" / "+field.maxLength};
     field.addEventListener("input",update);update();body.append(count);return update;
   }
+  // A single-line input normalizes newlines in auto-generated names. Saving
+  // without an actual edit must retain the original title, not its display form.
+  function editedName(value,initial,edited){return initial===edited?value:edited.trim()}
   function textDialog(title,label,value,onSave){
     openDialog(title,"",body=>{
       const field=make("input","session-input");field.type="text";field.dir="auto";field.maxLength=100;
-      field.value=value;field.setAttribute("aria-label",label);
+      field.value=value;const initial=field.value;field.setAttribute("aria-label",label);
       body.append(field);appendLengthCounter(body,field);
       const save=button("Сохранить","dialog-save",null,"session-primary");
       save.addEventListener("click",()=>{
         if(!field.isConnected)return;
-        const next=field.value===value?value:field.value.trim();
+        const next=editedName(value,initial,field.value);
         // A pasted/programmatically inserted value still has to satisfy the
         // actual limit; never silently cut off an existing Unicode title.
-        if(field.value.length>field.maxLength&&field.value!==value){
+        if(field.value.length>field.maxLength&&field.value!==initial){
           field.setAttribute("aria-invalid","true");
           notify("Название не должно превышать 100 символов.");field.focus();return;
         }
@@ -3486,12 +3497,12 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   // Tool actions target the current saved chat even if an old history filter
   // would hide it. Clear only a filter that prevents revealing that target.
   function revealHistoryAction(chat,action){
-    showScreen("history");
+    if(state.screen!=="history")showScreen("history");
     const find=()=>Array.from(document.querySelectorAll("#historyList [data-session]"))
       .find(el=>el.dataset.session===action&&el.dataset.id===chat.id);
     let control=find();
     if(!control&&$("#historySearch").value){$("#historySearch").value="";renderHistory();control=find()}
-    control?.focus();return control;
+    control?.focus({preventScroll:true});control?.scrollIntoView({block:"nearest",inline:"nearest"});return control;
   }
   function handle(action,id,details={}){
     const chat=threads.find(c=>c.id===id);
@@ -3586,7 +3597,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       chat.title=v;
       if(current===chat.id)state.draftTitle=v;
       renderHistory();renderSessionProjects();
-      if(details.revealResult&&state.screen==="history")revealHistoryAction(chat,"rename-chat");
+      // Direct history edits have the same guarantee as the Tools shortcut.
+      // Keep a matching query, but reveal the result if its title was the only match.
+      if(!chat.temporary&&state.screen==="history")revealHistoryAction(chat,"rename-chat");
     });return}
     if(action==="pin-chat"&&chat){
       if(chat.temporary){notify("Временные чаты нельзя закреплять в истории.");return}
@@ -3598,7 +3611,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         const root=state.screen==="projects"?"#projectsWorkspace":"#historyList";
         const next=Array.from(document.querySelectorAll(root+' [data-session="pin-chat"]'))
           .find(el=>el.dataset.id===chat.id);
-        next?.focus({preventScroll:true});
+        next?.focus({preventScroll:true});next?.scrollIntoView({block:"nearest",inline:"nearest"});
       }
       return;
     }
@@ -4247,7 +4260,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         const lastAssistant=[...chat.messages].reverse().find(m=>m.role==="assistant");
         if(number===4){
           if(!chat.temporary)revealHistoryAction(chat,"rename-chat");
-          return handle("rename-chat",chat.id,{revealResult:!chat.temporary});
+          return handle("rename-chat",chat.id);
         }
         if(number===5)return handle("delete-chat",chat.id);
         if(number===6){
@@ -4352,7 +4365,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     refreshExportSummary();refreshInstructionsSummary();refreshSessionDialog();
     for(const [action,key] of [["rate-up","Положительная оценка ответа"],["rate-down","Отрицательная оценка ответа"]]){
       for(const control of document.querySelectorAll('#chatMessages [data-session="'+action+'"]')){
-        control.setAttribute("aria-label",uiText(key));
+        control.setAttribute("aria-label",uiText(key));control.title=uiText(key);
       }
     }
     for(const control of document.querySelectorAll('#chatMessages [data-session="retry-answer"]')){
@@ -4986,8 +4999,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   "Оценка снята.": {"en":"Rating removed.","kk":"Баға алынды."},
   "Прокручиваемая таблица": {"en":"Scrollable table","kk":"Айналдырылатын кесте"},
   "Код": {"en":"Code","kk":"Код"},
-  "Положительная оценка ответа": {"en":"Positive response rating","kk":"Жауапқа оң баға"},
-  "Отрицательная оценка ответа": {"en":"Negative response rating","kk":"Жауапқа теріс баға"},
+  "Положительная оценка ответа": {"en":"Positive response rating","kk":"Жауапқа оң баға","pt":"Avaliação positiva da resposta","es":"Valoración positiva de la respuesta","fr":"Évaluation positive de la réponse","ar":"تقييم إيجابي للرد","zh":"正面评价回答","ko":"답변 긍정 평가","ja":"回答を高く評価","de":"Positive Antwortbewertung","it":"Valutazione positiva della risposta","tr":"Olumlu yanıt değerlendirmesi","pl":"Pozytywna ocena odpowiedzi","hi":"उत्तर का सकारात्मक मूल्यांकन","vi":"Đánh giá tích cực câu trả lời","id":"Penilaian positif jawaban"},
+  "Отрицательная оценка ответа": {"en":"Negative response rating","kk":"Жауапқа теріс баға","pt":"Avaliação negativa da resposta","es":"Valoración negativa de la respuesta","fr":"Évaluation négative de la réponse","ar":"تقييم سلبي للرد","zh":"负面评价回答","ko":"답변 부정 평가","ja":"回答を低く評価","de":"Negative Antwortbewertung","it":"Valutazione negativa della risposta","tr":"Olumsuz yanıt değerlendirmesi","pl":"Negatywna ocena odpowiedzi","hi":"उत्तर का नकारात्मक मूल्यांकन","vi":"Đánh giá tiêu cực câu trả lời","id":"Penilaian negatif jawaban"},
   "Сначала введите текст или описание задачи.": {"en":"Enter a text or task description first.","kk":"Алдымен мәтінді немесе тапсырма сипаттамасын енгізіңіз."},
   "В поле сообщения есть черновик. Сначала отправьте или очистите его.": {"en":"You already have a draft. Send or clear it first.","kk":"Хабарлама өрісінде аяқталмаған мәтін бар. Алдымен оны жіберіңіз немесе тазалаңыз."},
   "Текст слишком длинный. Сократите описание.": {"en":"Text is too long. Shorten the description.","kk":"Мәтін тым ұзын. Сипаттаманы қысқартыңыз."},

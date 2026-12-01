@@ -3164,3 +3164,56 @@ test('oversized previous text-tool result cannot silently become a truncated rev
     assert.equal(requests[1].messages[0].content,task);
   });
 });
+
+test('direct history rename keeps an unchanged multiline title and reveals a changed title under a title-only filter',async()=>{
+  await withPage(async page=>{
+    await page.locator('#messageInput').fill('First line\nSecond line');
+    await page.locator('#sendButton').click();
+    const original=await page.evaluate(()=>window.KazSession.snapshot().threads[0].title);
+    assert.equal(original,'First line\nSecond line');
+    await page.locator('#mainNavigation [data-screen="history"]').click();
+    const rename=page.locator('#historyList [data-session="rename-chat"]');
+    await rename.click();
+    await page.locator('#sessionBody [data-session="dialog-save"]').click();
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].title),original);
+    await rename.click();
+    await page.locator('#sessionBody input').fill('Unique title');
+    await page.locator('#sessionBody [data-session="dialog-save"]').click();
+    await page.locator('#historySearch').fill('Unique title');
+    await rename.click();
+    await page.locator('#sessionBody input').fill('Changed title');
+    await page.locator('#sessionBody [data-session="dialog-save"]').click();
+    assert.equal(await page.locator('#historySearch').inputValue(),'');
+    assert.match(await page.locator('#historyList .session-chat-name').innerText(),/Changed title/);
+    assert.equal(await rename.evaluate(el=>document.activeElement===el),true);
+    await page.locator('#historySearch').fill('First line');
+    await rename.click();
+    await page.locator('#sessionBody input').fill('Another title');
+    await page.locator('#sessionBody [data-session="dialog-save"]').click();
+    assert.equal(await page.locator('#historySearch').inputValue(),'First line');
+  });
+});
+test('rating controls show localized labels and retain local selection after language change',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:'AI response'})});
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('Question');
+    await page.locator('#sendButton').click();
+    const up=page.locator('#chatMessages [data-session="rate-up"]'),down=page.locator('#chatMessages [data-session="rate-down"]');
+    await up.click();
+    assert.equal(await up.getAttribute('aria-pressed'),'true');
+    await page.evaluate(()=>selectLanguage('de',true));
+    assert.equal(await up.getAttribute('title'),'Positive Antwortbewertung');
+    assert.equal(await up.getAttribute('aria-label'),'Positive Antwortbewertung');
+    assert.equal(await up.getAttribute('aria-pressed'),'true');
+    await down.click();
+    assert.equal(await down.getAttribute('aria-pressed'),'true');
+    assert.equal(await up.getAttribute('aria-pressed'),'false');
+    await down.click();
+    assert.equal(await down.getAttribute('aria-pressed'),'false');
+  });
+});

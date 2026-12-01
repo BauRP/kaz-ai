@@ -778,6 +778,7 @@
         if(message.rating==="down")down.classList.add("selected");
         up.setAttribute("aria-label",uiText("Положительная оценка ответа"));
         down.setAttribute("aria-label",uiText("Отрицательная оценка ответа"));
+        up.title=up.getAttribute("aria-label");down.title=down.getAttribute("aria-label");
         up.setAttribute("aria-pressed",String(message.rating==="up"));
         down.setAttribute("aria-pressed",String(message.rating==="down"));
         actions.append(up,down);
@@ -1420,18 +1421,21 @@
     const update=()=>{count.textContent=field.value.length+" / "+field.maxLength};
     field.addEventListener("input",update);update();body.append(count);return update;
   }
+  // A single-line input normalizes newlines in auto-generated names. Saving
+  // without an actual edit must retain the original title, not its display form.
+  function editedName(value,initial,edited){return initial===edited?value:edited.trim()}
   function textDialog(title,label,value,onSave){
     openDialog(title,"",body=>{
       const field=make("input","session-input");field.type="text";field.dir="auto";field.maxLength=100;
-      field.value=value;field.setAttribute("aria-label",label);
+      field.value=value;const initial=field.value;field.setAttribute("aria-label",label);
       body.append(field);appendLengthCounter(body,field);
       const save=button("Сохранить","dialog-save",null,"session-primary");
       save.addEventListener("click",()=>{
         if(!field.isConnected)return;
-        const next=field.value===value?value:field.value.trim();
+        const next=editedName(value,initial,field.value);
         // A pasted/programmatically inserted value still has to satisfy the
         // actual limit; never silently cut off an existing Unicode title.
-        if(field.value.length>field.maxLength&&field.value!==value){
+        if(field.value.length>field.maxLength&&field.value!==initial){
           field.setAttribute("aria-invalid","true");
           notify("Название не должно превышать 100 символов.");field.focus();return;
         }
@@ -1467,12 +1471,12 @@
   // Tool actions target the current saved chat even if an old history filter
   // would hide it. Clear only a filter that prevents revealing that target.
   function revealHistoryAction(chat,action){
-    showScreen("history");
+    if(state.screen!=="history")showScreen("history");
     const find=()=>Array.from(document.querySelectorAll("#historyList [data-session]"))
       .find(el=>el.dataset.session===action&&el.dataset.id===chat.id);
     let control=find();
     if(!control&&$("#historySearch").value){$("#historySearch").value="";renderHistory();control=find()}
-    control?.focus();return control;
+    control?.focus({preventScroll:true});control?.scrollIntoView({block:"nearest",inline:"nearest"});return control;
   }
   function handle(action,id,details={}){
     const chat=threads.find(c=>c.id===id);
@@ -1567,7 +1571,9 @@
       chat.title=v;
       if(current===chat.id)state.draftTitle=v;
       renderHistory();renderSessionProjects();
-      if(details.revealResult&&state.screen==="history")revealHistoryAction(chat,"rename-chat");
+      // Direct history edits have the same guarantee as the Tools shortcut.
+      // Keep a matching query, but reveal the result if its title was the only match.
+      if(!chat.temporary&&state.screen==="history")revealHistoryAction(chat,"rename-chat");
     });return}
     if(action==="pin-chat"&&chat){
       if(chat.temporary){notify("Временные чаты нельзя закреплять в истории.");return}
@@ -1579,7 +1585,7 @@
         const root=state.screen==="projects"?"#projectsWorkspace":"#historyList";
         const next=Array.from(document.querySelectorAll(root+' [data-session="pin-chat"]'))
           .find(el=>el.dataset.id===chat.id);
-        next?.focus({preventScroll:true});
+        next?.focus({preventScroll:true});next?.scrollIntoView({block:"nearest",inline:"nearest"});
       }
       return;
     }
@@ -2228,7 +2234,7 @@
         const lastAssistant=[...chat.messages].reverse().find(m=>m.role==="assistant");
         if(number===4){
           if(!chat.temporary)revealHistoryAction(chat,"rename-chat");
-          return handle("rename-chat",chat.id,{revealResult:!chat.temporary});
+          return handle("rename-chat",chat.id);
         }
         if(number===5)return handle("delete-chat",chat.id);
         if(number===6){
@@ -2333,7 +2339,7 @@
     refreshExportSummary();refreshInstructionsSummary();refreshSessionDialog();
     for(const [action,key] of [["rate-up","Положительная оценка ответа"],["rate-down","Отрицательная оценка ответа"]]){
       for(const control of document.querySelectorAll('#chatMessages [data-session="'+action+'"]')){
-        control.setAttribute("aria-label",uiText(key));
+        control.setAttribute("aria-label",uiText(key));control.title=uiText(key);
       }
     }
     for(const control of document.querySelectorAll('#chatMessages [data-session="retry-answer"]')){

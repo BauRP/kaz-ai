@@ -212,11 +212,16 @@
   function focusAfterRequest(stop,chat){
     // Never steal focus from a draft, settings, another chat or a rich answer.
     if(document.activeElement!==stop||state.screen!=="chat"||selected()!==chat)return;
+    const viewport=$("#mainContent"),top=viewport.scrollTop;
+    const reading=viewport.scrollHeight-top-viewport.clientHeight>140;
     const retry=$("#sessionRetry");
-    if(retry&&!retry.hidden)retry.focus();
-    else $("#messageInput").focus();
+    if(retry&&!retry.hidden&&!retry.disabled)retry.focus({preventScroll:reading});
+    else $("#messageInput").focus({preventScroll:reading});
+    if(reading)viewport.scrollTop=top;
   }
   function refreshRetryControls(){
+    const retry=$("#sessionRetry");
+    if(retry)retry.disabled=Boolean(abort)||composerComposing;
     for(const control of document.querySelectorAll('#chatMessages [data-session="retry-answer"]')){
       const eligible=control.dataset.retryEligible==="true";
       control.disabled=Boolean(abort)||composerComposing||!eligible;
@@ -1055,9 +1060,9 @@
     if(/^(?:make (?:it|the answer) (?:shorter|longer|clearer)|shorten it|rewrite it|revise it|сделай (?:его |это |ответ )?(?:короче|длиннее|понятнее)|сократи (?:его|ответ|текст)|перепиши (?:его|это|ответ)|қысқарт|қысқаша жаз|қайта жаз)$/u.test(q))return true;
     if(helperLanguageRevision(q,kind))return true;
     // Presentation changes must not be mistaken for a new source to translate.
-    if(kind==="document"&&/^(?:(?:make it|make the document|rewrite it in|limit it to) (?:about |at most |exactly )?[1-9]\d{0,3} words|(?:сделай|сократи|перепиши) (?:его |текст |документ )?(?:до |на |примерно )?[1-9]\d{0,3} (?:слов|слова|слово)|[1-9]\d{0,3} сөзге (?:қысқарт|дейін қысқарт)|make it more formal|make it less formal|use bullet points|remove the headings|сделай официальнее|сделай менее официальным|оформи списком|убери заголовки|ресми түрде жаз|тізім түрінде жаз|add a signature field|remove the signature field|correct spelling in the document|make the document more concise|добавь поле для подписи|убери поле для подписи|исправь орфографию в документе|сделай документ лаконичнее|қол қою орнын қос|қол қою орнын алып таста|құжаттағы емле қателерін түзет|keep the headings|remove duplicate sentences|сохрани заголовки|убери повторяющиеся предложения|тақырыптарды сақта|қайталанатын сөйлемдерді алып таста)$/u.test(q))return true;
-    if(kind==="programming"&&/^(?:add comments to the code|remove comments from the code|explain the code step by step|добавь комментарии в код|убери комментарии из кода|объясни код пошагово|кодқа түсініктеме қос|кодты қадамдап түсіндір|add error handling to the code|add tests for the code|fix syntax errors in the code|добавь обработку ошибок в код|добавь тесты для кода|исправь синтаксические ошибки в коде|кодқа қате өңдеуді қос|кодқа тест қос|кодтағы синтаксистік қателерді түзет|add type annotations to the code|explain the errors in the code|добавь аннотации типов в код|объясни ошибки в коде|кодқа тип аннотацияларын қос|кодтағы қателерді түсіндір)$/u.test(q))return true;
-    if(kind==="translation"&&/^(?:preserve the original formatting|keep the original line breaks|make the translation more natural|сохрани исходное форматирование|сохрани переносы строк|сделай перевод естественнее|бастапқы пішімді сақта|аударманы табиғи ет|make the translation more formal|make the translation less formal|use a literal translation|correct typos in the translation|сделай перевод официальнее|сделай перевод менее официальным|переведи дословно|исправь опечатки в переводе|аударманы ресми ет|сөзбе-сөз аудар|аудармадағы қателерді түзет|preserve the original names|preserve the original punctuation|сохрани исходные имена|сохрани исходную пунктуацию|бастапқы есімдерді сақта|бастапқы тыныс белгілерін сақта)$/u.test(q))return true;
+    if(kind==="document"&&/^(?:(?:make it|make the document|rewrite it in|limit it to) (?:about |at most |exactly )?[1-9]\d{0,3} words|(?:сделай|сократи|перепиши) (?:его |текст |документ )?(?:до |на |примерно )?[1-9]\d{0,3} (?:слов|слова|слово)|[1-9]\d{0,3} сөзге (?:қысқарт|дейін қысқарт)|make it more formal|make it less formal|use bullet points|remove the headings|сделай официальнее|сделай менее официальным|оформи списком|убери заголовки|ресми түрде жаз|тізім түрінде жаз|add a signature field|remove the signature field|correct spelling in the document|make the document more concise|добавь поле для подписи|убери поле для подписи|исправь орфографию в документе|сделай документ лаконичнее|қол қою орнын қос|қол қою орнын алып таста|құжаттағы емле қателерін түзет|keep the headings|remove duplicate sentences|сохрани заголовки|убери повторяющиеся предложения|тақырыптарды сақта|қайталанатын сөйлемдерді алып таста|add a table of contents|remove the introduction|добавь оглавление|убери вступление|мазмұнын қос|кіріспені алып таста)$/u.test(q))return true;
+    if(kind==="programming"&&/^(?:add comments to the code|remove comments from the code|explain the code step by step|добавь комментарии в код|убери комментарии из кода|объясни код пошагово|кодқа түсініктеме қос|кодты қадамдап түсіндір|add error handling to the code|add tests for the code|fix syntax errors in the code|добавь обработку ошибок в код|добавь тесты для кода|исправь синтаксические ошибки в коде|кодқа қате өңдеуді қос|кодқа тест қос|кодтағы синтаксистік қателерді түзет|add type annotations to the code|explain the errors in the code|добавь аннотации типов в код|объясни ошибки в коде|кодқа тип аннотацияларын қос|кодтағы қателерді түсіндір|add input validation to the code|simplify the code without changing behavior|добавь проверку входных данных в код|упрости код без изменения поведения|кодқа кіріс деректерін тексеруді қос|кодтың жұмысын өзгертпей жеңілдет)$/u.test(q))return true;
+    if(kind==="translation"&&/^(?:preserve the original formatting|keep the original line breaks|make the translation more natural|сохрани исходное форматирование|сохрани переносы строк|сделай перевод естественнее|бастапқы пішімді сақта|аударманы табиғи ет|make the translation more formal|make the translation less formal|use a literal translation|correct typos in the translation|сделай перевод официальнее|сделай перевод менее официальным|переведи дословно|исправь опечатки в переводе|аударманы ресми ет|сөзбе-сөз аудар|аудармадағы қателерді түзет|preserve the original names|preserve the original punctuation|сохрани исходные имена|сохрани исходную пунктуацию|бастапқы есімдерді сақта|бастапқы тыныс белгілерін сақта|preserve the original numbers|preserve the original urls|сохрани исходные числа|сохрани исходные ссылки|бастапқы сандарды сақта|бастапқы сілтемелерді сақта)$/u.test(q))return true;
     const patterns={
       translation:/^(?:correct the translation|revise the translation|fix the translation|исправь перевод|уточни перевод|отредактируй перевод|аударманы түзет|аударманы қысқарт)$/u,
       document:/^(?:revise the document|edit the document|shorten the document|отредактируй документ|исправь документ|сократи документ|құжатты түзет|құжатты қысқарт)$/u,
@@ -1300,7 +1305,9 @@
         }
         else{
           retryAnswerId=replaceId;
-          showStatus(data?.message||"Ответ ИИ сейчас недоступен. Попробуйте позже.",false,true);
+          const message=typeof data?.message==="string"&&data.message.trim()&&data.message.length<=2000
+            ?data.message:"Ответ ИИ сейчас недоступен. Попробуйте позже.";
+          showStatus(message,false,true);
         }
         window.KazInternalSettings?.notify("failed");
         return;
@@ -1843,7 +1850,7 @@
     if(action==="retry-request"){
       if(composerComposing){$("#messageInput").focus();return}
       if(abort){notify("Дождитесь завершения текущего запроса.");return}
-      const fromRetryButton=document.activeElement?.id==="sessionRetry";
+      const fromRetryButton=document.activeElement?.id==="sessionRetry"||details.trigger?.id==="sessionRetry";
       const c=selected(),last=c?.messages.at(-1);
       if(last?.role==="user"){showStatus("");runAI(c)}
       else if(last?.role==="assistant"&&last.id===retryAnswerId){
@@ -1854,7 +1861,8 @@
       // At this point runAI has synchronously opened Stop for an active request.
       if(fromRetryButton){
         if(abort&&!$("#sessionStop").hidden)$("#sessionStop").focus();
-        else if(!$("#sessionRetry").hidden)$("#sessionRetry").focus();
+        else if(!$("#sessionRetry").hidden&&!$("#sessionRetry").disabled)$("#sessionRetry").focus();
+        else $("#messageInput").focus({preventScroll:true});
       }
       return;
     }

@@ -1513,3 +1513,18 @@ test('direct text tool revisions need the latest completed result before spendin
   assert.equal((await worker.fetch(post({...good,messages}),env)).status,200);
   assert.equal(calls.length,1);
 });
+
+test('explicit text tool refinements preserve the intended mode and context',async()=>{
+  const cases=[
+    ['Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.','Preserve the original URLs.','РЕЖИМ ПЕРЕВОДА'],
+    ['Help with programming. Ask for missing details. Explain simply and format code clearly. Task:','Simplify the code without changing behavior.','РЕЖИМ ПРОГРАММИРОВАНИЯ'],
+    ['Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:','Add a table of contents.','РЕЖИМ ДОКУМЕНТА']
+  ];
+  for(const [header,edit,mode] of cases){
+    const {env,calls}=envWithAI(async()=>({output_text:'Updated result'}));
+    const messages=[{role:'user',content:header+'\n\nOriginal source'},{role:'assistant',content:'Previous result'},{role:'user',content:edit}];
+    assert.equal((await worker.fetch(post({...good,messages}),env)).status,200);
+    assert.match(calls[0][1].input[0].content,new RegExp(mode));
+    assert.deepEqual(calls[0][1].input.slice(1),messages);
+  }
+});

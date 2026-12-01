@@ -3498,3 +3498,33 @@ test('Arabic settings text stays at the original physical alignment without movi
     assert.equal(await page.locator('#messageInput').inputValue(),'مرحبا Kaz AI 123');
   });
 });
+
+test('malformed API error messages cannot corrupt status and retry is disabled during composition',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    let calls=0;
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!=='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      calls++;
+      return route.fulfill(calls===1?{status:503,contentType:'application/json',body:JSON.stringify({code:'AI_UNAVAILABLE',message:{invalid:true}})}
+        :{status:200,contentType:'application/json',body:JSON.stringify({text:'Recovered answer'})});
+    });
+    await page.goto('https://kaz-ai.test/');
+    const input=page.locator('#messageInput'),retry=page.locator('#sessionRetry');
+    await input.fill('Test request');await page.locator('#sendButton').click();
+    await retry.waitFor({state:'visible'});
+    assert.doesNotMatch(await page.locator('#statusBanner').innerText(),/\[object Object\]/);
+    await input.fill('مرحبا Kaz AI');
+    await input.dispatchEvent('compositionstart');
+    assert.equal(await retry.isDisabled(),true);
+    await retry.dispatchEvent('click');
+    assert.equal(calls,1);
+    assert.equal(await input.inputValue(),'مرحبا Kaz AI');
+    await input.dispatchEvent('compositionend');
+    assert.equal(await retry.isEnabled(),true);
+    await retry.click();
+    await page.waitForFunction(()=>document.querySelector('#chatMessages')?.textContent.includes('Recovered answer'));
+    assert.equal(calls,2);
+    assert.equal(await input.inputValue(),'مرحبا Kaz AI');
+  });
+});

@@ -3583,3 +3583,55 @@ test('non-object stream packet cannot be followed by an apparently successful sa
     assert.equal(await page.locator('.session-stream-interrupted').count(),0);
   });
 });
+
+
+test('invalid progress after final does not replace a complete rated answer',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    let calls=0;
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!=='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      calls++;
+      if(calls===1)return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:'Original result'})});
+      const body='event: final\ndata: {"text":"Unconfirmed replacement"}\n\nevent: progress\ndata: {"message":"Unexpected late status"}\n\nevent: done\ndata: {}\n\n';
+      return route.fulfill({status:200,contentType:'text/event-stream',body});
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('Question');await page.locator('#sendButton').click();
+    const down=page.locator('#chatMessages [data-session="rate-down"]');await down.click();
+    await page.locator('.sidebar [data-screen="tools"]').click();
+    await page.locator('#toolGroups [data-feature="tool-13"]').click();
+    assert.equal(await down.evaluate(el=>el===document.activeElement),true);
+    await page.locator('#chatMessages [data-session="retry-answer"]').click();
+    await page.locator('#sessionRetry').waitFor({state:'visible'});
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+    assert.equal(await down.getAttribute('aria-pressed'),'true');
+    assert.match(await page.locator('#chatMessages').innerText(),/Original result/);
+    assert.equal(await page.locator('.session-stream-interrupted').isVisible(),true);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),2);
+  });
+});
+
+test('leaving a temporary conversation drops its text and rating before a new normal request',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8'),requests=[];
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!=='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      requests.push(route.request().postDataJSON());
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:'Result '+requests.length})});
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('.sidebar [data-screen="settings"]').click();
+    await page.locator('#sessionTemporary').check();
+    await page.locator('#messageInput').fill('Private example');await page.locator('#sendButton').click();
+    await page.locator('#chatMessages [data-session="rate-up"]').click();
+    await page.evaluate(()=>{window.privateMessagesForTest=state.chat});
+    await page.evaluate(()=>newChat());
+    assert.equal(await page.evaluate(()=>window.privateMessagesForTest.length),0);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
+    await page.locator('#messageInput').fill('Normal example');await page.locator('#sendButton').click();
+    await page.locator('#chatMessages [data-session="rate-up"]').waitFor();
+    assert.equal(await page.locator('#chatMessages [data-session="rate-up"]').getAttribute('aria-pressed'),'false');
+    assert.deepEqual(requests[1].messages,[{role:'user',content:'Normal example'}]);
+  });
+});

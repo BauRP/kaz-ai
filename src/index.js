@@ -314,13 +314,13 @@ const revisionLanguages=new Set([
   "english","russian","kazakh","portuguese","spanish","french","arabic","chinese","korean","japanese","german","italian","turkish","polish","hindi","vietnamese","indonesian",
   "английский","русский","казахский","португальский","испанский","французский","арабский","китайский","корейский","японский","немецкий","итальянский","турецкий","польский","хинди","вьетнамский","индонезийский",
   "ағылшын","орыс","қазақ","португал","испан","француз","араб","қытай","корей","жапон","неміс","итальян","түрік","поляк","хинди","вьетнам","индонезия",
-  "español","français","deutsch","português","italiano","türkçe","polski","العربية","عربي","الإنجليزية","الروسية","الكازاخية","الفرنسية","الإسبانية","الألمانية","الصينية","اليابانية","الكورية","البرتغالية","الإيطالية","التركية","البولندية","الهندية","الفيتنامية","الإندونيسية","中文","日本語","한국어","हिन्दी","tiếng việt","bahasa indonesia","қазақ тілі","қазақша"
+  "español","français","deutsch","português","italiano","türkçe","polski","العربية","عربي","الإنجليزية","الروسية","الكازاخية","الفرنسية","الإسبانية","الألمانية","الصينية","اليابانية","الكورية","البرتغالية","الإيطالية","التركية","البولندية","الهندية","الفيتنامية","الإندونيسية","中文","日本語","한국어","हिन्दी","tiếng việt","bahasa indonesia","қазақ тілі","қазақша","inglês","russo","cazaque","espanhol","francês","alemão","inglés","ruso","kazajo","francés","alemán","anglais","russe","kazakh","espagnol","allemand","englisch","russisch","kasachisch","spanisch","französisch","inglese","kazako","spagnolo","francese","tedesco","ingilizce","rusça","kazakça","almanca","angielski","rosyjski","kazachski","angielsku","rosyjsku","kazachsku","polsku","英语","俄语","哈萨克语","法语","西班牙语","英語","ロシア語","カザフ語","フランス語","영어","러시아어","카자흐어","프랑스어","अंग्रेज़ी","अंग्रेजी","रूसी","कज़ाख","tiếng anh","tiếng nga","tiếng pháp","inggris","rusia","kazakh","indonesia"
 ]);
 function helperLanguageRevision(q,kind){
   const patterns={
-    translation:[/^(?:translate (?:it|the (?:original )?text) into|translate into) (.+?)(?: instead)?$/u,/^(?:теперь )?переведи (?:(?:его|это|исходный текст) )?на (.+?)(?: язык)?$/u,/^(?:енді )?(.+?) тіліне аудар$/u,/^(?:ترجم النص|ترجم هذا النص|ترجمه|ترجم) إلى (.+)$/u,/^(?:traduce el texto|tradúcelo|traduce) al (.+)$/u,/^(?:traduis le texte|traduis-le|traduis) en (.+)$/u,/^(?:übersetze den text|übersetze ihn|übersetze) (?:ins|auf) (.+)$/u],
-    document:[/^(?:rewrite|edit|write) the document in (.+?)(?: instead)?$/u,/^(?:перепиши|напиши) документ на (.+?)(?: языке)?$/u,/^құжатты (.+?) тілінде жаз$/u,/^(?:أعد كتابة|اكتب) المستند (?:باللغة |ب)(.+)$/u,/^(?:reescribe|escribe) el documento en (.+)$/u,/^(?:réécris|écris) le document en (.+)$/u,/^schreibe das dokument auf (.+)$/u],
-    programming:[/^explain the code in (.+?)(?: instead)?$/u,/^объясни код на (.+?)(?: языке)?$/u,/^кодты (.+?) тілінде түсіндір$/u,/^اشرح (?:الكود|الشفرة) (?:باللغة |ب)(.+)$/u,/^explica el código en (.+)$/u,/^explique le code en (.+)$/u,/^erkläre den code auf (.+)$/u]
+    translation:[/^(?:translate (?:it|the (?:original )?text) into|translate into) (.+?)(?: instead)?$/u,/^(?:теперь )?переведи (?:(?:его|это|исходный текст) )?на (.+?)(?: язык)?$/u,/^(?:енді )?(.+?) тіліне аудар$/u,/^(?:ترجم النص|ترجم هذا النص|ترجمه|ترجم) إلى (.+)$/u,/^(?:traduce el texto|tradúcelo|traduce) al (.+)$/u,/^(?:traduis le texte|traduis-le|traduis) en (.+)$/u,/^(?:übersetze den text|übersetze ihn|übersetze) (?:ins|auf) (.+)$/u,/^(?:traduz|traduza) (?:o texto|isto) (?:para o |para )(.+)$/u,/^traduci (?:il testo|questo) in (.+)$/u,/^metni (.+?) diline çevir$/u,/^przetłumacz (?:tekst|to) na (.+)$/u,/^把(?:原文|这段文字)翻译成\s*(.+)$/u,/^(?:原文|この文章)を\s*(.+?)に翻訳して$/u,/^(?:원문|이 글)을\s*(.+?)(?:으)?로 번역해(?: 줘| 주세요)?$/u,/^(?:मूल पाठ|इस पाठ) का (.+?) में अनुवाद करो$/u,/^dịch (?:văn bản|đoạn văn) sang (.+)$/u,/^terjemahkan (?:teks|teks asli) ke (?:bahasa )?(.+)$/u],
+    document:[/^(?:rewrite|edit|write) the document in (.+?)(?: instead)?$/u,/^(?:перепиши|напиши) документ на (.+?)(?: языке)?$/u,/^құжатты (.+?) тілінде жаз$/u,/^(?:أعد كتابة|اكتب) المستند (?:باللغة |ب)(.+)$/u,/^(?:reescribe|escribe) el documento en (.+)$/u,/^(?:réécris|écris) le document en (.+)$/u,/^schreibe das dokument auf (.+)$/u,/^(?:reescreva|escreva) o documento em (.+)$/u,/^(?:riscrivi|scrivi) il documento in (.+)$/u,/^belgeyi (.+?) dilinde yaz$/u,/^napisz dokument po (.+)$/u,/^用\s*(.+?)\s*(?:重写|写)文档$/u,/^文書を\s*(.+?)で書き直して$/u,/^문서를\s*(.+?)(?:으)?로 다시 써(?: 줘| 주세요)?$/u,/^दस्तावेज़ (.+?) में लिखो$/u,/^viết lại tài liệu bằng (.+)$/u,/^tulis ulang dokumen dalam (?:bahasa )?(.+)$/u],
+    programming:[/^explain the code in (.+?)(?: instead)?$/u,/^объясни код на (.+?)(?: языке)?$/u,/^кодты (.+?) тілінде түсіндір$/u,/^اشرح (?:الكود|الشفرة) (?:باللغة |ب)(.+)$/u,/^explica el código en (.+)$/u,/^explique le code en (.+)$/u,/^erkläre den code auf (.+)$/u,/^explique o código em (.+)$/u,/^spiega il codice in (.+)$/u,/^kodu (.+?) dilinde açıkla$/u,/^wyjaśnij kod po (.+)$/u,/^用\s*(.+?)\s*解释代码$/u,/^コードを\s*(.+?)で説明して$/u,/^코드를\s*(.+?)(?:으)?로 설명해(?: 줘| 주세요)?$/u,/^कोड को (.+?) में समझाओ$/u,/^giải thích mã bằng (.+)$/u,/^jelaskan kode dalam (?:bahasa )?(.+)$/u]
   };
   // Russian prepositional forms are explicit, not a wildcard.
   const russianCases={"английском":"английский","русском":"русский","казахском":"казахский","португальском":"португальский","испанском":"испанский","французском":"французский","арабском":"арабский","китайском":"китайский","корейском":"корейский","японском":"японский","немецком":"немецкий","итальянском":"итальянский","турецком":"турецкий","польском":"польский","вьетнамском":"вьетнамский","индонезийском":"индонезийский"};
@@ -331,7 +331,7 @@ function helperLanguageRevision(q,kind){
   });
 }
 function isHelperRevision(question,kind){
-  const q=String(question||"").trim().replace(/\s+/gu," ").replace(/[.!?。؟！]+$/u,"").toLowerCase();
+  const q=String(question||"").normalize("NFC").trim().replace(/\s+/gu," ").replace(/[.!?。؟！।]+$/u,"").toLowerCase();
   if(/^(?:make (?:it|the answer) (?:shorter|longer|clearer)|shorten it|rewrite it|revise it|сделай (?:его |это |ответ )?(?:короче|длиннее|понятнее)|сократи (?:его|ответ|текст)|перепиши (?:его|это|ответ)|қысқарт|қысқаша жаз|қайта жаз)$/u.test(q))return true;
   if(helperLanguageRevision(q,kind))return true;
   // Presentation changes must not be mistaken for a new source to translate.
@@ -361,7 +361,7 @@ function missingHelperResult(messages){
   if(latest?.role!=="user"||helperKind(latest.content))return false;
   const mode=resolveHelperMode(messages);
   if(!mode)return false;
-  const normalized=latest.content.trim().replace(/\s+/gu," ").replace(/[.!?。؟！]+$/u,"").toLowerCase();
+  const normalized=latest.content.normalize("NFC").trim().replace(/\s+/gu," ").replace(/[.!?。؟！।]+$/u,"").toLowerCase();
   // A language-only revision can be generated from the original source.
   // Other edits need the immediately preceding completed answer, not an
   // older answer from before an unsuccessful revision.

@@ -1543,3 +1543,166 @@ test('native language refinements keep text tool context in client-compatible mo
     assert.deepEqual(calls[0][1].input.slice(1),messages);
   }
 });
+
+
+test('remaining native interface languages preserve explicit text tool refinements',async()=>{
+  const cases=[
+  [
+    "Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",
+    "Traduza o texto para o inglês.",
+    "РЕЖИМ ПЕРЕВОДА"
+  ],
+  [
+    "Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",
+    "Reescreva o documento em português.",
+    "РЕЖИМ ДОКУМЕНТА"
+  ],
+  [
+    "Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",
+    "Explique o código em português.",
+    "РЕЖИМ ПРОГРАММИРОВАНИЯ"
+  ],
+  [
+    "Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",
+    "Traduci il testo in italiano.",
+    "РЕЖИМ ПЕРЕВОДА"
+  ],
+  [
+    "Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",
+    "Riscrivi il documento in italiano.",
+    "РЕЖИМ ДОКУМЕНТА"
+  ],
+  [
+    "Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",
+    "Spiega il codice in italiano.",
+    "РЕЖИМ ПРОГРАММИРОВАНИЯ"
+  ],
+  [
+    "Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",
+    "Metni Türkçe diline çevir.",
+    "РЕЖИМ ПЕРЕВОДА"
+  ],
+  [
+    "Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",
+    "Belgeyi Türkçe dilinde yaz.",
+    "РЕЖИМ ДОКУМЕНТА"
+  ],
+  [
+    "Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",
+    "Kodu Türkçe dilinde açıkla.",
+    "РЕЖИМ ПРОГРАММИРОВАНИЯ"
+  ],
+  [
+    "Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",
+    "Przetłumacz tekst na angielski.",
+    "РЕЖИМ ПЕРЕВОДА"
+  ],
+  [
+    "Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",
+    "Napisz dokument po angielsku.",
+    "РЕЖИМ ДОКУМЕНТА"
+  ],
+  [
+    "Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",
+    "Wyjaśnij kod po polsku.",
+    "РЕЖИМ ПРОГРАММИРОВАНИЯ"
+  ],
+  [
+    "Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",
+    "把原文翻译成英语。",
+    "РЕЖИМ ПЕРЕВОДА"
+  ],
+  [
+    "Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",
+    "用中文重写文档。",
+    "РЕЖИМ ДОКУМЕНТА"
+  ],
+  [
+    "Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",
+    "用中文解释代码。",
+    "РЕЖИМ ПРОГРАММИРОВАНИЯ"
+  ],
+  [
+    "Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",
+    "原文を日本語に翻訳して。",
+    "РЕЖИМ ПЕРЕВОДА"
+  ],
+  [
+    "Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",
+    "文書を日本語で書き直して。",
+    "РЕЖИМ ДОКУМЕНТА"
+  ],
+  [
+    "Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",
+    "コードを日本語で説明して。",
+    "РЕЖИМ ПРОГРАММИРОВАНИЯ"
+  ],
+  [
+    "Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",
+    "원문을 영어로 번역해 줘.",
+    "РЕЖИМ ПЕРЕВОДА"
+  ],
+  [
+    "Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",
+    "문서를 한국어로 다시 써 줘.",
+    "РЕЖИМ ДОКУМЕНТА"
+  ],
+  [
+    "Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",
+    "코드를 한국어로 설명해 주세요.",
+    "РЕЖИМ ПРОГРАММИРОВАНИЯ"
+  ],
+  [
+    "Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",
+    "मूल पाठ का हिन्दी में अनुवाद करो।",
+    "РЕЖИМ ПЕРЕВОДА"
+  ],
+  [
+    "Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",
+    "दस्तावेज़ हिन्दी में लिखो।",
+    "РЕЖИМ ДОКУМЕНТА"
+  ],
+  [
+    "Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",
+    "कोड को हिन्दी में समझाओ।",
+    "РЕЖИМ ПРОГРАММИРОВАНИЯ"
+  ],
+  [
+    "Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",
+    "Dịch văn bản sang tiếng Việt.",
+    "РЕЖИМ ПЕРЕВОДА"
+  ],
+  [
+    "Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",
+    "Viết lại tài liệu bằng tiếng Việt.",
+    "РЕЖИМ ДОКУМЕНТА"
+  ],
+  [
+    "Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",
+    "Giải thích mã bằng tiếng Việt.",
+    "РЕЖИМ ПРОГРАММИРОВАНИЯ"
+  ],
+  [
+    "Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",
+    "Terjemahkan teks ke bahasa Inggris.",
+    "РЕЖИМ ПЕРЕВОДА"
+  ],
+  [
+    "Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",
+    "Tulis ulang dokumen dalam bahasa Indonesia.",
+    "РЕЖИМ ДОКУМЕНТА"
+  ],
+  [
+    "Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",
+    "Jelaskan kode dalam bahasa Indonesia.",
+    "РЕЖИМ ПРОГРАММИРОВАНИЯ"
+  ]
+];
+  for(const [header,edit,mode] of cases){
+    const {env,calls}=envWithAI(async()=>({output_text:'Updated result'}));
+    const messages=[{role:'user',content:header+'\n\nOriginal source'},{role:'user',content:edit.normalize('NFD')}];
+    assert.equal((await worker.fetch(post({...good,messages}),env)).status,200,edit);
+    assert.match(calls[0][1].input[0].content,new RegExp(mode),edit);
+    assert.deepEqual(calls[0][1].input.slice(1),messages);
+  }
+});

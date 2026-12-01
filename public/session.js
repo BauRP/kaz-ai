@@ -309,10 +309,11 @@
       return false;
     }finally{link?.remove()}
   }
-  function openDialog(title,paragraph="",build){
+  function openDialog(title,paragraph="",build,kind=""){
     modalReturn=document.activeElement;
     const overlay=$("#sessionOverlay");const titleEl=$("#sessionTitle"),body=$("#sessionBody");
     refreshSessionDialog=()=>{};
+    overlay.dataset.dialog=kind;
     titleEl.textContent=title;body.replaceChildren();
     if(paragraph)body.append(make("p","session-help",paragraph));
     if(build)build(body);
@@ -324,7 +325,7 @@
   function closeDialog(){
     const previous=modalReturn;
     const overlay=$("#sessionOverlay");
-    overlay.hidden=true;refreshSessionDialog=()=>{};
+    overlay.hidden=true;delete overlay.dataset.dialog;refreshSessionDialog=()=>{};
     $("#sessionBody").replaceChildren();
     $("#sessionTitle").textContent="";
     // Editing chats/projects rebuilds their buttons. Restore focus to the same
@@ -1840,7 +1841,7 @@
           if(!event.isComposing&&event.keyCode!==229&&event.key==="Enter"&&(event.ctrlKey||event.metaKey)&&!event.altKey){event.preventDefault();save.click()}
         });
         body.append(save);
-      });return;
+      },"instructions");return;
     }
     if(action==="calc"){showCalculator();return}
   }

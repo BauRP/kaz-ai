@@ -927,3 +927,26 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .session-chat-row .session-chat-ops{min-width:0;max-width:100%}
 .session-chat-row .session-chat-ops .session-button{white-space:normal;overflow-wrap:anywhere}
 .session-message-actions .session-button:focus-visible,.session-chat-ops .session-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* The personal-instructions editor needs a writing area, not a small prompt.
+   Scope this layout to that dialog; all other session dialogs stay unchanged. */
+.session-overlay[data-dialog="instructions"] .session-dialog{
+  width:min(100%,840px);
+  max-height:min(92dvh,calc(100dvh - 40px));
+}
+.session-overlay[data-dialog="instructions"] .session-textarea{
+  height:clamp(260px,36dvh,380px);
+  min-height:260px;
+  max-height:none;
+  line-height:1.55;
+  overflow:auto;
+  resize:vertical;
+}
+@media(max-width:600px){
+  .session-overlay[data-dialog="instructions"] .session-dialog{max-height:calc(100dvh - 24px);padding:20px 16px}
+  .session-overlay[data-dialog="instructions"] .session-textarea{height:clamp(200px,42dvh,320px);min-height:180px}
+}
+@media(max-height:560px){
+  .session-overlay[data-dialog="instructions"] .session-dialog{max-height:calc(100dvh - 16px);padding:clamp(12px,3vh,22px);overscroll-behavior:contain}
+  .session-overlay[data-dialog="instructions"] .session-textarea{height:clamp(120px,40dvh,224px);min-height:120px}
+}

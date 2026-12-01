@@ -3217,3 +3217,35 @@ test('rating controls show localized labels and retain local selection after lan
     assert.equal(await down.getAttribute('aria-pressed'),'false');
   });
 });
+
+test('personal instructions use a spacious editor and keep other session dialogs compact',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    const tool=page.locator('#toolGroups [data-feature="tool-40"]');
+    await tool.click();
+    const overlay=page.locator('#sessionOverlay'),dialog=overlay.locator('.session-dialog'),field=dialog.locator('textarea');
+    const desktop=await field.boundingBox(),desktopDialog=await dialog.boundingBox();
+    assert.ok(desktopDialog.width>=800,'Wide personal instructions dialog');
+    assert.ok(desktop.width>=730&&desktop.height>=280,'Spacious writing area: '+JSON.stringify(desktop));
+    assert.equal(await field.getAttribute('maxlength'),'2000');
+    const draft=Array.from({length:22},(_,n)=>'Instruction '+(n+1)+': preserve the original text.').join('\n');
+    await field.fill(draft);
+    for(const size of [{width:390,height:844},{width:800,height:390},{width:1024,height:500}]){
+      await page.setViewportSize(size);
+      await page.waitForFunction(({width,height})=>innerWidth===width&&innerHeight===height,size);
+      const bounds=await dialog.boundingBox(),editor=await field.boundingBox();
+      assert.ok(bounds.x>=-1&&bounds.y>=-1&&bounds.x+bounds.width<=size.width+1&&bounds.y+bounds.height<=size.height+1,JSON.stringify({size,bounds}));
+      assert.ok(editor.width>240&&editor.height>=120,JSON.stringify({size,editor}));
+      assert.equal(await field.inputValue(),draft);
+    }
+    await dialog.locator('[data-session="dialog-save"]').click();
+    assert.equal(await overlay.isHidden(),true);
+    await page.setViewportSize({width:1280,height:820});
+    await tool.click();
+    assert.equal(await field.inputValue(),draft);
+    await page.locator('#sessionClose').click();
+    await page.locator('#toolGroups [data-feature="tool-22"]').click();
+    assert.ok((await dialog.boundingBox()).width<=461,'Translation dialog keeps its original width');
+    assert.notEqual(await overlay.getAttribute('data-dialog'),'instructions');
+  });
+});

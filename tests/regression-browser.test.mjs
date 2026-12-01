@@ -2205,7 +2205,7 @@ test('text tools import a UTF-8 file locally without replacing existing text',as
       await page.waitForFunction(()=>document.querySelector('#toast')?.textContent==='Текстовый файл пуст.');
       assert.equal(await field.inputValue(),'');
       await picker.setInputFiles({name:'file.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nExample')});
-      await page.waitForFunction(()=>document.querySelector('#toast')?.textContent==='Не удалось прочитать текстовый файл UTF-8.');
+      await page.waitForFunction(()=>document.querySelector('#toast')?.textContent==='Не удалось прочитать текстовый файл UTF-8 или UTF-16 с BOM.');
       assert.equal(await field.inputValue(),'');
       await picker.setInputFiles({name:'source.txt',mimeType:'text/plain',buffer:Buffer.from(original,'utf8')});
       await page.waitForFunction(value=>document.querySelector('#sessionBody textarea')?.value===value,original);
@@ -3700,5 +3700,63 @@ test('model access and availability errors keep distinct retryable messages',asy
     assert.match(await page.locator('#statusBanner').innerText(),/does not permit/);
     await retry.click();await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&document.querySelector('#statusBanner').textContent.includes('currently unavailable'));
     assert.equal(calls,2);
+  });
+});
+
+
+test('all three text tools import BOM-marked UTF-16 without sending or losing source text',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    const value='  Қазақша / 日本語 / code\n';
+    const little=Buffer.from(value,'utf16le');
+    const big=Buffer.from(little).swap16();
+    for(const id of [22,23,24]){
+      await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click();
+      const field=page.locator('#sessionBody textarea'),picker=page.locator('#sessionBody input[type="file"]');
+      for(const bytes of [Buffer.concat([Buffer.from([255,254]),little]),Buffer.concat([Buffer.from([254,255]),big])]){
+        await field.fill('');
+        await picker.setInputFiles({name:'source.txt',mimeType:'text/plain',buffer:bytes});
+        await page.waitForFunction(v=>document.querySelector('#sessionBody textarea')?.value===v,value);
+        assert.equal(await page.locator('#messageInput').inputValue(),'');
+      }
+      await field.fill('');
+      await picker.setInputFiles({name:'invalid.txt',mimeType:'text/plain',buffer:Buffer.from([255,254,0,0,65,0,0,0])});
+      await page.waitForFunction(()=>!document.querySelector('#sessionHelperImportError').hidden);
+      assert.equal(await field.inputValue(),'');
+      await field.press('Escape');
+    }
+  });
+});
+
+test('keyboard rating navigation does not vote until explicit activation',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    await page.route('https://kaz-ai.test/**',route=>new URL(route.request().url()).pathname==='/api/chat'?route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:'Response'})}):route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.goto('https://kaz-ai.test/');await page.locator('#messageInput').fill('Question');await page.locator('#sendButton').click();
+    const up=page.locator('#chatMessages [data-session="rate-up"]'),down=page.locator('#chatMessages [data-session="rate-down"]');
+    await up.focus();await page.keyboard.press('ArrowRight');
+    assert.equal(await down.evaluate(el=>document.activeElement===el),true);
+    assert.equal(await down.getAttribute('aria-pressed'),'false');await page.keyboard.press('Space');
+    assert.equal(await down.getAttribute('aria-pressed'),'true');await page.keyboard.press('Home');
+    assert.equal(await up.evaluate(el=>document.activeElement===el),true);
+    assert.equal(await down.getAttribute('aria-pressed'),'true');
+    await page.evaluate(()=>selectLanguage('ja',true));
+    assert.equal(await page.locator('#chatMessages .session-message-actions').getAttribute('aria-label'),'回答の操作');
+  });
+});
+
+test('known JSON and SSE model errors use the same localized client status',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');let calls=0;
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!=='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      calls++;return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({code:'AI_MODEL_UNAVAILABLE',message:'Provider message',incidentId:'a1b2c3d4e5f6'})});
+    });
+    await page.goto('https://kaz-ai.test/');await page.evaluate(()=>selectLanguage('en',true));
+    await page.locator('#messageInput').fill('Question');await page.locator('#sendButton').click();await page.locator('#sessionRetry').waitFor();
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+    assert.match(await page.locator('#statusBanner').innerText(),/currently unavailable/);
+    assert.match(await page.locator('#statusBanner').innerText(),/a1b2c3d4e5f6/);
+    assert.equal(await page.evaluate(()=>window.KazSession.usageSnapshot().requestsFailed),1);assert.equal(calls,1);
   });
 });

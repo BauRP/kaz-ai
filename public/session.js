@@ -798,6 +798,7 @@
         if(message.localGreeting)return;
         appendAnswerEffort(bubble,message.effort);
         const actions=make("div","session-message-actions");
+        actions.setAttribute("role","group");actions.setAttribute("aria-label",uiText("Действия с ответом"));
         const up=button("👍","rate-up",message.id),down=button("👎","rate-down",message.id);
         if(message.rating==="up")up.classList.add("selected");
         if(message.rating==="down")down.classList.add("selected");
@@ -807,6 +808,12 @@
         up.setAttribute("aria-pressed",String(message.rating==="up"));
         down.setAttribute("aria-pressed",String(message.rating==="down"));
         actions.append(up,down);
+        // Arrow navigation changes focus, never the stored vote; Enter/Space keep native activation.
+        for(const control of [up,down])control.addEventListener("keydown",event=>{
+          if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.isComposing)return;
+          if(!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;
+          event.preventDefault();(event.key==="Home"?up:event.key==="End"?down:control===up?down:up).focus({preventScroll:true});
+        });
         const copy=button(uiText("Скопировать текст"),"copy-answer",message.id);
         actions.append(copy,button(uiText("Скачать ответ"),"download-answer",message.id));
         const retry=button(uiText("Повторить ответ"),"retry-answer",message.id);
@@ -1322,6 +1329,11 @@
             ? chat.messages.at(-1)?.id===replaceId
             : chat.messages.at(-1)?.role==="user";
           showStatus("Серверный ИИ ещё не настроен. Повторите запрос после настройки сервера.",false,Boolean(mayRetry));
+        }
+        else if(["AI_RESPONSE_INTERRUPTED","AI_PROVIDER_TIMEOUT","AI_STAGE_TIMEOUT","AI_PROVIDER_ABORTED","AI_CAPACITY_UNAVAILABLE","AI_PROVIDER_REQUEST_TOO_LARGE","AI_MODEL_ACCESS_DENIED","AI_MODEL_UNAVAILABLE","AI_MODEL_EMPTY","AI_EMPTY","AI_REVIEW_OUTPUT_LIMIT","AI_STREAM_FRAME_LIMIT","AI_UNAVAILABLE","AI_STREAM_INVALID","AI_OUTPUT_INCOMPLETE"].includes(data?.code)){
+          const error=new Error("AI request failed");error.code=data.code;
+          if(typeof data.incidentId==="string"&&/^[a-f0-9]{12}$/.test(data.incidentId))error.incidentId=data.incidentId;
+          throw error;
         }
         else{
           retryAnswerId=replaceId;
@@ -1991,7 +2003,15 @@
   }
   const compute=window.KazCalculator.compute;
 
-  // Read bounded UTF-8 text locally. No file is sent to the Worker by the picker.
+  // Identify supported Unicode text formats without guessing legacy or binary encodings.
+  function helperTextEncoding(bytes){
+    const b=new Uint8Array(bytes);
+    if(b.length>=4&&((b[0]===255&&b[1]===254&&b[2]===0&&b[3]===0)||(b[0]===0&&b[1]===0&&b[2]===254&&b[3]===255)))throw new Error("FILE_ENCODING");
+    if(b[0]===255&&b[1]===254)return "utf-16le";
+    if(b[0]===254&&b[1]===255)return "utf-16be";
+    return "utf-8";
+  }
+  // Read bounded Unicode text locally. No file is sent to the Worker by the picker.
   async function readHelperTextFile(file,limit){
     if(!file||!Number.isSafeInteger(file.size)||file.size<0||file.size>limit*4+3)
       throw new Error("FILE_SIZE");
@@ -2002,7 +2022,7 @@
     const bytes=await file.arrayBuffer();
     if(bytes.byteLength>limit*4+3)throw new Error("FILE_SIZE");
     let text;
-    try{text=new TextDecoder("utf-8",{fatal:true}).decode(bytes)}
+    try{text=new TextDecoder(helperTextEncoding(bytes),{fatal:true}).decode(bytes)}
     catch{throw new Error("FILE_ENCODING")}
     if(/[\x00-\x08\x0b\x0c\x0e-\x1f]/u.test(text)||/^%PDF-\d+\.\d+/u.test(text))throw new Error("FILE_ENCODING");
     // A textarea normalizes line endings; validate the same representation.
@@ -2169,6 +2189,7 @@
       const picker=make("input","session-helper-file");picker.type="file";picker.hidden=true;
       picker.accept="text/*,.txt,.md,.csv,.json,.xml,.html,.css,.js,.ts,.py,.java,.kt,.c,.cpp,.h,.hpp,.rs,.go,.sql,.sh,.yaml,.yml,.log";
       const importButton=make("button","session-button",uiText("Загрузить текстовый файл"));importButton.type="button";
+      picker.setAttribute("aria-label",uiText("Загрузить текстовый файл"));
       importButton.title=uiText("Можно также перетащить текстовый файл в поле.");
       body.append(picker,importButton);
       // File-reading feedback remains visible after the transient toast.
@@ -2184,6 +2205,7 @@
         if(!stillOwnsDraft())return;
         updateCapacity();updateClear();refreshDraftConflict();showImportError(importErrorKey);
         importButton.textContent=uiText("Загрузить текстовый файл");
+        picker.setAttribute("aria-label",uiText("Загрузить текстовый файл"));
         importButton.title=uiText("Можно также перетащить текстовый файл в поле.");
       };
       let revision=0,importSequence=0;
@@ -2211,7 +2233,7 @@
           notify("Текст загружен. Проверьте его перед отправкой.");
         }catch(error){
           if(stillOwnsDraft()&&sequence===importSequence&&revision===before){
-            const key=error?.message==="FILE_SIZE"?"Текстовый файл слишком большой.":error?.message==="FILE_EMPTY"?"Текстовый файл пуст.":"Не удалось прочитать текстовый файл UTF-8.";
+            const key=error?.message==="FILE_SIZE"?"Текстовый файл слишком большой.":error?.message==="FILE_EMPTY"?"Текстовый файл пуст.":"Не удалось прочитать текстовый файл UTF-8 или UTF-16 с BOM.";
             showImportError(key);notify(key);
           }
         }finally{if(importButton.isConnected&&sequence===importSequence)importButton.disabled=false}
@@ -2541,6 +2563,7 @@
     }
     // Merged settings text is owned by the i18n walker; do not replace its original labels.
     refreshExportSummary();refreshInstructionsSummary();refreshSessionDialog();
+    for(const group of document.querySelectorAll("#chatMessages .session-message-actions"))group.setAttribute("aria-label",uiText("Действия с ответом"));
     for(const [action,key] of [["rate-up","Положительная оценка ответа"],["rate-down","Отрицательная оценка ответа"]]){
       for(const control of document.querySelectorAll('#chatMessages [data-session="'+action+'"]')){
         control.setAttribute("aria-label",uiText(key));control.title=uiText(key);

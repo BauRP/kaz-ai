@@ -146,15 +146,17 @@
       vi:["Sao chép mã","Đã sao chép","Không khả dụng","Sao chép thất bại"],
       id:["Salin kode","Disalin","Tidak tersedia","Gagal menyalin"]
     })[window.KazI18n?.language||"ru"]||["Copy code","Copied","Unavailable","Copy failed"];
-    let copyState=0;
-    const refreshCopy=()=>{button.textContent=copyLabels()[copyState]};
+    let copyState=0,copyPending=false;
+    const refreshCopy=()=>{button.textContent=copyLabels()[copyState];button.setAttribute("aria-label",copyLabels()[copyState])};
     button.refreshCopyLabel=refreshCopy;
     refreshCopy();
     button.addEventListener("click",async()=>{
+      if(copyPending)return;
       if(!navigator.clipboard?.writeText){copyState=2;refreshCopy();return}
+      copyPending=true;button.setAttribute("aria-busy","true");
       try{await navigator.clipboard.writeText(value);copyState=1}
       catch{copyState=3}
-      refreshCopy();
+      finally{copyPending=false;button.removeAttribute("aria-busy");if(button.isConnected)refreshCopy()}
     });
     bar.append(title,button);
     if(closed&&typeof options.downloadCode==="function"){

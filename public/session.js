@@ -799,6 +799,7 @@
         appendAnswerEffort(bubble,message.effort);
         const actions=make("div","session-message-actions");
         actions.setAttribute("role","group");actions.setAttribute("aria-label",uiText("Действия с ответом"));
+        actions.setAttribute("aria-description",uiText("Оценки действуют только в этой вкладке."));
         const up=button("👍","rate-up",message.id),down=button("👎","rate-down",message.id);
         if(message.rating==="up")up.classList.add("selected");
         if(message.rating==="down")down.classList.add("selected");
@@ -1833,7 +1834,7 @@
       renderSessionProjects();renderHistory();
     });return}
     if(["download-answer","copy-answer","rate-up","rate-down","retry-answer"].includes(action)&&details.trigger){
-      if(!$("#chatMessages").contains(details.trigger)||details.trigger.dataset.id!==id)return;
+      if(state.screen!=="chat"||!$("#chatMessages").contains(details.trigger)||details.trigger.dataset.id!==id)return;
     }
     if(action==="download-answer"){
       const conversation=selected();
@@ -2191,7 +2192,7 @@
       picker.accept="text/*,.txt,.md,.csv,.json,.xml,.html,.css,.js,.ts,.py,.java,.kt,.c,.cpp,.h,.hpp,.rs,.go,.sql,.sh,.yaml,.yml,.log,.jsx,.tsx,.mjs,.cjs,.swift,.rb,.php,.dart,.lua,.r,.rkt,.scala,.groovy,.gradle,.toml,.ini,.ps1,.bat,.vue,.svelte,.scss,.sass,.less,.dockerfile,.mk,.tex,.tsv,.diff,.patch,.rst,.properties,.srt,.vtt";
       const importButton=make("button","session-button",uiText("Загрузить текстовый файл"));importButton.type="button";
       picker.setAttribute("aria-label",uiText("Загрузить текстовый файл"));
-      importButton.title=uiText("Можно также перетащить текстовый файл в поле.");
+      importButton.title=uiText("Можно перетащить или вставить текстовый файл из буфера обмена.");
       body.append(picker,importButton);
       // File-reading feedback remains visible after the transient toast.
       const importError=make("p","session-help session-name-error");importError.id="sessionHelperImportError";
@@ -2207,7 +2208,7 @@
         updateCapacity();updateClear();refreshDraftConflict();showImportError(importErrorKey);
         importButton.textContent=uiText("Загрузить текстовый файл");
         picker.setAttribute("aria-label",uiText("Загрузить текстовый файл"));
-        importButton.title=uiText("Можно также перетащить текстовый файл в поле.");
+        importButton.title=uiText("Можно перетащить или вставить текстовый файл из буфера обмена.");
       };
       let revision=0,importSequence=0;
       field.addEventListener("input",()=>revision++);
@@ -2218,7 +2219,7 @@
         if(field.value.length){showImportError("Сначала очистите поле текста.");notify("Сначала очистите поле текста.");field.focus();return}
         showImportError("");picker.click();
       });
-      // Both file selection and drag/drop use exactly the same bounded reader.
+      // File selection, drag/drop and file-only clipboard paste share one bounded reader.
       async function importFile(file){
         if(!file||!stillOwnsDraft()||composing)return;
         if(field.value.length){showImportError("Сначала очистите поле текста.");notify("Сначала очистите поле текста.");return}
@@ -2242,6 +2243,14 @@
       picker.addEventListener("change",()=>{
         const file=picker.files?.[0];picker.value="";
         void importFile(file);
+      });
+      field.addEventListener("paste",event=>{
+        const clipboard=event.clipboardData;
+        if(!clipboard?.files?.length||clipboard.getData("text/plain"))return;
+        event.preventDefault();
+        if(!stillOwnsDraft()||composing)return;
+        if(clipboard.files.length!==1){showImportError("Выберите один текстовый файл.");notify("Выберите один текстовый файл.");return}
+        void importFile(clipboard.files[0]);
       });
       field.addEventListener("dragover",event=>{
         if(Array.from(event.dataTransfer?.types||[]).includes("Files")){
@@ -2564,7 +2573,10 @@
     }
     // Merged settings text is owned by the i18n walker; do not replace its original labels.
     refreshExportSummary();refreshInstructionsSummary();refreshSessionDialog();
-    for(const group of document.querySelectorAll("#chatMessages .session-message-actions"))group.setAttribute("aria-label",uiText("Действия с ответом"));
+    for(const group of document.querySelectorAll("#chatMessages .session-message-actions")){
+      group.setAttribute("aria-label",uiText("Действия с ответом"));
+      group.setAttribute("aria-description",uiText("Оценки действуют только в этой вкладке."));
+    }
     for(const [action,key] of [["rate-up","Положительная оценка ответа"],["rate-down","Отрицательная оценка ответа"]]){
       for(const control of document.querySelectorAll('#chatMessages [data-session="'+action+'"]')){
         control.setAttribute("aria-label",uiText(key));control.title=uiText(key);

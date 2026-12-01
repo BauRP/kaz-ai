@@ -3804,3 +3804,55 @@ test('new supported source extensions download exact code without model-controll
     }
   });
 });
+
+
+test('all three text tools accept a file-only clipboard paste without overwriting or sending',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    for(const id of [22,23,24]){
+      await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click();
+      const field=page.locator('#sessionBody textarea');
+      const paste=values=>field.evaluate((el,values)=>{
+        const clipboard=new DataTransfer();
+        for(const value of values)clipboard.items.add(new File([value],'source.txt',{type:'text/plain'}));
+        return el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:clipboard}));
+      },values);
+      await paste(['one','two']);assert.equal(await field.inputValue(),'');
+      await paste(['  Source text\n']);await page.waitForFunction(()=>document.querySelector('#sessionBody textarea')?.value==='  Source text\n');
+      await paste(['Replacement']);assert.equal(await field.inputValue(),'  Source text\n');
+      assert.equal(await page.locator('#messageInput').inputValue(),'');
+      await field.press('Escape');
+    }
+  });
+});
+
+test('appearance controls use native labels without changing selected mode or colors',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="settings"]').click();await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();
+    await page.locator('input[name="innerMode"][value="light"]').check();await page.locator('#innerBg').fill('#224466');
+    for(const [locale,reset,background] of [['de','Erscheinungsbild zurücksetzen','Hintergrund'],['ja','外観をリセット','背景'],['ru','Сбросить оформление','Фон']]){
+      await page.evaluate(l=>selectLanguage(l,true),locale);
+      assert.equal(await page.locator('[data-is-action="reset-appearance"]').innerText(),reset);
+      assert.equal(await page.locator('#innerBg').getAttribute('aria-label'),background);
+      assert.equal(await page.locator('#innerBg').inputValue(),'#224466');
+      assert.equal(await page.locator('input[name="innerMode"][value="light"]').isChecked(),true);
+    }
+  });
+});
+
+test('rating controls expose local-only scope and ignore hidden transcript clicks',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');let calls=0;
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!=='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      calls++;return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:'Answer'})});
+    });
+    await page.goto('https://kaz-ai.test/');await page.locator('#messageInput').fill('Question');await page.locator('#sendButton').click();
+    const up=page.locator('#chatMessages [data-session="rate-up"]');await up.waitFor();
+    await page.evaluate(()=>selectLanguage('en',true));
+    assert.equal(await page.locator('#chatMessages .session-message-actions').getAttribute('aria-description'),'Ratings apply only to this tab.');
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    await up.evaluate(el=>el.click());assert.equal(await up.getAttribute('aria-pressed'),'false');
+    await page.locator('#toolGroups [data-feature="tool-13"]').click();await up.click();assert.equal(await up.getAttribute('aria-pressed'),'true');assert.equal(calls,1);
+  });
+});

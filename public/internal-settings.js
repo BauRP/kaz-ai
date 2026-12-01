@@ -236,6 +236,10 @@
     const lang=resolveLanguage();
     if(lang==="ru")return value;
     if(lang==="ar"&&Object.hasOwn(arabicCopy,value))return arabicCopy[value];
+    if(!["en","kk"].includes(lang)){
+      const translated=window.KazI18n?.translateFor?.(lang,value);
+      if(translated&&translated!==value)return translated;
+    }
     return entry[lang==="kk"?1:0];
   };
   function refreshBodyCopy(){

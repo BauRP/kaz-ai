@@ -2178,6 +2178,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   }
   // In-memory UI state only: do not collapse opened questions when answers arrive.
   const expandedPrompts=new Set();
+  const pendingAnswerCopies=new WeakSet();
   const forgetExpandedPrompts=chat=>{for(const message of chat.messages)expandedPrompts.delete(message.id)};
   // One deletion path for explicit deletion and discarded private chats.
   function removeSessionThread(chat){
@@ -3580,6 +3581,22 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   }
   // Use the actual UTF-16 input limit (the same one enforced by the browser).
   // Numeric counts work in every interface language without changing the draft.
+  // Prevent the native maxlength behaviour from silently discarding a pasted suffix.
+  // Count the actual replacement, not the original draft plus the clipboard.
+  function pastedTextFits(value,start,end,text,limit){
+    return value.length-(end-start)+text.replace(/\r\n?/g,"\n").length<=limit;
+  }
+  function protectTextPaste(field,onReject){
+    field.addEventListener("paste",event=>{
+      const clipboard=event.clipboardData;
+      const text=clipboard?.getData("text/plain");
+      if(!text||field.maxLength<0)return;
+      if(!pastedTextFits(field.value,field.selectionStart,field.selectionEnd,text,field.maxLength)){
+        event.preventDefault();
+        onReject();
+      }
+    });
+  }
   function appendLengthCounter(body,field){
     const count=make("output","session-length-count");
     count.dir="ltr";count.setAttribute("aria-live","off");
@@ -3912,17 +3929,20 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const owner=selected();
       const message=owner?.messages.find(m=>m.id===id&&m.role==="assistant"&&!m.localGreeting);
       if(!message)return;
+      if(pendingAnswerCopies.has(message))return;
       const text=message.content;
+      pendingAnswerCopies.add(message);
+      const stillCurrent=()=>selected()===owner&&state.screen==="chat"&&owner.messages.includes(message)&&message.content===text;
       // Copy the exact original, not the visually transformed Markdown.
       (async()=>{
         try{
           if(!navigator.clipboard?.writeText)throw new Error("Clipboard unavailable");
           await navigator.clipboard.writeText(text);
-          if(selected()===owner)notify(uiText("Текст скопирован."));
+          if(stillCurrent())notify(uiText("Текст скопирован."));
         }catch{
           // A denied clipboard permission must not be reported as success.
-          if(selected()===owner)notify(uiText("Не удалось скопировать текст."));
-        }
+          if(stillCurrent())notify(uiText("Не удалось скопировать текст."));
+        }finally{pendingAnswerCopies.delete(message)}
       })();
       return;
     }
@@ -4031,7 +4051,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           if(invalid)area.setAttribute("aria-invalid","true");else area.removeAttribute("aria-invalid");
           return !invalid;
         };
-        area.addEventListener("input",validateInstructions);
+        let rejectedPaste=false;
+        protectTextPaste(area,()=>{rejectedPaste=true;error.hidden=false;error.textContent=uiText("Личные инструкции не должны превышать 2000 символов.")});
+        area.addEventListener("input",()=>{rejectedPaste=false;validateInstructions()});
         validateInstructions();
         const restore=make("button","session-button");restore.type="button";
         let composing=false;
@@ -4047,7 +4069,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           instructionsDraft=null;refreshInstructionsSummary();area.focus();
         });
         refreshRestore();body.append(restore);
-        refreshSessionDialog=()=>{if(area.isConnected){refreshRestore();refreshInstructionsSummary();validateInstructions()}};
+        refreshSessionDialog=()=>{if(area.isConnected){refreshRestore();refreshInstructionsSummary();validateInstructions();if(rejectedPaste){error.hidden=false;error.textContent=uiText("Личные инструкции не должны превышать 2000 символов.")}}};
         const save=button("Применить","dialog-save",null,"session-primary");
         area.addEventListener("compositionstart",()=>{composing=true;save.disabled=true;restore.disabled=true});
         area.addEventListener("compositionend",()=>{composing=false;save.disabled=false;refreshRestore();validateInstructions()});
@@ -4309,7 +4331,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         const file=picker.files?.[0];picker.value="";
         void importFile(file);
       });
+      protectTextPaste(field,()=>{showImportError("Текст слишком длинный. Сократите описание.");notify(uiText("Текст слишком длинный. Сократите описание."))});
       field.addEventListener("paste",event=>{
+        if(event.defaultPrevented)return;
         const clipboard=event.clipboardData;
         if(!clipboard?.files?.length||clipboard.getData("text/plain"))return;
         event.preventDefault();
@@ -4443,6 +4467,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     // The shell already subscribed to the original resizeInput callback before
     // this module replaced it. Enforce the pending-request lock after that handler.
     const composer=$("#messageInput");
+    protectTextPaste(composer,()=>notify(uiText("Сообщение длиннее 8000 символов. Сократите его перед отправкой.")));
     composer.addEventListener("compositionstart",()=>{composerComposing=true;resizeInput()});
     composer.addEventListener("compositionend",()=>{composerComposing=false;resizeInput()});
     composer.addEventListener("input",()=>{if(abort||composerComposing)$("#sendButton").disabled=true});
@@ -6533,6 +6558,153 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     "hi": "ज़रूरी टेक्स्ट का वर्णन करें। यहाँ अभी Word या PDF फ़ाइलें नहीं बनाई जातीं।",
     "vi": "Mô tả văn bản cần thiết. Hiện chưa tạo tệp Word hoặc PDF tại đây.",
     "id": "Jelaskan teks yang dibutuhkan. Berkas Word dan PDF belum dibuat di sini."
+  }
+}))dictionary[key]={...dictionary[key],...values};
+  // Native request validation and source editor labels.
+  for(const [key,values] of Object.entries({
+  "Сообщение длиннее 8000 символов. Сократите его перед отправкой.": {
+    "pt": "A mensagem tem mais de 8000 caracteres. Encurte-a antes de enviar.",
+    "es": "El mensaje supera los 8000 caracteres. Acórtalo antes de enviarlo.",
+    "fr": "Le message dépasse 8 000 caractères. Raccourcissez-le avant de l’envoyer.",
+    "ar": "تتجاوز الرسالة 8000 حرف. اختصرها قبل الإرسال.",
+    "zh": "消息超过 8000 个字符，请缩短后再发送。",
+    "ko": "메시지가 8000자를 초과합니다. 보내기 전에 줄여 주세요.",
+    "ja": "メッセージが8000文字を超えています。短くしてから送信してください。",
+    "de": "Die Nachricht ist länger als 8000 Zeichen. Kürzen Sie sie vor dem Senden.",
+    "it": "Il messaggio supera 8000 caratteri. Accorcialo prima di inviarlo.",
+    "tr": "Mesaj 8000 karakteri aşıyor. Göndermeden önce kısaltın.",
+    "pl": "Wiadomość przekracza 8000 znaków. Skróć ją przed wysłaniem.",
+    "hi": "संदेश 8000 वर्णों से लंबा है। भेजने से पहले छोटा करें।",
+    "vi": "Tin nhắn dài hơn 8000 ký tự. Hãy rút ngắn trước khi gửi.",
+    "id": "Pesan melebihi 8000 karakter. Persingkat sebelum mengirim."
+  },
+  "Запрос слишком большой. Сократите последнее сообщение.": {
+    "pt": "O pedido é demasiado grande. Encurte a última mensagem.",
+    "es": "La solicitud es demasiado grande. Acorta el último mensaje.",
+    "fr": "La demande est trop volumineuse. Raccourcissez votre dernier message.",
+    "ar": "الطلب كبير جدًا. اختصر رسالتك الأخيرة.",
+    "zh": "请求过大，请缩短最后一条消息。",
+    "ko": "요청이 너무 큽니다. 마지막 메시지를 줄여 주세요.",
+    "ja": "リクエストが大きすぎます。最後のメッセージを短くしてください。",
+    "de": "Die Anfrage ist zu groß. Kürzen Sie Ihre letzte Nachricht.",
+    "it": "La richiesta è troppo grande. Accorcia l’ultimo messaggio.",
+    "tr": "İstek çok büyük. Son mesajınızı kısaltın.",
+    "pl": "Zapytanie jest za duże. Skróć ostatnią wiadomość.",
+    "hi": "अनुरोध बहुत बड़ा है। अपना पिछला संदेश छोटा करें।",
+    "vi": "Yêu cầu quá lớn. Hãy rút ngắn tin nhắn cuối cùng.",
+    "id": "Permintaan terlalu besar. Persingkat pesan terakhir."
+  },
+  "Запрос подготовлен. Проверьте текст и нажмите отправку.": {
+    "pt": "Pedido preparado. Reveja o texto e prima Enviar.",
+    "es": "Solicitud preparada. Revisa el texto y pulsa Enviar.",
+    "fr": "Demande préparée. Relisez le texte et appuyez sur Envoyer.",
+    "ar": "تم إعداد الطلب. راجع النص واضغط إرسال.",
+    "zh": "请求已准备好，请检查文本并点击发送。",
+    "ko": "요청이 준비되었습니다. 내용을 확인하고 전송을 누르세요.",
+    "ja": "リクエストを準備しました。内容を確認して送信を押してください。",
+    "de": "Anfrage vorbereitet. Prüfen Sie den Text und klicken Sie auf Senden.",
+    "it": "Richiesta preparata. Controlla il testo e premi Invia.",
+    "tr": "İstek hazırlandı. Metni kontrol edin ve Gönder'e basın.",
+    "pl": "Zapytanie przygotowane. Sprawdź tekst i naciśnij Wyślij.",
+    "hi": "अनुरोध तैयार है। टेक्स्ट जाँचें और भेजें दबाएँ।",
+    "vi": "Yêu cầu đã sẵn sàng. Kiểm tra văn bản và nhấn Gửi.",
+    "id": "Permintaan siap. Periksa teks dan tekan Kirim."
+  },
+  "Текст загружен. Проверьте его перед отправкой.": {
+    "pt": "Texto carregado. Reveja-o antes de enviar.",
+    "es": "Texto cargado. Revísalo antes de enviarlo.",
+    "fr": "Texte chargé. Relisez-le avant l’envoi.",
+    "ar": "تم تحميل النص. راجعه قبل الإرسال.",
+    "zh": "文本已加载，请检查后再发送。",
+    "ko": "텍스트를 불러왔습니다. 전송 전에 확인하세요.",
+    "ja": "テキストを読み込みました。送信前に確認してください。",
+    "de": "Text geladen. Prüfen Sie ihn vor dem Senden.",
+    "it": "Testo caricato. Controllalo prima di inviarlo.",
+    "tr": "Metin yüklendi. Göndermeden önce kontrol edin.",
+    "pl": "Tekst wczytany. Sprawdź go przed wysłaniem.",
+    "hi": "टेक्स्ट लोड हो गया है। भेजने से पहले जाँचें।",
+    "vi": "Đã tải văn bản. Hãy kiểm tra trước khi gửi.",
+    "id": "Teks dimuat. Periksa sebelum mengirim."
+  },
+  "Не удалось определить вопрос для повторного ответа.": {
+    "pt": "Não foi possível encontrar a pergunta original para repetir a resposta.",
+    "es": "No se pudo encontrar la pregunta original para volver a responder.",
+    "fr": "Impossible de retrouver la question initiale pour régénérer la réponse.",
+    "ar": "تعذّر العثور على السؤال الأصلي لإعادة إنشاء الرد.",
+    "zh": "找不到用于重新生成回答的原始问题。",
+    "ko": "답변을 다시 생성할 원래 질문을 찾을 수 없습니다.",
+    "ja": "回答を再生成するための元の質問が見つかりません。",
+    "de": "Die ursprüngliche Frage für die erneute Antwort wurde nicht gefunden.",
+    "it": "Impossibile trovare la domanda originale per rigenerare la risposta.",
+    "tr": "Yanıtı yeniden oluşturmak için asıl soru bulunamadı.",
+    "pl": "Nie znaleziono pierwotnego pytania do ponownego wygenerowania odpowiedzi.",
+    "hi": "उत्तर फिर बनाने के लिए मूल प्रश्न नहीं मिला।",
+    "vi": "Không tìm thấy câu hỏi gốc để tạo lại câu trả lời.",
+    "id": "Pertanyaan asli untuk membuat ulang jawaban tidak ditemukan."
+  },
+  "Слишком много запросов за короткое время. Попробуйте позднее.": {
+    "pt": "Demasiados pedidos em pouco tempo. Tente mais tarde.",
+    "es": "Demasiadas solicitudes en poco tiempo. Inténtalo más tarde.",
+    "fr": "Trop de demandes en peu de temps. Réessayez plus tard.",
+    "ar": "طلبات كثيرة في وقت قصير. حاول لاحقًا.",
+    "zh": "短时间内请求过多，请稍后重试。",
+    "ko": "짧은 시간에 요청이 너무 많습니다. 나중에 다시 시도하세요.",
+    "ja": "短時間にリクエストが多すぎます。後でもう一度お試しください。",
+    "de": "Zu viele Anfragen in kurzer Zeit. Versuchen Sie es später erneut.",
+    "it": "Troppe richieste in poco tempo. Riprova più tardi.",
+    "tr": "Kısa sürede çok fazla istek gönderildi. Daha sonra tekrar deneyin.",
+    "pl": "Za dużo zapytań w krótkim czasie. Spróbuj później.",
+    "hi": "कम समय में बहुत अधिक अनुरोध। बाद में फिर प्रयास करें।",
+    "vi": "Quá nhiều yêu cầu trong thời gian ngắn. Hãy thử lại sau.",
+    "id": "Terlalu banyak permintaan dalam waktu singkat. Coba lagi nanti."
+  },
+  "Задача по программированию": {
+    "pt": "Tarefa de programação",
+    "es": "Tarea de programación",
+    "fr": "Tâche de programmation",
+    "ar": "مهمة البرمجة",
+    "zh": "编程任务",
+    "ko": "프로그래밍 작업",
+    "ja": "プログラミング課題",
+    "de": "Programmieraufgabe",
+    "it": "Attività di programmazione",
+    "tr": "Programlama görevi",
+    "pl": "Zadanie programistyczne",
+    "hi": "प्रोग्रामिंग कार्य",
+    "vi": "Nhiệm vụ lập trình",
+    "id": "Tugas pemrograman"
+  },
+  "Что нужно исправить или написать?": {
+    "pt": "O que precisa de corrigir ou escrever?",
+    "es": "¿Qué necesitas corregir o escribir?",
+    "fr": "Que faut-il corriger ou écrire ?",
+    "ar": "ما الذي تريد إصلاحه أو كتابته؟",
+    "zh": "需要修复或编写什么？",
+    "ko": "무엇을 수정하거나 작성해야 하나요?",
+    "ja": "何を修正または作成しますか？",
+    "de": "Was soll korrigiert oder geschrieben werden?",
+    "it": "Cosa bisogna correggere o scrivere?",
+    "tr": "Neyi düzeltmek veya yazmak gerekiyor?",
+    "pl": "Co należy poprawić lub napisać?",
+    "hi": "क्या ठीक करना या लिखना है?",
+    "vi": "Cần sửa hoặc viết gì?",
+    "id": "Apa yang perlu diperbaiki atau ditulis?"
+  },
+  "Например: деловое письмо о встрече": {
+    "pt": "Por exemplo: uma carta comercial sobre uma reunião",
+    "es": "Por ejemplo: una carta comercial sobre una reunión",
+    "fr": "Par exemple : une lettre professionnelle concernant une réunion",
+    "ar": "مثال: خطاب عمل بشأن اجتماع",
+    "zh": "例如：关于会议的商务信函",
+    "ko": "예: 회의에 관한 업무 서신",
+    "ja": "例：会議に関するビジネス文書",
+    "de": "Zum Beispiel: ein Geschäftsbrief zu einem Treffen",
+    "it": "Ad esempio: una lettera commerciale su una riunione",
+    "tr": "Örneğin: toplantı hakkında bir iş mektubu",
+    "pl": "Na przykład: pismo biznesowe dotyczące spotkania",
+    "hi": "उदाहरण: बैठक के बारे में व्यावसायिक पत्र",
+    "vi": "Ví dụ: thư công việc về một cuộc họp",
+    "id": "Contoh: surat bisnis tentang rapat"
   }
 }))dictionary[key]={...dictionary[key],...values};
   const selectors=[

@@ -3856,3 +3856,33 @@ test('rating controls expose local-only scope and ignore hidden transcript click
     await page.locator('#toolGroups [data-feature="tool-13"]').click();await up.click();assert.equal(await up.getAttribute('aria-pressed'),'true');assert.equal(calls,1);
   });
 });
+
+
+test('oversized clipboard text is rejected intact in composer and all text editors',async()=>{
+  await withPage(async page=>{
+    const attempt=(field,text,selectAll=false)=>field.evaluate((el,{text,selectAll})=>{
+      if(selectAll)el.select();else el.setSelectionRange(el.value.length,el.value.length);
+      const clipboard=new DataTransfer();clipboard.setData('text/plain',text);
+      return el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:clipboard}));
+    },{text,selectAll});
+    const composer=page.locator('#messageInput');await composer.fill('Original');
+    assert.equal(await attempt(composer,'x'.repeat(8000)),false);assert.equal(await composer.inputValue(),'Original');
+    assert.equal(await attempt(composer,'x'.repeat(8000),true),true);await composer.fill('');
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    for(const id of [22,23,24,40]){
+      await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click();const field=page.locator('#sessionBody textarea');await field.fill('Original');
+      const max=Number(await field.getAttribute('maxlength'));
+      assert.equal(await attempt(field,'x'.repeat(max)),false);assert.equal(await field.inputValue(),'Original');
+      const error=page.locator(id===40?'#sessionInstructionsError':'#sessionHelperImportError');assert.equal(await error.isVisible(),true);
+      assert.equal(await attempt(field,'x'.repeat(max),true),true);
+      await field.fill('Corrected');assert.equal(await error.isVisible(),false);await field.press('Escape');
+    }
+  });
+});
+
+test('request validation labels are available in all supported interface languages',async()=>{
+  await withPage(async page=>{
+    const result=await page.evaluate(()=>['en','kk','pt','es','fr','ar','zh','ko','ja','de','it','tr','pl','hi','vi','id'].map(lang=>window.KazI18n.translateFor(lang,'Сообщение длиннее 8000 символов. Сократите его перед отправкой.')));
+    assert.equal(new Set(result).size,16);assert.ok(result.every(v=>v.includes('8000')||v.includes('8 000')||v.includes('8,000')));
+  });
+});

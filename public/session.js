@@ -113,6 +113,7 @@
   }
   // In-memory UI state only: do not collapse opened questions when answers arrive.
   const expandedPrompts=new Set();
+  const pendingAnswerCopies=new WeakSet();
   const forgetExpandedPrompts=chat=>{for(const message of chat.messages)expandedPrompts.delete(message.id)};
   // One deletion path for explicit deletion and discarded private chats.
   function removeSessionThread(chat){
@@ -1515,6 +1516,22 @@
   }
   // Use the actual UTF-16 input limit (the same one enforced by the browser).
   // Numeric counts work in every interface language without changing the draft.
+  // Prevent the native maxlength behaviour from silently discarding a pasted suffix.
+  // Count the actual replacement, not the original draft plus the clipboard.
+  function pastedTextFits(value,start,end,text,limit){
+    return value.length-(end-start)+text.replace(/\r\n?/g,"\n").length<=limit;
+  }
+  function protectTextPaste(field,onReject){
+    field.addEventListener("paste",event=>{
+      const clipboard=event.clipboardData;
+      const text=clipboard?.getData("text/plain");
+      if(!text||field.maxLength<0)return;
+      if(!pastedTextFits(field.value,field.selectionStart,field.selectionEnd,text,field.maxLength)){
+        event.preventDefault();
+        onReject();
+      }
+    });
+  }
   function appendLengthCounter(body,field){
     const count=make("output","session-length-count");
     count.dir="ltr";count.setAttribute("aria-live","off");
@@ -1847,17 +1864,20 @@
       const owner=selected();
       const message=owner?.messages.find(m=>m.id===id&&m.role==="assistant"&&!m.localGreeting);
       if(!message)return;
+      if(pendingAnswerCopies.has(message))return;
       const text=message.content;
+      pendingAnswerCopies.add(message);
+      const stillCurrent=()=>selected()===owner&&state.screen==="chat"&&owner.messages.includes(message)&&message.content===text;
       // Copy the exact original, not the visually transformed Markdown.
       (async()=>{
         try{
           if(!navigator.clipboard?.writeText)throw new Error("Clipboard unavailable");
           await navigator.clipboard.writeText(text);
-          if(selected()===owner)notify(uiText("Текст скопирован."));
+          if(stillCurrent())notify(uiText("Текст скопирован."));
         }catch{
           // A denied clipboard permission must not be reported as success.
-          if(selected()===owner)notify(uiText("Не удалось скопировать текст."));
-        }
+          if(stillCurrent())notify(uiText("Не удалось скопировать текст."));
+        }finally{pendingAnswerCopies.delete(message)}
       })();
       return;
     }
@@ -1966,7 +1986,9 @@
           if(invalid)area.setAttribute("aria-invalid","true");else area.removeAttribute("aria-invalid");
           return !invalid;
         };
-        area.addEventListener("input",validateInstructions);
+        let rejectedPaste=false;
+        protectTextPaste(area,()=>{rejectedPaste=true;error.hidden=false;error.textContent=uiText("Личные инструкции не должны превышать 2000 символов.")});
+        area.addEventListener("input",()=>{rejectedPaste=false;validateInstructions()});
         validateInstructions();
         const restore=make("button","session-button");restore.type="button";
         let composing=false;
@@ -1982,7 +2004,7 @@
           instructionsDraft=null;refreshInstructionsSummary();area.focus();
         });
         refreshRestore();body.append(restore);
-        refreshSessionDialog=()=>{if(area.isConnected){refreshRestore();refreshInstructionsSummary();validateInstructions()}};
+        refreshSessionDialog=()=>{if(area.isConnected){refreshRestore();refreshInstructionsSummary();validateInstructions();if(rejectedPaste){error.hidden=false;error.textContent=uiText("Личные инструкции не должны превышать 2000 символов.")}}};
         const save=button("Применить","dialog-save",null,"session-primary");
         area.addEventListener("compositionstart",()=>{composing=true;save.disabled=true;restore.disabled=true});
         area.addEventListener("compositionend",()=>{composing=false;save.disabled=false;refreshRestore();validateInstructions()});
@@ -2244,7 +2266,9 @@
         const file=picker.files?.[0];picker.value="";
         void importFile(file);
       });
+      protectTextPaste(field,()=>{showImportError("Текст слишком длинный. Сократите описание.");notify(uiText("Текст слишком длинный. Сократите описание."))});
       field.addEventListener("paste",event=>{
+        if(event.defaultPrevented)return;
         const clipboard=event.clipboardData;
         if(!clipboard?.files?.length||clipboard.getData("text/plain"))return;
         event.preventDefault();
@@ -2378,6 +2402,7 @@
     // The shell already subscribed to the original resizeInput callback before
     // this module replaced it. Enforce the pending-request lock after that handler.
     const composer=$("#messageInput");
+    protectTextPaste(composer,()=>notify(uiText("Сообщение длиннее 8000 символов. Сократите его перед отправкой.")));
     composer.addEventListener("compositionstart",()=>{composerComposing=true;resizeInput()});
     composer.addEventListener("compositionend",()=>{composerComposing=false;resizeInput()});
     composer.addEventListener("input",()=>{if(abort||composerComposing)$("#sendButton").disabled=true});

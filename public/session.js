@@ -1074,7 +1074,19 @@
     return revisions.length&&revisions.every(m=>isHelperRevision(m.content,kind))?kind:null;
   }
   const isExplicitTextTask=text=>isProgrammingHelper(text)||isTranslationHelper(text)||isDocumentHelper(text);
+  function missingHelperResult(messages){
+    const latest=messages.at(-1);
+    if(latest?.role!=="user"||helperKind(latest.content))return false;
+    const mode=resolveHelperMode(messages);
+    if(!mode)return false;
+    const normalized=latest.content.trim().replace(/\s+/gu," ").replace(/[.!?。]+$/u,"").toLocaleLowerCase();
+    // A language-only revision can be generated from the original source.
+    // Other edits need the immediately preceding completed answer, not an
+    // older answer from before an unsuccessful revision.
+    return !helperLanguageRevision(normalized,mode)&&messages.at(-2)?.role!=="assistant";
+  }
   function buildRequestHistory(messages,effort,instructions){
+    if(missingHelperResult(messages))return null;
     // Scope before applying the byte/turn budget. Earlier unrelated questions
     // must not consume space or displace the active text task header.
     const taskStart=messages.findLastIndex(m=>m.role==="user"&&isExplicitTextTask(m.content));
@@ -1155,7 +1167,7 @@
     // A language-only change can be recreated from the original source.
     if(fullMode&&!helperKind(latest.content)){
       const normalized=latest.content.trim().replace(/\s+/gu," ").replace(/[.!?。]+$/u,"").toLocaleLowerCase();
-      const previousAnswer=messages.slice(0,-1).findLast(m=>m.role==="assistant");
+      const previousAnswer=messages.at(-2)?.role==="assistant"?messages.at(-2):null;
       if(previousAnswer&&!helperLanguageRevision(normalized,fullMode)&&history.findLast(m=>m.role==="assistant")?.content!==previousAnswer.content)return null;
     }
     return history;
@@ -1429,6 +1441,10 @@
     let preparedHistory=null;
     if(!familyGreeting&&allowRemote()){
       const projected=[...remoteHistory(previous?.messages||[]),{role:"user",content:text}];
+      if(missingHelperResult(projected)){
+        notify(uiText("Сначала получите полный ответ. Черновик уточнения сохранён."));
+        $("#messageInput").focus();return;
+      }
       preparedHistory=buildRequestHistory(projected,state.reason,personalInstructions);
       // A rejected context must not consume a draft, a prior incomplete
       // answer, or a new chat ID. Keep the editable input unchanged.
@@ -1535,6 +1551,7 @@
     const chat=threads.find(c=>c.id===id);
     const project=projects.find(p=>p.id===id);
     if(action==="open-chat"&&chat){
+      if(composerComposing){showScreen(selected()?"chat":"welcome");$("#messageInput").focus();return}
       const switching=current!==chat.id;
       if(switching){
         const old=selected();
@@ -1564,7 +1581,7 @@
       // Same-chat reopen also retains the current reading position.
       if(current===chat.id)rememberReadingPosition();
       displayThread(chat);renderChat();renderHistory();showScreen("chat");
-      if(switching)restoreChatRetry(chat);
+      if(switching){restoreChatRetry(chat);restoreReadingPosition()}
       if(details.matchIndex!==undefined){
         const index=Number(details.matchIndex);
         const bubble=Number.isSafeInteger(index)?$("#chatMessages").children[index]:null;
@@ -1637,7 +1654,7 @@
       return;
     }
     if(action==="pin-chat"&&chat){
-      if(chat.temporary){notify("Временные чаты нельзя закреплять в истории.");return}
+      if(chat.temporary){notify(uiText("Временные чаты нельзя закреплять в истории."));return}
       const focused=(document.activeElement?.dataset.session==="pin-chat"
         &&document.activeElement.dataset.id===chat.id)||details.trigger?.dataset.session==="pin-chat";
       chat.pinned=!chat.pinned;renderHistory();renderSessionProjects();
@@ -2358,7 +2375,7 @@
         }
         if(number===5)return handle("delete-chat",chat.id);
         if(number===6){
-          if(chat.temporary){notify("Временные чаты нельзя закреплять в истории.");return}
+          if(chat.temporary){notify(uiText("Временные чаты нельзя закреплять в истории."));return}
           // A Tools card must show the result of its action: the pin changes
           // inside History, which was otherwise hidden behind Tools.
           revealHistoryAction(chat,"pin-chat");
@@ -2442,13 +2459,13 @@
     // The composer may have been measured while hidden in settings/tools.
     // Restore the actual visible dimensions, then the conversation position.
     if(name==="chat"||name==="welcome"){resizeInput();measureLongPrompts()}
-    if(name==="chat")restoreReadingPosition();
     // Status and Retry belong to the current conversation, not Settings or Projects.
     const banner=$("#statusBanner"),retry=$("#sessionRetry");
     // Restore the current chat's status even when it is informational and has
     // no Retry button (for example the offline standalone preview notice).
     if(name==="chat")banner.hidden=!banner.textContent;
     if(retry)retry.hidden=name!=="chat"||!statusRetryable;
+    if(name==="chat")restoreReadingPosition();
     if(name==="projects")renderSessionProjects();
     if(listPositions.has(name))viewport.scrollTop=listPositions.get(name);
   };

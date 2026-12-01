@@ -3375,3 +3375,31 @@ test('stream progress on a different screen does not move its scroll position',a
     assert.ok(Math.abs(await page.locator('#mainContent').evaluate(el=>el.scrollTop)-before)<=2);
   });
 });
+
+test('text-tool revisions after a failed answer preserve the draft and require a completed result',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8'),requests=[];
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      requests.push(route.request().postDataJSON());
+      return route.fulfill(requests.length===1?{status:503,contentType:'application/json',body:JSON.stringify({code:'AI_UNAVAILABLE'})}
+        :{status:200,contentType:'application/json',body:JSON.stringify({text:'Complete translation'})});
+    });
+    await page.goto('https://kaz-ai.test/');
+    const task='Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.\n\nOriginal source';
+    const input=page.locator('#messageInput');
+    await input.fill(task);await page.locator('#sendButton').click();
+    await page.locator('#sessionRetry').waitFor({state:'visible'});
+    await input.fill('Correct the translation');await page.locator('#sendButton').click();
+    assert.equal(await input.inputValue(),'Correct the translation');
+    assert.equal(requests.length,1);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);
+    await page.locator('#sessionRetry').click();
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&document.querySelector('#chatMessages .rich-answer'));
+    assert.equal(await input.inputValue(),'Correct the translation');
+    await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0].messages===4);
+    assert.equal(requests.length,3);
+    assert.equal(requests[2].messages.at(-2).content,'Complete translation');
+  });
+});

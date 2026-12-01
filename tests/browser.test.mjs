@@ -3644,7 +3644,8 @@ test('rename selects the old title and blocks saving during input composition',a
     await page.locator('#sendButton').click();
     await page.locator('.sidebar [data-screen="history"]').click();
     const rename=page.locator('#historyList [data-session="rename-chat"]');
-    await rename.click();
+    await page.locator('#historySearch').focus();
+    await rename.dispatchEvent('click');
     const field=page.locator('#sessionBody input'),save=page.locator('#sessionBody [data-session="dialog-save"]');
     assert.deepEqual(await field.evaluate(el=>[el.selectionStart,el.selectionEnd]),[0,'Первое название'.length]);
     await field.fill('Жаңа атау');
@@ -3694,5 +3695,25 @@ test('instructions and text helpers keep invalid edits visible and block composi
     await save.click();
     assert.ok((await page.locator('#messageInput').inputValue()).includes('Перевод'));
     assert.equal((await page.evaluate(()=>window.KazSession.snapshot().threads)).length,0);
+  }finally{await browser.close()}
+});
+
+test('composer blocks sending during IME composition even through the session API',async()=>{
+  const executablePath=['/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium'].find(existsSync);
+  const browser=await chromium.launch({...(executablePath?{executablePath}:{channel:'chrome'}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+  try{
+    const page=await browser.newPage({locale:'ru-RU',viewport:{width:1240,height:820}});
+    await page.goto(appUrl);
+    const input=page.locator('#messageInput'),send=page.locator('#sendButton');
+    await input.fill('Қазақша сұрақ');
+    await input.dispatchEvent('compositionstart');
+    assert.equal(await send.isDisabled(),true);
+    await page.evaluate(()=>window.KazSession.sendMessage());
+    assert.equal((await page.evaluate(()=>window.KazSession.snapshot().threads)).length,0);
+    assert.equal(await input.inputValue(),'Қазақша сұрақ');
+    await input.dispatchEvent('compositionend');
+    assert.equal(await send.isEnabled(),true);
+    await send.click();
+    assert.equal((await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages)),1);
   }finally{await browser.close()}
 });

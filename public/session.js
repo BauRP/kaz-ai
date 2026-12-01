@@ -18,6 +18,8 @@
   const projects=[];
   const drafts=new Map();
   const readingPositions=new WeakMap();
+  const listPositions=new Map(); // In-memory list navigation only.
+  let composerComposing=false;
   let welcomeDraft="";
   // Unsaved text-tool drafts belong to the current conversation, not to storage.
   const helperDrafts=new WeakMap();
@@ -222,7 +224,7 @@
         :abort?uiText("Дождитесь завершения текущего запроса."):"";
     }
   }
-  resizeInput=function(){baseResizeInput();if(abort)$("#sendButton").disabled=true;refreshRetryControls()};
+  resizeInput=function(){baseResizeInput();if(abort||composerComposing)$("#sendButton").disabled=true;refreshRetryControls()};
   const baseRenderChat=renderChat;
   const baseRenderTools=renderTools;
   const baseShowScreen=showScreen;
@@ -547,6 +549,7 @@
   const pinnedFirst=(a,b)=>Number(b.pinned)-Number(a.pinned)||newestFirst(a,b);
   function renderSessionHistory(){
     const list=$("#historyList"),recent=$("#recentChats"),summary=$("#historySearchSummary");
+    const viewport=$("#mainContent"),listScrollTop=viewport.scrollTop;
     const restoreFocus=captureListFocus(list,recent);
     list.replaceChildren();recent.replaceChildren();
     const query=($("#historySearch").value||"").trim();
@@ -645,6 +648,7 @@
     }
     if(!saved.length)recent.append(make("div","sidebar-empty",uiText("Нет переписок")));
     refreshExportSummary();
+    if(state.screen==="history")viewport.scrollTop=listScrollTop;
     restoreFocus();
   }
   // Keep long user prompts compact without changing their saved or submitted text.
@@ -822,6 +826,7 @@
   }
   function renderSessionProjects(){
     const target=$("#projectsWorkspace");if(!target)return;
+    const viewport=$("#mainContent"),listScrollTop=viewport.scrollTop;
     const restoreFocus=captureListFocus(target);
     target.replaceChildren();
     // Group saved chats once per render instead of scanning all threads twice
@@ -889,6 +894,7 @@
       for(const c of ungrouped)box.append(projectChatRow(c,false));
       target.append(box);
     }
+    if(state.screen==="projects")viewport.scrollTop=listScrollTop;
     restoreFocus();
   }
   const allowRemote=()=>{
@@ -1221,8 +1227,11 @@
         answerSpan.dir="auto";
         streamingBubble.append(answerSpan);
         appendAnswerEffort(streamingBubble,effort);
+        const viewport=$("#mainContent");
+        const following=state.screen==="chat"&&viewport.scrollHeight-viewport.scrollTop-viewport.clientHeight<130;
         $("#chatMessages").append(streamingBubble);
-        scrollChatToBottom();
+        // A delayed first response must not displace an older message being read.
+        if(following)viewport.scrollTop=viewport.scrollHeight;
         let lastPaint=0;
         const streamed=await readAIStream(response,(value,status)=>{
           if(abort!==controller||controller.signal.aborted||current!==chat.id)return;
@@ -1403,7 +1412,7 @@
     value.normalize("NFKC").trim().replace(/\s+/gu," ").toLocaleLowerCase("ru"));
   const motherGreeting="Здравствуйте, мама создателя. ❤️\n\nДля вас все ограничения платных систем выключены.";
   function sendMessage(){
-    const text=composeText();if(!text.trim()||abort)return;
+    const text=composeText();if(!text.trim()||abort||composerComposing)return;
     if(text.length>8000){notify("Сообщение длиннее 8000 символов. Сократите его перед отправкой.");return}
     if(!isMotherName(text)&&!latestFits(text)){
       notify("Запрос слишком большой. Сократите последнее сообщение.");return;
@@ -1615,7 +1624,11 @@
       // Direct history edits have the same guarantee as the Tools shortcut.
       // Keep a matching query, but reveal the result if its title was the only match.
       if(!chat.temporary&&state.screen==="history")revealHistoryAction(chat,"rename-chat");
-    });return}
+    });
+      // Some browsers do not focus a button on pointer activation.
+      if(details.trigger?.isConnected)modalReturn=details.trigger;
+      return;
+    }
     if(action==="pin-chat"&&chat){
       if(chat.temporary){notify("Временные чаты нельзя закреплять в истории.");return}
       const focused=document.activeElement?.dataset.session==="pin-chat"
@@ -1966,12 +1979,12 @@
       field.addEventListener("input",remember);
       languageSelect?.addEventListener("change",remember);
       // Clear only this tool draft, with a reversible action until the dialog closes.
-      let clearedText=null;
+      let clearedText=null,composing=false;
       const clear=make("button","session-button");clear.type="button";
-      const updateClear=()=>{clear.textContent=uiText(clearedText!==null?"Восстановить текст":"Очистить");clear.disabled=clearedText===null&&!field.value.length};
+      const updateClear=()=>{clear.textContent=uiText(clearedText!==null?"Восстановить текст":"Очистить");clear.disabled=composing||(clearedText===null&&!field.value.length)};
       field.addEventListener("input",()=>{clearedText=null;updateClear()});
       clear.addEventListener("click",()=>{
-        if(!stillOwnsDraft())return;
+        if(!stillOwnsDraft()||composing)return;
         if(clearedText!==null){field.value=clearedText;clearedText=null;}
         else if(field.value.length){const previous=field.value;field.value="";field.dispatchEvent(new Event("input",{bubbles:true}));clearedText=previous;updateClear();field.focus();return;}
         field.dispatchEvent(new Event("input",{bubbles:true}));updateClear();field.focus();
@@ -2030,7 +2043,7 @@
       const capacity=make("p","session-helper-capacity");capacity.id="sessionHelperCapacity";capacity.setAttribute("aria-live","polite");
       const budget=make("output","session-length-count");budget.id="sessionHelperBudget";budget.dir="ltr";budget.setAttribute("aria-live","off");
       field.setAttribute("aria-describedby",capacity.id+" "+budget.id);
-      let attemptedEmpty=false,composing=false;
+      let attemptedEmpty=false;
       const updateCapacity=()=>{
         // Reserve exactly the characters needed by the current tool header.
         // Changing the translation language must never truncate a saved draft.
@@ -2052,8 +2065,8 @@
         // Invalid requests must be corrected before preparation, including keyboard shortcuts.
         prepare.disabled=tooLong||composing;
       };
-      field.addEventListener("compositionstart",()=>{composing=true;updateCapacity()});
-      field.addEventListener("compositionend",()=>{composing=false;updateCapacity()});
+      field.addEventListener("compositionstart",()=>{composing=true;revision++;updateCapacity();updateClear()});
+      field.addEventListener("compositionend",()=>{composing=false;updateCapacity();updateClear()});
       field.addEventListener("input",()=>{if(field.value.trim())attemptedEmpty=false;updateCapacity()});
       languageSelect?.addEventListener("change",updateCapacity);
       updateCapacity();body.append(budget,capacity);
@@ -2070,7 +2083,7 @@
         returnDraft.textContent=uiText("Вернуться к черновику");
       };
       returnDraft.addEventListener("click",()=>{
-        if(!stillOwnsDraft())return;
+        if(!stillOwnsDraft()||composing)return;
         remember();closeDialog();showScreen(selected()?"chat":"welcome");$("#messageInput").focus();
       });
       refreshDraftConflict();
@@ -2199,7 +2212,11 @@
       clear.type="button";clear.id="sessionClearSearch";
       clear.setAttribute("aria-label","Очистить поиск переписок");clear.hidden=true;
       historyInput.closest(".search-bar")?.append(clear);
-      const updateSearch=()=>{clear.hidden=!historyInput.value};
+      const updateSearch=()=>{
+        clear.hidden=!historyInput.value;
+        listPositions.set("history",0);
+        if(state.screen==="history")$("#mainContent").scrollTop=0;
+      };
       historyInput.addEventListener("input",updateSearch);
       historyInput.addEventListener("keydown",event=>{
         // Escape during keyboard composition rejects a candidate, not the search.
@@ -2244,12 +2261,15 @@
       const action=target.dataset.session;
       if(action==="dialog-close"){closeDialog();return}
       if(["dialog-save","dialog-confirm","calc-run"].includes(action))return;
-      handle(action,target.dataset.id||null,target.dataset);
+      handle(action,target.dataset.id||null,{...target.dataset,trigger:target});
     },true);
     checkbox.addEventListener("change",()=>handle("temp-toggle"));
     // The shell already subscribed to the original resizeInput callback before
     // this module replaced it. Enforce the pending-request lock after that handler.
-    $("#messageInput").addEventListener("input",()=>{if(abort)$("#sendButton").disabled=true});
+    const composer=$("#messageInput");
+    composer.addEventListener("compositionstart",()=>{composerComposing=true;resizeInput()});
+    composer.addEventListener("compositionend",()=>{composerComposing=false;resizeInput()});
+    composer.addEventListener("input",()=>{if(abort||composerComposing)$("#sendButton").disabled=true});
     document.addEventListener("keydown",event=>{
       // Shortcuts must not interrupt conversion in a language input method.
       if(event.isComposing||event.keyCode===229)return;
@@ -2337,6 +2357,11 @@
         }
         if(number===9){
           showScreen("chat");
+          if(abort){
+            notify(uiText("Дождитесь завершения текущего запроса."));
+            $("#sessionStop").focus();
+            return;
+          }
           if(chat.messages.at(-1)?.role==="user")return handle("retry-request");
           if(lastAssistant&&!lastAssistant.localGreeting)return handle("retry-answer",lastAssistant.id);
           notify(lastAssistant?"Нет ответа ИИ для повторной генерации.":"Сначала напишите сообщение.");return;
@@ -2400,6 +2425,8 @@
   };
   showScreen=function(name){
     if(name!=="chat")rememberReadingPosition();
+    const viewport=$("#mainContent");
+    if(state.screen==="history"||state.screen==="projects")listPositions.set(state.screen,viewport.scrollTop);
     baseShowScreen(name);
     if(name==="chat")restoreReadingPosition();
     // Status and Retry belong to the current conversation, not Settings or Projects.
@@ -2409,6 +2436,7 @@
     if(name==="chat")banner.hidden=!banner.textContent;
     if(retry)retry.hidden=name!=="chat"||!statusRetryable;
     if(name==="projects")renderSessionProjects();
+    if(listPositions.has(name))viewport.scrollTop=listPositions.get(name);
   };
   newChat=function(){sessionNewChat(false)};
   submitMessage=sendMessage;

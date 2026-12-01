@@ -4051,3 +4051,56 @@ test('combined explicit edits keep the same classification on client and Worker'
       assert.equal(lib.missingHelperResult([task,{role:'assistant',content:'Prior result'},revision]),false,edit);
     }
 });
+
+test('oversized external text drops are rejected without truncating composer or tool drafts',async()=>{
+  await withPage(async page=>{
+    const drop=async field=>field.evaluate(el=>{
+      el.value='Keep this draft';
+      el.dispatchEvent(new Event('input',{bubbles:true}));
+      const dataTransfer=new DataTransfer();
+      dataTransfer.setData('text/plain','x'.repeat(el.maxLength));
+      const event=new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer});
+      el.dispatchEvent(event);
+      return {prevented:event.defaultPrevented,value:el.value};
+    });
+    assert.deepEqual(await drop(page.locator('#messageInput')),{prevented:true,value:'Keep this draft'});
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    for(const id of [22,23,24,40]){
+      await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click();
+      const field=page.locator('#sessionBody textarea');
+      assert.deepEqual(await drop(field),{prevented:true,value:'Keep this draft'});
+      await field.press('Escape');
+    }
+  });
+});
+test('editing a text tool draft immediately releases obsolete import and preserves the new file',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    for(const id of [22,23,24]){
+      await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click();
+      const field=page.locator('#sessionBody textarea');
+      const result=await field.evaluate(async el=>{
+        const old=File.prototype.arrayBuffer,releases=[];
+        File.prototype.arrayBuffer=function(){const name=this.name;return new Promise(resolve=>releases.push(()=>resolve(new TextEncoder().encode(name).buffer)))};
+        const drop=name=>{const dataTransfer=new DataTransfer();dataTransfer.items.add(new File([name],name+'.txt',{type:'text/plain'}));el.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer}))};
+        const picker=el.parentElement.querySelector('input[type="file"]');
+        const button=picker?.nextElementSibling;
+        try{
+          drop('old');
+          if(releases.length!==1||!button?.disabled)throw new Error('Read did not start');
+          el.value='new draft';el.dispatchEvent(new Event('input',{bubbles:true}));
+          const released=!button.disabled;
+          el.value='';el.dispatchEvent(new Event('input',{bubbles:true}));
+          drop('new');
+          if(releases.length!==2)throw new Error('New read did not start');
+          releases[0]();await new Promise(resolve=>setTimeout(resolve,0));
+          const waiting=button.disabled,unchanged=el.value==='';
+          releases[1]();await new Promise(resolve=>setTimeout(resolve,0));
+          return {released,waiting,unchanged,value:el.value,disabled:button.disabled};
+        }finally{File.prototype.arrayBuffer=old}
+      });
+      assert.deepEqual(result,{released:true,waiting:true,unchanged:true,value:'new.txt',disabled:false});
+      await field.press('Escape');
+    }
+  });
+});

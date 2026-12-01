@@ -1552,6 +1552,23 @@
         onReject();
       }
     });
+    // External text drops insert at the pointer, not necessarily at the
+    // selected range. Reject potentially truncated copies as a whole.
+    // Native drag-to-move inside this same field does not increase length.
+    let ownDrag=false;
+    field.addEventListener("dragstart",()=>{ownDrag=true});
+    field.addEventListener("dragend",()=>{ownDrag=false});
+    field.addEventListener("drop",event=>{
+      const transfer=event.dataTransfer,move=ownDrag&&transfer?.dropEffect==="move";
+      ownDrag=false;
+      if(event.defaultPrevented||!transfer||transfer.files?.length||Array.from(transfer.types||[]).includes("Files"))return;
+      const text=transfer.getData("text/plain");
+      if(!text||field.maxLength<0||move)return;
+      if(!pastedTextFits(field.value,0,0,text,field.maxLength)){
+        event.preventDefault();
+        onReject();
+      }
+    });
   }
   function appendLengthCounter(body,field){
     const count=make("output","session-length-count");
@@ -2266,8 +2283,15 @@
         invalidateFileRead();
         showImportError("Выберите один текстовый файл.");notify("Выберите один текстовый файл.");
       };
-      field.addEventListener("input",()=>revision++);
-      languageSelect?.addEventListener("change",()=>revision++);
+      const draftChanged=()=>{
+        revision++;
+        // Invalidate immediately rather than keeping the picker disabled until
+        // an obsolete file read happens to settle.
+        invalidateFileRead();
+      };
+      field.addEventListener("input",draftChanged);
+      field.addEventListener("compositionstart",draftChanged);
+      languageSelect?.addEventListener("change",draftChanged);
       importButton.addEventListener("click",()=>{
         if(!stillOwnsDraft())return;
         if(composing)return;
@@ -2277,7 +2301,7 @@
       // File selection, drag/drop and file-only clipboard paste share one bounded reader.
       async function importFile(file){
         if(!file||!stillOwnsDraft()||composing)return;
-        if(field.value.length){showImportError("Сначала очистите поле текста.");notify("Сначала очистите поле текста.");return}
+        if(field.value.length){invalidateFileRead();showImportError("Сначала очистите поле текста.");notify("Сначала очистите поле текста.");return}
         showImportError("");
         const before=revision,sequence=++importSequence;importButton.disabled=true;
         try{

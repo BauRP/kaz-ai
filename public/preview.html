@@ -3664,7 +3664,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(chat.title===v)return;
       chat.title=v;
       if(current===chat.id)state.draftTitle=v;
+      const viewport=$("#mainContent"),previousTop=viewport.scrollTop;
       renderHistory();renderSessionProjects();
+      // A long project list can temporarily shrink while its rows are rebuilt.
+      // Preserve its reading position before the dialog returns focus.
+      if(state.screen==="projects")viewport.scrollTop=previousTop;
       // Direct history edits have the same guarantee as the Tools shortcut.
       // Keep a matching query, but reveal the result if its title was the only match.
       if(!chat.temporary&&state.screen==="history")revealHistoryAction(chat,"rename-chat");
@@ -3899,31 +3903,45 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     if(action==="instructions"){
       openDialog("Личные инструкции","Правила действуют только в этой вкладке. Они передаются модели вместе с вашим запросом при подключённом ИИ.",body=>{
         const area=make("textarea","session-textarea");area.dir="auto";area.value=instructionsDraft??personalInstructions;area.maxLength=2000;
-        area.addEventListener("input",()=>{instructionsDraft=area.value;area.removeAttribute("aria-invalid");refreshInstructionsSummary()});
+        area.addEventListener("input",()=>{instructionsDraft=area.value;refreshInstructionsSummary()});
         area.setAttribute("aria-label",uiText("Личные инструкции"));
         area.placeholder="Например: отвечай кратко, на русском языке";
         body.append(area);appendLengthCounter(body,area);
         const status=make("p","session-help session-instructions-state");status.id="sessionInstructionsState";status.setAttribute("aria-live","polite");
-        body.append(status);area.setAttribute("aria-describedby",status.id);refreshInstructionsSummary();
+        body.append(status);refreshInstructionsSummary();
+        const error=make("p","session-help session-name-error");error.id="sessionInstructionsError";
+        error.setAttribute("role","alert");error.hidden=true;body.append(error);
+        area.setAttribute("aria-describedby",status.id+" "+error.id);
+        const validateInstructions=()=>{
+          const invalid=area.value.length>area.maxLength;
+          error.hidden=!invalid;
+          error.textContent=invalid?uiText("Личные инструкции не должны превышать 2000 символов."):"";
+          if(invalid)area.setAttribute("aria-invalid","true");else area.removeAttribute("aria-invalid");
+          return !invalid;
+        };
+        area.addEventListener("input",validateInstructions);
+        validateInstructions();
         const restore=make("button","session-button");restore.type="button";
+        let composing=false;
         const refreshRestore=()=>{
           restore.textContent=uiText("Восстановить применённые инструкции");
-          restore.disabled=area.value===personalInstructions;
+          restore.disabled=composing||area.value===personalInstructions;
         };
         area.addEventListener("input",refreshRestore);
         restore.addEventListener("click",()=>{
-          if(!area.isConnected)return;
+          if(!area.isConnected||composing)return;
           area.value=personalInstructions;
           area.dispatchEvent(new Event("input",{bubbles:true}));
           instructionsDraft=null;refreshInstructionsSummary();area.focus();
         });
         refreshRestore();body.append(restore);
-        refreshSessionDialog=()=>{if(area.isConnected){refreshRestore();refreshInstructionsSummary()}};
+        refreshSessionDialog=()=>{if(area.isConnected){refreshRestore();refreshInstructionsSummary();validateInstructions()}};
         const save=button("Применить","dialog-save",null,"session-primary");
+        area.addEventListener("compositionstart",()=>{composing=true;save.disabled=true;restore.disabled=true});
+        area.addEventListener("compositionend",()=>{composing=false;save.disabled=false;refreshRestore();validateInstructions()});
         save.addEventListener("click",()=>{
-          if(!area.isConnected)return;
-          if(area.value.length>area.maxLength){
-            area.setAttribute("aria-invalid","true");
+          if(!area.isConnected||composing)return;
+          if(!validateInstructions()){
             notify("Личные инструкции не должны превышать 2000 символов.");area.focus();return;
           }
           personalInstructions=area.value;
@@ -4069,7 +4087,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const capacity=make("p","session-helper-capacity");capacity.id="sessionHelperCapacity";capacity.setAttribute("aria-live","polite");
       const budget=make("output","session-length-count");budget.id="sessionHelperBudget";budget.dir="ltr";budget.setAttribute("aria-live","off");
       field.setAttribute("aria-describedby",capacity.id+" "+budget.id);
-      let attemptedEmpty=false;
+      let attemptedEmpty=false,composing=false;
       const updateCapacity=()=>{
         // Reserve exactly the characters needed by the current tool header.
         // Changing the translation language must never truncate a saved draft.
@@ -4089,8 +4107,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         capacity.hidden=!(tooLong||missingText);
         field.setAttribute("aria-invalid",String(tooLong||missingText));
         // Invalid requests must be corrected before preparation, including keyboard shortcuts.
-        prepare.disabled=tooLong;
+        prepare.disabled=tooLong||composing;
       };
+      field.addEventListener("compositionstart",()=>{composing=true;updateCapacity()});
+      field.addEventListener("compositionend",()=>{composing=false;updateCapacity()});
       field.addEventListener("input",()=>{if(field.value.trim())attemptedEmpty=false;updateCapacity()});
       languageSelect?.addEventListener("change",updateCapacity);
       updateCapacity();body.append(budget,capacity);
@@ -4116,9 +4136,18 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const importButton=make("button","session-button",uiText("Загрузить текстовый файл"));importButton.type="button";
       importButton.title=uiText("Можно также перетащить текстовый файл в поле.");
       body.append(picker,importButton);
+      // File-reading feedback remains visible after the transient toast.
+      const importError=make("p","session-help session-name-error");importError.id="sessionHelperImportError";
+      importError.setAttribute("role","alert");importError.hidden=true;body.append(importError);
+      field.setAttribute("aria-describedby",field.getAttribute("aria-describedby")+" "+importError.id);
+      let importErrorKey="";
+      const showImportError=key=>{
+        importErrorKey=key;importError.textContent=key?uiText(key):"";importError.hidden=!key;
+      };
+      field.addEventListener("input",()=>showImportError(""));
       refreshSessionDialog=()=>{
         if(!stillOwnsDraft())return;
-        updateCapacity();updateClear();refreshDraftConflict();
+        updateCapacity();updateClear();refreshDraftConflict();showImportError(importErrorKey);
         importButton.textContent=uiText("Загрузить текстовый файл");
         importButton.title=uiText("Можно также перетащить текстовый файл в поле.");
       };
@@ -4127,25 +4156,28 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       languageSelect?.addEventListener("change",()=>revision++);
       importButton.addEventListener("click",()=>{
         if(!stillOwnsDraft())return;
-        if(field.value.length){notify("Сначала очистите поле текста.");field.focus();return}
-        picker.click();
+        if(composing)return;
+        if(field.value.length){showImportError("Сначала очистите поле текста.");notify("Сначала очистите поле текста.");field.focus();return}
+        showImportError("");picker.click();
       });
       // Both file selection and drag/drop use exactly the same bounded reader.
       async function importFile(file){
-        if(!file||!stillOwnsDraft())return;
-        if(field.value.length){notify("Сначала очистите поле текста.");return}
+        if(!file||!stillOwnsDraft()||composing)return;
+        if(field.value.length){showImportError("Сначала очистите поле текста.");notify("Сначала очистите поле текста.");return}
+        showImportError("");
         const before=revision,sequence=++importSequence;importButton.disabled=true;
         try{
           const text=await readHelperTextFile(file,field.maxLength);
           // Do not overwrite typing, a newly opened dialog or another chat.
-          if(!stillOwnsDraft()||sequence!==importSequence||revision!==before||field.value.length)return;
+          if(!stillOwnsDraft()||sequence!==importSequence||revision!==before||field.value.length||composing)return;
           const prompt=buildPrompt(text);
           if(prompt===null||prompt.length>8000||!latestFits(prompt))throw new Error("FILE_SIZE");
           field.value=text;field.dispatchEvent(new Event("input",{bubbles:true}));field.focus();
           notify("Текст загружен. Проверьте его перед отправкой.");
         }catch(error){
           if(stillOwnsDraft()&&sequence===importSequence&&revision===before){
-            notify(error?.message==="FILE_SIZE"?"Текстовый файл слишком большой.":error?.message==="FILE_EMPTY"?"Текстовый файл пуст.": "Не удалось прочитать текстовый файл UTF-8.");
+            const key=error?.message==="FILE_SIZE"?"Текстовый файл слишком большой.":error?.message==="FILE_EMPTY"?"Текстовый файл пуст.":"Не удалось прочитать текстовый файл UTF-8.";
+            showImportError(key);notify(key);
           }
         }finally{if(importButton.isConnected&&sequence===importSequence)importButton.disabled=false}
       }
@@ -4162,7 +4194,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         const transfer=event.dataTransfer;
         if(!transfer||!Array.from(transfer.types||[]).includes("Files"))return;
         event.preventDefault();event.stopPropagation();
-        if(transfer.files.length!==1){notify("Выберите один текстовый файл.");return}
+        if(transfer.files.length!==1){showImportError("Выберите один текстовый файл.");notify("Выберите один текстовый файл.");return}
         void importFile(transfer.files[0]);
       });
       // Ctrl/Cmd+Enter prepares text without sending it to GPT-OSS.
@@ -4175,7 +4207,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       prepare.addEventListener("click",()=>{
         // Leading whitespace and final newlines can be meaningful in code or
         // source text. Validate using trim, but preserve the original payload.
-        if(!stillOwnsDraft())return;
+        if(!stillOwnsDraft()||composing)return;
         const value=field.value;
         if(!value.trim()){attemptedEmpty=true;updateCapacity();notify("Сначала введите текст или описание задачи.");field.focus();return}
         const input=$("#messageInput");
@@ -5074,7 +5106,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   "Проект с таким названием уже существует.": {"en":"A project with this name already exists.","kk":"Мұндай атауы бар жоба бұрыннан бар."},
   "Введите название.": {"en":"Enter a name.","kk":"Атау енгізіңіз.","pt":"Introduza um nome.","es":"Introduce un nombre.","fr":"Saisissez un nom.","ar":"أدخل اسمًا.","zh":"请输入名称。","ko":"이름을 입력하세요.","ja":"名前を入力してください。","de":"Gib einen Namen ein.","it":"Inserisci un nome.","tr":"Bir ad girin.","pl":"Wpisz nazwę.","hi":"नाम दर्ज करें।","vi":"Nhập tên.","id":"Masukkan nama."},
   "Восстановить применённые инструкции": {"en":"Restore applied instructions","kk":"Қолданылған нұсқауларды қалпына келтіру"},
-  "Личные инструкции не должны превышать 2000 символов.": {"en":"Personal instructions must not exceed 2000 characters.","kk":"Жеке нұсқаулар 2000 таңбадан аспауы керек."},
+  "Личные инструкции не должны превышать 2000 символов.": {"en":"Personal instructions must not exceed 2000 characters.","kk":"Жеке нұсқаулар 2000 таңбадан аспауы керек.",pt:"As instruções pessoais não podem exceder 2000 caracteres.",es:"Las instrucciones personales no pueden superar los 2000 caracteres.",fr:"Les instructions personnelles ne doivent pas dépasser 2 000 caractères.",ar:"يجب ألا تتجاوز التعليمات الشخصية 2000 حرف.",zh:"个人指令不得超过 2000 个字符。",ko:"개인 지침은 2000자를 초과할 수 없습니다.",ja:"個人用指示は2000文字以内にしてください。",de:"Persönliche Anweisungen dürfen 2000 Zeichen nicht überschreiten.",it:"Le istruzioni personali non possono superare 2000 caratteri.",tr:"Kişisel talimatlar 2000 karakteri aşmamalıdır.",pl:"Instrukcje osobiste nie mogą przekraczać 2000 znaków.",hi:"व्यक्तिगत निर्देश 2000 वर्णों से अधिक नहीं होने चाहिए।",vi:"Hướng dẫn cá nhân không được vượt quá 2000 ký tự.",id:"Instruksi pribadi tidak boleh melebihi 2000 karakter."},
   "Инструкции применены на текущий сеанс.": {"en":"Instructions applied for this session.","kk":"Нұсқаулар осы сеансқа қолданылды."},
   "Для экспорта пока нет переписок.": {"en":"No conversations to export yet.","kk":"Экспорттауға әзірше әңгімелер жоқ."},
   "Переместить в проект": {"en":"Move to project","kk":"Жобаға көшіру"},
@@ -5090,10 +5122,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   "Код": {"en":"Code","kk":"Код"},
   "Положительная оценка ответа": {"en":"Positive response rating","kk":"Жауапқа оң баға","pt":"Avaliação positiva da resposta","es":"Valoración positiva de la respuesta","fr":"Évaluation positive de la réponse","ar":"تقييم إيجابي للرد","zh":"正面评价回答","ko":"답변 긍정 평가","ja":"回答を高く評価","de":"Positive Antwortbewertung","it":"Valutazione positiva della risposta","tr":"Olumlu yanıt değerlendirmesi","pl":"Pozytywna ocena odpowiedzi","hi":"उत्तर का सकारात्मक मूल्यांकन","vi":"Đánh giá tích cực câu trả lời","id":"Penilaian positif jawaban"},
   "Отрицательная оценка ответа": {"en":"Negative response rating","kk":"Жауапқа теріс баға","pt":"Avaliação negativa da resposta","es":"Valoración negativa de la respuesta","fr":"Évaluation négative de la réponse","ar":"تقييم سلبي للرد","zh":"负面评价回答","ko":"답변 부정 평가","ja":"回答を低く評価","de":"Negative Antwortbewertung","it":"Valutazione negativa della risposta","tr":"Olumsuz yanıt değerlendirmesi","pl":"Negatywna ocena odpowiedzi","hi":"उत्तर का नकारात्मक मूल्यांकन","vi":"Đánh giá tiêu cực câu trả lời","id":"Penilaian negatif jawaban"},
-  "Сначала введите текст или описание задачи.": {"en":"Enter a text or task description first.","kk":"Алдымен мәтінді немесе тапсырма сипаттамасын енгізіңіз."},
+  "Сначала введите текст или описание задачи.": {"en":"Enter a text or task description first.","kk":"Алдымен мәтінді немесе тапсырма сипаттамасын енгізіңіз.",pt:"Insira primeiro o texto ou a descrição da tarefa.",es:"Introduce primero el texto o la descripción de la tarea.",fr:"Saisissez d’abord le texte ou la description de la tâche.",ar:"أدخل النص أو وصف المهمة أولاً.",zh:"请先输入文本或任务描述。",ko:"먼저 텍스트 또는 작업 설명을 입력하세요.",ja:"先にテキストまたはタスクの説明を入力してください。",de:"Geben Sie zuerst Text oder eine Aufgabenbeschreibung ein.",it:"Inserisci prima il testo o la descrizione dell’attività.",tr:"Önce metni veya görev açıklamasını girin.",pl:"Najpierw wpisz tekst lub opis zadania.",hi:"पहले पाठ या कार्य का विवरण दर्ज करें।",vi:"Trước tiên hãy nhập văn bản hoặc mô tả nhiệm vụ.",id:"Masukkan teks atau deskripsi tugas terlebih dahulu."},
   "В поле сообщения есть черновик. Сначала отправьте или очистите его.": {"en":"You already have a draft. Send or clear it first.","kk":"Хабарлама өрісінде аяқталмаған мәтін бар. Алдымен оны жіберіңіз немесе тазалаңыз.","pt":"Já existe um rascunho. Envie-o ou limpe-o primeiro.","es":"Ya tienes un borrador. Envíalo o bórralo primero.","fr":"Vous avez déjà un brouillon. Envoyez-le ou effacez-le d’abord.","ar":"لديك مسودة بالفعل. أرسلها أو امسحها أولاً.","zh":"已有草稿，请先发送或清除。","ko":"이미 작성 중인 내용이 있습니다. 먼저 보내거나 지우세요.","ja":"下書きがあります。先に送信または消去してください。","de":"Es gibt bereits einen Entwurf. Sende oder lösche ihn zuerst.","it":"Hai già una bozza. Inviala o cancellala prima.","tr":"Zaten bir taslağın var. Önce gönder veya temizle.","pl":"Masz już szkic. Najpierw go wyślij lub wyczyść.","hi":"एक मसौदा पहले से है। पहले उसे भेजें या साफ करें।","vi":"Bạn đã có bản nháp. Hãy gửi hoặc xóa trước.","id":"Sudah ada draf. Kirim atau kosongkan dahulu."},
   "Вернуться к черновику": {"en":"Return to draft","kk":"Нобайға оралу","pt":"Voltar ao rascunho","es":"Volver al borrador","fr":"Revenir au brouillon","ar":"العودة إلى المسودة","zh":"返回草稿","ko":"작성 중인 내용으로 돌아가기","ja":"下書きに戻る","de":"Zum Entwurf zurückkehren","it":"Torna alla bozza","tr":"Taslağa dön","pl":"Wróć do szkicu","hi":"मसौदे पर लौटें","vi":"Quay lại bản nháp","id":"Kembali ke draf"},
-  "Текст слишком длинный. Сократите описание.": {"en":"Text is too long. Shorten the description.","kk":"Мәтін тым ұзын. Сипаттаманы қысқартыңыз."},
+  "Текст слишком длинный. Сократите описание.": {"en":"Text is too long. Shorten the description.","kk":"Мәтін тым ұзын. Сипаттаманы қысқартыңыз.",pt:"O texto é demasiado longo. Encurte a descrição.",es:"El texto es demasiado largo. Acorta la descripción.",fr:"Le texte est trop long. Raccourcissez la description.",ar:"النص طويل جداً. اختصر الوصف.",zh:"文本过长，请缩短描述。",ko:"텍스트가 너무 깁니다. 설명을 줄이세요.",ja:"テキストが長すぎます。説明を短くしてください。",de:"Der Text ist zu lang. Kürzen Sie die Beschreibung.",it:"Il testo è troppo lungo. Accorcia la descrizione.",tr:"Metin çok uzun. Açıklamayı kısaltın.",pl:"Tekst jest zbyt długi. Skróć opis.",hi:"पाठ बहुत लंबा है। विवरण छोटा करें।",vi:"Văn bản quá dài. Hãy rút ngắn mô tả.",id:"Teks terlalu panjang. Persingkat deskripsi."},
   "Проект с таким названием уже есть.": {"en":"A project with this name already exists.","kk":"Мұндай атауы бар жоба бұрыннан бар."},
   "Повторить можно только последний ответ.": {"en":"Only the latest response can be retried.","kk":"Тек соңғы жауапты қайта сұрауға болады."},
   "Не удалось определить вопрос для повторного ответа.": {"en":"Could not find the original question to retry.","kk":"Жауапты қайталау үшін бастапқы сұрақ табылмады."},
@@ -5158,13 +5190,13 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
 };
   Object.assign(dictionary,{
     "Загрузить текстовый файл":{en:"Load text file",kk:"Мәтіндік файлды жүктеу",pt:"Carregar arquivo de texto",es:"Cargar archivo de texto",fr:"Charger un fichier texte",ar:"تحميل ملف نصي",zh:"加载文本文件",ko:"텍스트 파일 불러오기",ja:"テキストファイルを読み込む",de:"Textdatei laden",it:"Carica file di testo",tr:"Metin dosyası yükle",pl:"Wczytaj plik tekstowy",hi:"टेक्स्ट फ़ाइल लोड करें",vi:"Tải tệp văn bản",id:"Muat file teks"},
-    "Выберите один текстовый файл.":{en:"Choose one text file.",kk:"Бір мәтіндік файлды таңдаңыз."},
+    "Выберите один текстовый файл.":{en:"Choose one text file.",kk:"Бір мәтіндік файлды таңдаңыз.",pt:"Escolha um ficheiro de texto.",es:"Selecciona un archivo de texto.",fr:"Choisissez un fichier texte.",ar:"اختر ملفاً نصياً واحداً.",zh:"请选择一个文本文件。",ko:"텍스트 파일 하나를 선택하세요.",ja:"テキストファイルを1つ選択してください。",de:"Wählen Sie eine Textdatei aus.",it:"Seleziona un file di testo.",tr:"Bir metin dosyası seçin.",pl:"Wybierz jeden plik tekstowy.",hi:"एक टेक्स्ट फ़ाइल चुनें।",vi:"Chọn một tệp văn bản.",id:"Pilih satu file teks."},
     "Можно также перетащить текстовый файл в поле.":{en:"You can also drop a text file into the field.",kk:"Мәтіндік файлды өріске сүйреп апаруға болады."},
-    "Сначала очистите поле текста.":{en:"Clear the text field first.",kk:"Алдымен мәтін өрісін тазалаңыз."},
+    "Сначала очистите поле текста.":{en:"Clear the text field first.",kk:"Алдымен мәтін өрісін тазалаңыз.",pt:"Limpe primeiro o campo de texto.",es:"Vacía primero el campo de texto.",fr:"Effacez d’abord le champ de texte.",ar:"امسح حقل النص أولاً.",zh:"请先清空文本框。",ko:"먼저 텍스트 필드를 비우세요.",ja:"先にテキスト欄を空にしてください。",de:"Leeren Sie zuerst das Textfeld.",it:"Svuota prima il campo di testo.",tr:"Önce metin alanını temizleyin.",pl:"Najpierw wyczyść pole tekstowe.",hi:"पहले टेक्स्ट फ़ील्ड खाली करें।",vi:"Trước tiên hãy xóa nội dung ô văn bản.",id:"Kosongkan kolom teks terlebih dahulu."},
     "Текст загружен. Проверьте его перед отправкой.":{en:"Text loaded. Review it before sending.",kk:"Мәтін жүктелді. Жібермес бұрын тексеріңіз."},
-    "Текстовый файл слишком большой.":{en:"The text file is too large.",kk:"Мәтіндік файл тым үлкен."},
-    "Текстовый файл пуст.":{en:"The text file is empty.",kk:"Мәтіндік файл бос."},
-    "Не удалось прочитать текстовый файл UTF-8.":{en:"Could not read the UTF-8 text file.",kk:"UTF-8 мәтіндік файлын оқу мүмкін болмады."},
+    "Текстовый файл слишком большой.":{en:"The text file is too large.",kk:"Мәтіндік файл тым үлкен.",pt:"O ficheiro de texto é demasiado grande.",es:"El archivo de texto es demasiado grande.",fr:"Le fichier texte est trop volumineux.",ar:"الملف النصي كبير جداً.",zh:"文本文件过大。",ko:"텍스트 파일이 너무 큽니다.",ja:"テキストファイルが大きすぎます。",de:"Die Textdatei ist zu groß.",it:"Il file di testo è troppo grande.",tr:"Metin dosyası çok büyük.",pl:"Plik tekstowy jest zbyt duży.",hi:"टेक्स्ट फ़ाइल बहुत बड़ी है।",vi:"Tệp văn bản quá lớn.",id:"File teks terlalu besar."},
+    "Текстовый файл пуст.":{en:"The text file is empty.",kk:"Мәтіндік файл бос.",pt:"O ficheiro de texto está vazio.",es:"El archivo de texto está vacío.",fr:"Le fichier texte est vide.",ar:"الملف النصي فارغ.",zh:"文本文件为空。",ko:"텍스트 파일이 비어 있습니다.",ja:"テキストファイルが空です。",de:"Die Textdatei ist leer.",it:"Il file di testo è vuoto.",tr:"Metin dosyası boş.",pl:"Plik tekstowy jest pusty.",hi:"टेक्स्ट फ़ाइल खाली है।",vi:"Tệp văn bản trống.",id:"File teks kosong."},
+    "Не удалось прочитать текстовый файл UTF-8.":{en:"Could not read the UTF-8 text file.",kk:"UTF-8 мәтіндік файлын оқу мүмкін болмады.",pt:"Não foi possível ler o ficheiro de texto UTF-8.",es:"No se pudo leer el archivo de texto UTF-8.",fr:"Impossible de lire le fichier texte UTF-8.",ar:"تعذّرت قراءة الملف النصي UTF-8.",zh:"无法读取 UTF-8 文本文件。",ko:"UTF-8 텍스트 파일을 읽을 수 없습니다.",ja:"UTF-8テキストファイルを読み込めませんでした。",de:"Die UTF-8-Textdatei konnte nicht gelesen werden.",it:"Impossibile leggere il file di testo UTF-8.",tr:"UTF-8 metin dosyası okunamadı.",pl:"Nie udało się odczytać pliku tekstowego UTF-8.",hi:"UTF-8 टेक्स्ट फ़ाइल नहीं पढ़ी जा सकी।",vi:"Không thể đọc tệp văn bản UTF-8.",id:"Tidak dapat membaca file teks UTF-8."},
     "Выбранный уровень рассуждения":{en:"Selected reasoning level",kk:"Таңдалған ойлау деңгейі",pt:"Nível de raciocínio selecionado",es:"Nivel de razonamiento seleccionado",fr:"Niveau de raisonnement sélectionné",ar:"مستوى الاستدلال المحدد",zh:"所选推理级别",ko:"선택한 추론 수준",ja:"選択した推論レベル",de:"Gewählte Schlussfolgerungsstufe",it:"Livello di ragionamento selezionato",tr:"Seçilen akıl yürütme düzeyi",pl:"Wybrany poziom rozumowania",hi:"चुना गया तर्क स्तर",vi:"Mức suy luận đã chọn",id:"Tingkat penalaran yang dipilih"},
     "Скачать ответ":{en:"Download answer",kk:"Жауапты жүктеу",pt:"Baixar resposta",es:"Descargar respuesta",fr:"Télécharger la réponse",ar:"تنزيل الإجابة",zh:"下载回答",ko:"답변 다운로드",ja:"回答をダウンロード",de:"Antwort herunterladen",it:"Scarica risposta",tr:"Yanıtı indir",pl:"Pobierz odpowiedź",hi:"उत्तर डाउनलोड करें",vi:"Tải câu trả lời",id:"Unduh jawaban"},
     "Скачать код":{en:"Download code",kk:"Кодты жүктеу",pt:"Baixar código",es:"Descargar código",fr:"Télécharger le code",ar:"تنزيل الرمز",zh:"下载代码",ko:"코드 다운로드",ja:"コードをダウンロード",de:"Code herunterladen",it:"Scarica codice",tr:"Kodu indir",pl:"Pobierz kod",hi:"कोड डाउनलोड करें",vi:"Tải mã",id:"Unduh kode"},

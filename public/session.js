@@ -1607,7 +1607,11 @@
       if(chat.title===v)return;
       chat.title=v;
       if(current===chat.id)state.draftTitle=v;
+      const viewport=$("#mainContent"),previousTop=viewport.scrollTop;
       renderHistory();renderSessionProjects();
+      // A long project list can temporarily shrink while its rows are rebuilt.
+      // Preserve its reading position before the dialog returns focus.
+      if(state.screen==="projects")viewport.scrollTop=previousTop;
       // Direct history edits have the same guarantee as the Tools shortcut.
       // Keep a matching query, but reveal the result if its title was the only match.
       if(!chat.temporary&&state.screen==="history")revealHistoryAction(chat,"rename-chat");
@@ -1842,31 +1846,45 @@
     if(action==="instructions"){
       openDialog("Личные инструкции","Правила действуют только в этой вкладке. Они передаются модели вместе с вашим запросом при подключённом ИИ.",body=>{
         const area=make("textarea","session-textarea");area.dir="auto";area.value=instructionsDraft??personalInstructions;area.maxLength=2000;
-        area.addEventListener("input",()=>{instructionsDraft=area.value;area.removeAttribute("aria-invalid");refreshInstructionsSummary()});
+        area.addEventListener("input",()=>{instructionsDraft=area.value;refreshInstructionsSummary()});
         area.setAttribute("aria-label",uiText("Личные инструкции"));
         area.placeholder="Например: отвечай кратко, на русском языке";
         body.append(area);appendLengthCounter(body,area);
         const status=make("p","session-help session-instructions-state");status.id="sessionInstructionsState";status.setAttribute("aria-live","polite");
-        body.append(status);area.setAttribute("aria-describedby",status.id);refreshInstructionsSummary();
+        body.append(status);refreshInstructionsSummary();
+        const error=make("p","session-help session-name-error");error.id="sessionInstructionsError";
+        error.setAttribute("role","alert");error.hidden=true;body.append(error);
+        area.setAttribute("aria-describedby",status.id+" "+error.id);
+        const validateInstructions=()=>{
+          const invalid=area.value.length>area.maxLength;
+          error.hidden=!invalid;
+          error.textContent=invalid?uiText("Личные инструкции не должны превышать 2000 символов."):"";
+          if(invalid)area.setAttribute("aria-invalid","true");else area.removeAttribute("aria-invalid");
+          return !invalid;
+        };
+        area.addEventListener("input",validateInstructions);
+        validateInstructions();
         const restore=make("button","session-button");restore.type="button";
+        let composing=false;
         const refreshRestore=()=>{
           restore.textContent=uiText("Восстановить применённые инструкции");
-          restore.disabled=area.value===personalInstructions;
+          restore.disabled=composing||area.value===personalInstructions;
         };
         area.addEventListener("input",refreshRestore);
         restore.addEventListener("click",()=>{
-          if(!area.isConnected)return;
+          if(!area.isConnected||composing)return;
           area.value=personalInstructions;
           area.dispatchEvent(new Event("input",{bubbles:true}));
           instructionsDraft=null;refreshInstructionsSummary();area.focus();
         });
         refreshRestore();body.append(restore);
-        refreshSessionDialog=()=>{if(area.isConnected){refreshRestore();refreshInstructionsSummary()}};
+        refreshSessionDialog=()=>{if(area.isConnected){refreshRestore();refreshInstructionsSummary();validateInstructions()}};
         const save=button("Применить","dialog-save",null,"session-primary");
+        area.addEventListener("compositionstart",()=>{composing=true;save.disabled=true;restore.disabled=true});
+        area.addEventListener("compositionend",()=>{composing=false;save.disabled=false;refreshRestore();validateInstructions()});
         save.addEventListener("click",()=>{
-          if(!area.isConnected)return;
-          if(area.value.length>area.maxLength){
-            area.setAttribute("aria-invalid","true");
+          if(!area.isConnected||composing)return;
+          if(!validateInstructions()){
             notify("Личные инструкции не должны превышать 2000 символов.");area.focus();return;
           }
           personalInstructions=area.value;
@@ -2012,7 +2030,7 @@
       const capacity=make("p","session-helper-capacity");capacity.id="sessionHelperCapacity";capacity.setAttribute("aria-live","polite");
       const budget=make("output","session-length-count");budget.id="sessionHelperBudget";budget.dir="ltr";budget.setAttribute("aria-live","off");
       field.setAttribute("aria-describedby",capacity.id+" "+budget.id);
-      let attemptedEmpty=false;
+      let attemptedEmpty=false,composing=false;
       const updateCapacity=()=>{
         // Reserve exactly the characters needed by the current tool header.
         // Changing the translation language must never truncate a saved draft.
@@ -2032,8 +2050,10 @@
         capacity.hidden=!(tooLong||missingText);
         field.setAttribute("aria-invalid",String(tooLong||missingText));
         // Invalid requests must be corrected before preparation, including keyboard shortcuts.
-        prepare.disabled=tooLong;
+        prepare.disabled=tooLong||composing;
       };
+      field.addEventListener("compositionstart",()=>{composing=true;updateCapacity()});
+      field.addEventListener("compositionend",()=>{composing=false;updateCapacity()});
       field.addEventListener("input",()=>{if(field.value.trim())attemptedEmpty=false;updateCapacity()});
       languageSelect?.addEventListener("change",updateCapacity);
       updateCapacity();body.append(budget,capacity);
@@ -2059,9 +2079,18 @@
       const importButton=make("button","session-button",uiText("Загрузить текстовый файл"));importButton.type="button";
       importButton.title=uiText("Можно также перетащить текстовый файл в поле.");
       body.append(picker,importButton);
+      // File-reading feedback remains visible after the transient toast.
+      const importError=make("p","session-help session-name-error");importError.id="sessionHelperImportError";
+      importError.setAttribute("role","alert");importError.hidden=true;body.append(importError);
+      field.setAttribute("aria-describedby",field.getAttribute("aria-describedby")+" "+importError.id);
+      let importErrorKey="";
+      const showImportError=key=>{
+        importErrorKey=key;importError.textContent=key?uiText(key):"";importError.hidden=!key;
+      };
+      field.addEventListener("input",()=>showImportError(""));
       refreshSessionDialog=()=>{
         if(!stillOwnsDraft())return;
-        updateCapacity();updateClear();refreshDraftConflict();
+        updateCapacity();updateClear();refreshDraftConflict();showImportError(importErrorKey);
         importButton.textContent=uiText("Загрузить текстовый файл");
         importButton.title=uiText("Можно также перетащить текстовый файл в поле.");
       };
@@ -2070,25 +2099,28 @@
       languageSelect?.addEventListener("change",()=>revision++);
       importButton.addEventListener("click",()=>{
         if(!stillOwnsDraft())return;
-        if(field.value.length){notify("Сначала очистите поле текста.");field.focus();return}
-        picker.click();
+        if(composing)return;
+        if(field.value.length){showImportError("Сначала очистите поле текста.");notify("Сначала очистите поле текста.");field.focus();return}
+        showImportError("");picker.click();
       });
       // Both file selection and drag/drop use exactly the same bounded reader.
       async function importFile(file){
-        if(!file||!stillOwnsDraft())return;
-        if(field.value.length){notify("Сначала очистите поле текста.");return}
+        if(!file||!stillOwnsDraft()||composing)return;
+        if(field.value.length){showImportError("Сначала очистите поле текста.");notify("Сначала очистите поле текста.");return}
+        showImportError("");
         const before=revision,sequence=++importSequence;importButton.disabled=true;
         try{
           const text=await readHelperTextFile(file,field.maxLength);
           // Do not overwrite typing, a newly opened dialog or another chat.
-          if(!stillOwnsDraft()||sequence!==importSequence||revision!==before||field.value.length)return;
+          if(!stillOwnsDraft()||sequence!==importSequence||revision!==before||field.value.length||composing)return;
           const prompt=buildPrompt(text);
           if(prompt===null||prompt.length>8000||!latestFits(prompt))throw new Error("FILE_SIZE");
           field.value=text;field.dispatchEvent(new Event("input",{bubbles:true}));field.focus();
           notify("Текст загружен. Проверьте его перед отправкой.");
         }catch(error){
           if(stillOwnsDraft()&&sequence===importSequence&&revision===before){
-            notify(error?.message==="FILE_SIZE"?"Текстовый файл слишком большой.":error?.message==="FILE_EMPTY"?"Текстовый файл пуст.": "Не удалось прочитать текстовый файл UTF-8.");
+            const key=error?.message==="FILE_SIZE"?"Текстовый файл слишком большой.":error?.message==="FILE_EMPTY"?"Текстовый файл пуст.":"Не удалось прочитать текстовый файл UTF-8.";
+            showImportError(key);notify(key);
           }
         }finally{if(importButton.isConnected&&sequence===importSequence)importButton.disabled=false}
       }
@@ -2105,7 +2137,7 @@
         const transfer=event.dataTransfer;
         if(!transfer||!Array.from(transfer.types||[]).includes("Files"))return;
         event.preventDefault();event.stopPropagation();
-        if(transfer.files.length!==1){notify("Выберите один текстовый файл.");return}
+        if(transfer.files.length!==1){showImportError("Выберите один текстовый файл.");notify("Выберите один текстовый файл.");return}
         void importFile(transfer.files[0]);
       });
       // Ctrl/Cmd+Enter prepares text without sending it to GPT-OSS.
@@ -2118,7 +2150,7 @@
       prepare.addEventListener("click",()=>{
         // Leading whitespace and final newlines can be meaningful in code or
         // source text. Validate using trim, but preserve the original payload.
-        if(!stillOwnsDraft())return;
+        if(!stillOwnsDraft()||composing)return;
         const value=field.value;
         if(!value.trim()){attemptedEmpty=true;updateCapacity();notify("Сначала введите текст или описание задачи.");field.focus();return}
         const input=$("#messageInput");

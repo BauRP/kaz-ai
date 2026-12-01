@@ -3660,3 +3660,39 @@ test('rename selects the old title and blocks saving during input composition',a
     assert.equal(await rename.evaluate(el=>el===document.activeElement),true);
   }finally{await browser.close()}
 });
+
+test('instructions and text helpers keep invalid edits visible and block composition submission',async()=>{
+  const executablePath=['/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium'].find(existsSync);
+  const browser=await chromium.launch({...(executablePath?{executablePath}:{channel:'chrome'}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+  try{
+    const page=await browser.newPage({locale:'ru-RU',viewport:{width:1240,height:820}});
+    await page.goto(appUrl);
+    if(await page.locator('#sidebarPrimary[data-action="leave-settings"]').isVisible())await page.locator('#sidebarPrimary').click();
+    await page.locator('.sidebar [data-screen="tools"]').click();
+    await page.locator('#toolGroups [data-feature="tool-40"]').click();
+    const field=page.locator('#sessionBody textarea'),save=page.locator('#sessionBody [data-session="dialog-save"]');
+    await field.evaluate(el=>{el.value='a'.repeat(2001);el.dispatchEvent(new Event('input',{bubbles:true}))});
+    assert.equal(await page.locator('#sessionInstructionsError').isVisible(),true);
+    await save.click();
+    assert.equal(await page.locator('#sessionOverlay').isVisible(),true);
+    assert.equal(await field.getAttribute('aria-invalid'),'true');
+    await field.fill('Қазақша жауап бер');
+    assert.equal(await page.locator('#sessionInstructionsError').isVisible(),false);
+    await field.dispatchEvent('compositionstart');
+    assert.equal(await save.isDisabled(),true);
+    await field.dispatchEvent('compositionend');
+    await save.click();
+    assert.equal(await page.locator('#sessionOverlay').isVisible(),false);
+    await page.locator('#toolGroups [data-feature="tool-22"]').click();
+    await save.click();
+    assert.equal(await page.locator('#sessionHelperCapacity').isVisible(),true);
+    await field.fill('Перевод');
+    assert.equal(await page.locator('#sessionHelperCapacity').isVisible(),false);
+    await field.dispatchEvent('compositionstart');
+    assert.equal(await save.isDisabled(),true);
+    await field.dispatchEvent('compositionend');
+    await save.click();
+    assert.ok((await page.locator('#messageInput').inputValue()).includes('Перевод'));
+    assert.equal((await page.evaluate(()=>window.KazSession.snapshot().threads)).length,0);
+  }finally{await browser.close()}
+});

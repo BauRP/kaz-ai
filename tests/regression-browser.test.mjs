@@ -3886,3 +3886,25 @@ test('request validation labels are available in all supported interface languag
     assert.equal(new Set(result).size,16);assert.ok(result.every(v=>v.includes('8000')||v.includes('8 000')||v.includes('8,000')));
   });
 });
+
+
+test('long text tool revisions retain every user constraint and the exact latest result under the turn limit',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8'),requests=[];
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!=='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      requests.push(route.request().postDataJSON());
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:'Result '+requests.length})});
+    });
+    await page.goto('https://kaz-ai.test/');
+    const task="Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.\n\nOriginal source",change="Translate it into English instead",edit="Preserve the original placeholders";
+    const prompts=[task,change,...Array(7).fill(edit),'Correct the translation'];
+    for(const [index,prompt] of prompts.entries()){
+      await page.locator('#messageInput').fill(prompt);await page.locator('#sendButton').click();
+      await page.waitForFunction(n=>document.querySelector('#sessionStop').hidden&&document.querySelectorAll('#chatMessages .rich-answer').length===n,index+1);
+    }
+    const last=requests.at(-1);assert.equal(requests.length,prompts.length);assert.ok(last.messages.length<=16);
+    assert.deepEqual(last.messages.filter(m=>m.role==='user').map(m=>m.content),prompts);
+    assert.equal(last.messages.at(-2).content,'Result '+(prompts.length-1));
+  });
+});

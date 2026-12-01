@@ -1117,6 +1117,33 @@
     // older answer from before an unsuccessful revision.
     return !helperLanguageRevision(normalized,mode)&&messages.at(-2)?.role!=="assistant";
   }
+  // For an active text tool, every explicit user revision is a constraint.
+  // Evict optional model answers before user requirements; never truncate a result.
+  function packHelperHistory(messages,effort,instructions,mode){
+    const latest=messages.at(-1);
+    const normalized=latest.content.normalize("NFC").trim().replace(/\s+/gu," ").replace(/[.!?。؟！।]+$/u,"").toLowerCase();
+    const requiredAnswer=!helperKind(latest.content)&&!helperLanguageRevision(normalized,mode);
+    const lastAnswerIndex=messages.length-2;
+    if(requiredAnswer&&messages[lastAnswerIndex]?.role!=="assistant")return null;
+    const chosen=new Set();
+    for(let i=0;i<messages.length;i++){
+      if(messages[i].role==="user"||(requiredAnswer&&i===lastAnswerIndex)){
+        if(messages[i].content.length>20000)return null;
+        chosen.add(i);
+      }
+    }
+    const materialize=()=>messages.filter((_,i)=>chosen.has(i)).map(m=>({role:m.role,content:m.content}));
+    const fits=()=>chosen.size<=16&&requestBytes({messages:materialize(),effort,instructions})<=50000;
+    if(!fits())return null;
+    for(let i=messages.length-2;i>=0&&chosen.size<16;i--){
+      if(chosen.has(i)||messages[i].role!=="assistant"||messages[i].content.length>20000)continue;
+      chosen.add(i);
+      if(!fits())chosen.delete(i);
+    }
+    const packed=materialize();
+    if(resolveHelperMode(packed)!==mode||missingHelperResult(packed))return null;
+    return packed;
+  }
   function buildRequestHistory(messages,effort,instructions){
     if(missingHelperResult(messages))return null;
     // Scope before applying the byte/turn budget. Earlier unrelated questions
@@ -1126,6 +1153,7 @@
     const fullMode=resolveHelperMode(messages);
     const latest=messages.at(-1);
     if(!latest||latest.role!=="user"||latest.content.length>20000)return null;
+    if(fullMode)return packHelperHistory(messages,effort,instructions,fullMode);
     const payload=messages=>({messages,effort,instructions});
     const clean=m=>({role:m.role,content:m.content});
     const history=[clean(latest)];
@@ -1186,25 +1214,11 @@
     // The byte/turn limit can hide an intervening topic change while keeping
     // the old tool header. Never let compression resurrect a retired mode.
     const packedMode=resolveHelperMode(history);
-    if(packedMode&&!fullMode){
+    if(packedMode){
       const start=messages.findLastIndex(m=>m.role==="user"&&helperKind(m.content));
       const kind=helperKind(messages[start]?.content);
       const boundary=messages.findIndex((m,index)=>index>start&&m.role==="user"&&!isHelperRevision(m.content,kind));
       if(boundary>start)return buildRequestHistory(messages.slice(boundary),effort,instructions);
-    }
-    // A revision without its original source is not a valid tool request.
-    // Report the size limit rather than sending a misleading standalone edit.
-    if(fullMode&&packedMode!==fullMode)return null;
-    // A revision of an existing result must not silently lose its middle.
-    // A language-only change can be recreated from the original source.
-    if(fullMode&&!helperKind(latest.content)){
-      const normalized=latest.content.normalize("NFC").trim().replace(/\s+/gu," ").replace(/[.!?。؟！।]+$/u,"").toLowerCase();
-      const previousAnswer=messages.at(-2)?.role==="assistant"?messages.at(-2):null;
-      if(!helperLanguageRevision(normalized,fullMode)){
-        // The final packed pair must contain the exact immediately preceding
-        // completed result, not a matching older reply or compressed fragment.
-        if(!previousAnswer||history.at(-2)?.role!=="assistant"||history.at(-2).content!==previousAnswer.content)return null;
-      }
     }
     if(missingHelperResult(history))return null;
     return history;

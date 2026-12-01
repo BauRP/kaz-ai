@@ -2013,6 +2013,57 @@
     "id": "Contoh: surat bisnis tentang rapat"
   }
 }))dictionary[key]={...dictionary[key],...values};
+  // Localized context-limit and interrupted-response messages.
+  for(const [key,values] of Object.entries({
+  "Уточнение не помещается вместе с исходной задачей. Сократите текст или подготовьте новый запрос.": {
+    "pt": "A revisão e a tarefa original não cabem juntas. Encurte o texto ou prepare um novo pedido.",
+    "es": "La revisión y la tarea original no caben juntas. Acorta el texto o prepara una nueva solicitud.",
+    "fr": "La modification et la tâche initiale ne tiennent pas ensemble. Raccourcissez le texte ou préparez une nouvelle demande.",
+    "ar": "لا يتسع الطلب للتعديل والمهمة الأصلية معًا. اختصر النص أو أعد طلبًا جديدًا.",
+    "zh": "修改要求与原始任务无法同时容纳。请缩短文本或准备新请求。",
+    "ko": "수정 요청과 원래 작업을 함께 담을 수 없습니다. 텍스트를 줄이거나 새 요청을 준비하세요.",
+    "ja": "修正指示と元の課題を同時に収められません。文章を短くするか、新しいリクエストを準備してください。",
+    "de": "Überarbeitung und ursprüngliche Aufgabe passen nicht zusammen in die Anfrage. Kürzen Sie den Text oder erstellen Sie eine neue Anfrage.",
+    "it": "La modifica e l’attività originale non rientrano insieme nella richiesta. Accorcia il testo o prepara una nuova richiesta.",
+    "tr": "Düzeltme ve özgün görev isteğe birlikte sığmıyor. Metni kısaltın veya yeni istek hazırlayın.",
+    "pl": "Poprawka i pierwotne zadanie nie mieszczą się razem w zapytaniu. Skróć tekst lub przygotuj nowe zapytanie.",
+    "hi": "संशोधन और मूल कार्य एक साथ अनुरोध में नहीं समा रहे हैं। टेक्स्ट छोटा करें या नया अनुरोध तैयार करें।",
+    "vi": "Yêu cầu chỉnh sửa và nhiệm vụ gốc không thể cùng nằm trong giới hạn. Hãy rút ngắn văn bản hoặc chuẩn bị yêu cầu mới.",
+    "id": "Revisi dan tugas asli tidak muat bersama dalam permintaan. Persingkat teks atau siapkan permintaan baru."
+  },
+  "⚠️ Ответ прервался. Текст выше неполный и не сохранён. Нажмите «Повторить запрос».": {
+    "pt": "⚠️ A resposta foi interrompida. O texto acima está incompleto e não foi guardado. Prima «Repetir pedido».",
+    "es": "⚠️ La respuesta se interrumpió. El texto anterior está incompleto y no se ha guardado. Pulsa «Repetir solicitud».",
+    "fr": "⚠️ La réponse a été interrompue. Le texte ci-dessus est incomplet et n’a pas été enregistré. Cliquez sur « Réessayer ».",
+    "ar": "⚠️ انقطع الرد. النص أعلاه غير مكتمل ولم يُحفظ. اضغط «إعادة المحاولة».",
+    "zh": "⚠️ 回答已中断。以上文本不完整且未保存。请点击“重试请求”。",
+    "ko": "⚠️ 답변이 중단되었습니다. 위 텍스트는 불완전하며 저장되지 않았습니다. 요청 다시 시도를 누르세요.",
+    "ja": "⚠️ 回答が中断されました。上の文章は未完了で保存されていません。リクエストを再試行してください。",
+    "de": "⚠️ Die Antwort wurde unterbrochen. Der Text oben ist unvollständig und wurde nicht gespeichert. Wählen Sie „Anfrage wiederholen“.",
+    "it": "⚠️ La risposta è stata interrotta. Il testo sopra è incompleto e non è stato salvato. Premi «Riprova richiesta».",
+    "tr": "⚠️ Yanıt kesildi. Yukarıdaki metin tamamlanmadı ve kaydedilmedi. İsteği yeniden deneyin.",
+    "pl": "⚠️ Odpowiedź została przerwana. Powyższy tekst jest niepełny i nie został zapisany. Ponów zapytanie.",
+    "hi": "⚠️ उत्तर बीच में रुक गया। ऊपर का टेक्स्ट अधूरा है और सहेजा नहीं गया। अनुरोध फिर से करें।",
+    "vi": "⚠️ Câu trả lời bị gián đoạn. Văn bản trên chưa hoàn chỉnh và chưa được lưu. Hãy thử lại yêu cầu.",
+    "id": "⚠️ Jawaban terputus. Teks di atas belum lengkap dan tidak disimpan. Coba lagi permintaan."
+  },
+  "Дождитесь завершения предыдущего запроса.": {
+    "pt": "Aguarde a conclusão do pedido anterior.",
+    "es": "Espera a que termine la solicitud anterior.",
+    "fr": "Attendez la fin de la demande précédente.",
+    "ar": "انتظر اكتمال الطلب السابق.",
+    "zh": "请等待上一个请求完成。",
+    "ko": "이전 요청이 끝날 때까지 기다려 주세요.",
+    "ja": "前のリクエストが完了するまでお待ちください。",
+    "de": "Warten Sie, bis die vorherige Anfrage abgeschlossen ist.",
+    "it": "Attendi il completamento della richiesta precedente.",
+    "tr": "Önceki isteğin bitmesini bekleyin.",
+    "pl": "Poczekaj na zakończenie poprzedniego zapytania.",
+    "hi": "पिछला अनुरोध पूरा होने तक प्रतीक्षा करें।",
+    "vi": "Hãy đợi yêu cầu trước hoàn tất.",
+    "id": "Tunggu hingga permintaan sebelumnya selesai."
+  }
+}))dictionary[key]={...dictionary[key],...values};
   const selectors=[
     ".primary-nav", ".sidebar-header", ".new-chat-button",".sidebar-footer",".sidebar-recent-header",
     "#view-about",

@@ -1483,3 +1483,33 @@ test('explicit practical edits keep their original text tool mode and audit poli
     if(audit)assert.ok(calls.length>=2);else assert.equal(calls.length,1);
   }
 });
+
+test('direct text tool revisions need the latest completed result before spending AI quota',async()=>{
+  const cases=[
+    ['Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.','Preserve the original punctuation.','РЕЖИМ ПЕРЕВОДА'],
+    ['Help with programming. Ask for missing details. Explain simply and format code clearly. Task:','Add type annotations to the code.','РЕЖИМ ПРОГРАММИРОВАНИЯ'],
+    ['Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:','Keep the headings.','РЕЖИМ ДОКУМЕНТА']
+  ];
+  for(const [header,revision,mode] of cases){
+    const {env,calls}=envWithAI(async()=>({output_text:'Revised answer'}));
+    let rateCalls=0;
+    env.CHAT_IP_LIMITER.limit=async()=>{rateCalls++;return {success:true}};
+    const task={role:'user',content:header+'\n\nOriginal source'};
+    const edit={role:'user',content:revision};
+    const answer={role:'assistant',content:'Previous answer'};
+    for(const messages of [[task,edit],[task,answer,{role:'user',content:'Make it shorter.'},edit]]){
+      const response=await worker.fetch(post({...good,messages}),env);
+      assert.equal(response.status,400);
+      assert.equal((await response.json()).code,'INVALID_REQUEST');
+    }
+    assert.equal(rateCalls,0);assert.equal(calls.length,0);
+    const response=await worker.fetch(post({...good,messages:[task,answer,edit]}),env);
+    assert.equal(response.status,200);
+    assert.match(calls[0][1].input[0].content,new RegExp(mode));
+    assert.deepEqual(calls[0][1].input.slice(1),[task,answer,edit]);
+  }
+  const {env,calls}=envWithAI(async()=>({output_text:'English translation'}));
+  const messages=[{role:'user',content:cases[0][0]+'\n\nOriginal source'},{role:'user',content:'Translate it into English instead'}];
+  assert.equal((await worker.fetch(post({...good,messages}),env)).status,200);
+  assert.equal(calls.length,1);
+});

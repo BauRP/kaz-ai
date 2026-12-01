@@ -2938,7 +2938,9 @@ test('client and Worker use the same text task revision classifier',()=>{
   const server=readFileSync('src/index.js','utf8');
   const client=readFileSync('public/session.js','utf8');
   const extract=(source,end)=>source.slice(source.indexOf('function helperKind(question)'),source.indexOf(end)).trim().split('\n').map(line=>line.trim()).join('\n');
-  assert.equal(extract(client,'const isExplicitTextTask='),extract(server,'function auditKind(input)'));
+  assert.equal(extract(client,'const isExplicitTextTask='),extract(server,'function missingHelperResult(messages)'));
+  const guard=(source,end)=>source.slice(source.indexOf('function missingHelperResult(messages)'),source.indexOf(end)).trim().split('\n').map(line=>line.trim()).join('\n');
+  assert.equal(guard(client,'function buildRequestHistory(messages'),guard(server,'function auditKind(input)'));
 });
 
 test('context compression never resurrects a retired text tool mode',async()=>{

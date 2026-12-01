@@ -334,9 +334,9 @@ function isHelperRevision(question,kind){
   if(/^(?:make (?:it|the answer) (?:shorter|longer|clearer)|shorten it|rewrite it|revise it|сделай (?:его |это |ответ )?(?:короче|длиннее|понятнее)|сократи (?:его|ответ|текст)|перепиши (?:его|это|ответ)|қысқарт|қысқаша жаз|қайта жаз)$/u.test(q))return true;
   if(helperLanguageRevision(q,kind))return true;
   // Presentation changes must not be mistaken for a new source to translate.
-  if(kind==="document"&&/^(?:(?:make it|make the document|rewrite it in|limit it to) (?:about |at most |exactly )?[1-9]\d{0,3} words|(?:сделай|сократи|перепиши) (?:его |текст |документ )?(?:до |на |примерно )?[1-9]\d{0,3} (?:слов|слова|слово)|[1-9]\d{0,3} сөзге (?:қысқарт|дейін қысқарт)|make it more formal|make it less formal|use bullet points|remove the headings|сделай официальнее|сделай менее официальным|оформи списком|убери заголовки|ресми түрде жаз|тізім түрінде жаз|add a signature field|remove the signature field|correct spelling in the document|make the document more concise|добавь поле для подписи|убери поле для подписи|исправь орфографию в документе|сделай документ лаконичнее|қол қою орнын қос|қол қою орнын алып таста|құжаттағы емле қателерін түзет)$/u.test(q))return true;
-  if(kind==="programming"&&/^(?:add comments to the code|remove comments from the code|explain the code step by step|добавь комментарии в код|убери комментарии из кода|объясни код пошагово|кодқа түсініктеме қос|кодты қадамдап түсіндір|add error handling to the code|add tests for the code|fix syntax errors in the code|добавь обработку ошибок в код|добавь тесты для кода|исправь синтаксические ошибки в коде|кодқа қате өңдеуді қос|кодқа тест қос|кодтағы синтаксистік қателерді түзет)$/u.test(q))return true;
-  if(kind==="translation"&&/^(?:preserve the original formatting|keep the original line breaks|make the translation more natural|сохрани исходное форматирование|сохрани переносы строк|сделай перевод естественнее|бастапқы пішімді сақта|аударманы табиғи ет|make the translation more formal|make the translation less formal|use a literal translation|correct typos in the translation|сделай перевод официальнее|сделай перевод менее официальным|переведи дословно|исправь опечатки в переводе|аударманы ресми ет|сөзбе-сөз аудар|аудармадағы қателерді түзет)$/u.test(q))return true;
+  if(kind==="document"&&/^(?:(?:make it|make the document|rewrite it in|limit it to) (?:about |at most |exactly )?[1-9]\d{0,3} words|(?:сделай|сократи|перепиши) (?:его |текст |документ )?(?:до |на |примерно )?[1-9]\d{0,3} (?:слов|слова|слово)|[1-9]\d{0,3} сөзге (?:қысқарт|дейін қысқарт)|make it more formal|make it less formal|use bullet points|remove the headings|сделай официальнее|сделай менее официальным|оформи списком|убери заголовки|ресми түрде жаз|тізім түрінде жаз|add a signature field|remove the signature field|correct spelling in the document|make the document more concise|добавь поле для подписи|убери поле для подписи|исправь орфографию в документе|сделай документ лаконичнее|қол қою орнын қос|қол қою орнын алып таста|құжаттағы емле қателерін түзет|keep the headings|remove duplicate sentences|сохрани заголовки|убери повторяющиеся предложения|тақырыптарды сақта|қайталанатын сөйлемдерді алып таста)$/u.test(q))return true;
+  if(kind==="programming"&&/^(?:add comments to the code|remove comments from the code|explain the code step by step|добавь комментарии в код|убери комментарии из кода|объясни код пошагово|кодқа түсініктеме қос|кодты қадамдап түсіндір|add error handling to the code|add tests for the code|fix syntax errors in the code|добавь обработку ошибок в код|добавь тесты для кода|исправь синтаксические ошибки в коде|кодқа қате өңдеуді қос|кодқа тест қос|кодтағы синтаксистік қателерді түзет|add type annotations to the code|explain the errors in the code|добавь аннотации типов в код|объясни ошибки в коде|кодқа тип аннотацияларын қос|кодтағы қателерді түсіндір)$/u.test(q))return true;
+  if(kind==="translation"&&/^(?:preserve the original formatting|keep the original line breaks|make the translation more natural|сохрани исходное форматирование|сохрани переносы строк|сделай перевод естественнее|бастапқы пішімді сақта|аударманы табиғи ет|make the translation more formal|make the translation less formal|use a literal translation|correct typos in the translation|сделай перевод официальнее|сделай перевод менее официальным|переведи дословно|исправь опечатки в переводе|аударманы ресми ет|сөзбе-сөз аудар|аудармадағы қателерді түзет|preserve the original names|preserve the original punctuation|сохрани исходные имена|сохрани исходную пунктуацию|бастапқы есімдерді сақта|бастапқы тыныс белгілерін сақта)$/u.test(q))return true;
   const patterns={
     translation:/^(?:correct the translation|revise the translation|fix the translation|исправь перевод|уточни перевод|отредактируй перевод|аударманы түзет|аударманы қысқарт)$/u,
     document:/^(?:revise the document|edit the document|shorten the document|отредактируй документ|исправь документ|сократи документ|құжатты түзет|құжатты қысқарт)$/u,
@@ -354,6 +354,17 @@ function resolveHelperMode(messages){
   // Once the user changes topic, do not silently resume the prior tool.
   const revisions=messages.slice(start+1).filter(m=>m.role==="user");
   return revisions.length&&revisions.every(m=>isHelperRevision(m.content,kind))?kind:null;
+}
+function missingHelperResult(messages){
+  const latest=messages.at(-1);
+  if(latest?.role!=="user"||helperKind(latest.content))return false;
+  const mode=resolveHelperMode(messages);
+  if(!mode)return false;
+  const normalized=latest.content.trim().replace(/\s+/gu," ").replace(/[.!?。]+$/u,"").toLocaleLowerCase();
+  // A language-only revision can be generated from the original source.
+  // Other edits need the immediately preceding completed answer, not an
+  // older answer from before an unsuccessful revision.
+  return !helperLanguageRevision(normalized,mode)&&messages.at(-2)?.role!=="assistant";
 }
 function auditKind(input){
   const question=input.messages.at(-1)?.content||"";
@@ -890,6 +901,9 @@ export default {
     // that was deliberately excluded when the tool task started.
     const helperStart=input.messages.findLastIndex(m=>m.role==="user"&&helperKind(m.content));
     if(helperStart>0)input.messages=input.messages.slice(helperStart);
+    // Reject a revision without its required result before using rate counters or AI.
+    if(missingHelperResult(input.messages))
+      return codeError("INVALID_REQUEST","Сначала получите полный ответ.",400);
     if(typeof env.KAZ_AI_ACCESS_KEY!=="string"||env.KAZ_AI_ACCESS_KEY.length<24
        ||env.KAZ_AI_ACCESS_KEY.length>1000||!env.AI)
       return codeError("ACCESS_REQUIRED","Серверный ИИ ещё не настроен.",503);

@@ -1,42 +1,42 @@
 {
   "scope": "25 directions total: 18 active and 7 completed. Same-scope overall before/after; active averages reflect cohort changes.",
-  "basis": "2026-12-01: CI 1010 failed at legacy project-name toast assertion; restored toast with inline error, preserved background stream scroll and safe return to composer draft in all three text tools; four targeted validation checks, syntax and preview reproduction passed; new CI pending.",
+  "basis": "2026-12-01: full CI 1011 passed on previous head. Rename selection and IME-safe save, focus recovery, localized inline validation in all three text tools. Added browser regression; new CI pending.",
   "branch": "main",
   "date": "2026-12-01",
-  "previous": 80.18166666666667,
-  "now": 80.35111111111111,
-  "delta": 0.16944444444443718,
+  "previous": 80.35111111111111,
+  "now": 80.42333333333333,
+  "delta": 0.07222222222222285,
   "groups": [
     {
       "name": "Чаты",
       "count": 6,
-      "previous": 94.07666666666667,
-      "now": 94.14333333333333,
-      "delta": 0.06666666666666288,
+      "previous": 94.14333333333333,
+      "now": 94.235,
+      "delta": 0.09166666666666856,
       "previous_count": 6
     },
     {
       "name": "Интеллект",
       "count": 5,
-      "previous": 53.076,
-      "now": 53.455999999999996,
-      "delta": 0.37999999999999545,
+      "previous": 53.455999999999996,
+      "now": 53.605999999999995,
+      "delta": 0.14999999999999858,
       "previous_count": 5
     },
     {
       "name": "Настройки",
       "count": 6,
-      "previous": 91.93833333333333,
+      "previous": 92.02166666666666,
       "now": 92.02166666666666,
-      "delta": 0.0833333333333286,
+      "delta": 0,
       "previous_count": 6
     },
     {
       "name": "Экран",
       "count": 1,
-      "previous": 61.8,
+      "previous": 62.05,
       "now": 62.05,
-      "delta": 0.25,
+      "delta": 0,
       "previous_count": 1
     }
   ],
@@ -45,20 +45,20 @@
       "id": 2,
       "name": "История чатов",
       "group": "Чаты",
-      "previous": 97.87,
-      "now": 98.12,
-      "delta": 0.25,
-      "summary": "Прокрутка истории восстанавливается после завершения ответа и перестроения списка; промежуточные события не прокручивают чужой экран.",
+      "previous": 98.12,
+      "now": 98.32,
+      "delta": 0.19999999999998863,
+      "summary": "При исчезновении активной строки истории фокус возвращается к поиску; восстановление фокуса учитывает исходный список.",
       "status": "in_progress"
     },
     {
       "id": 4,
       "name": "Переименовать чат",
       "group": "Чаты",
-      "previous": 98.8,
-      "now": 98.95,
-      "delta": 0.15000000000000568,
-      "summary": "Восстановлено совместимое всплывающее предупреждение наряду с постоянной ошибкой под полем.",
+      "previous": 98.95,
+      "now": 99.3,
+      "delta": 0.3499999999999943,
+      "summary": "При открытии существующее имя выделяется, сохранение блокируется на время IME-композиции; после завершения сохраняется только подтверждённый текст.",
       "status": "in_progress"
     },
     {
@@ -105,9 +105,9 @@
       "id": 15,
       "name": "Обычный чат с GPT-OSS",
       "group": "Интеллект",
-      "previous": 81.27,
+      "previous": 81.52,
       "now": 81.52,
-      "delta": 0.25,
+      "delta": 0,
       "summary": "Потоковые обновления и завершение ответа не прокручивают открытые инструменты, историю или проекты.",
       "status": "in_progress"
     },
@@ -125,30 +125,30 @@
       "id": 22,
       "name": "Переводчик с ИИ",
       "group": "Интеллект",
-      "previous": 41.7,
-      "now": 42.25,
-      "delta": 0.5499999999999972,
-      "summary": "При конфликте с черновиком переводчик показывает причину блокировки и безопасный возврат к сообщению, сохраняя исходник и язык.",
+      "previous": 42.25,
+      "now": 42.5,
+      "delta": 0.25,
+      "summary": "При попытке подготовить пустой запрос переводчик показывает постоянную локализованную ошибку и снимает её после ввода.",
       "status": "in_progress"
     },
     {
       "id": 23,
       "name": "Программирование с ИИ",
       "group": "Интеллект",
-      "previous": 39.6,
-      "now": 40.15,
-      "delta": 0.5499999999999972,
-      "summary": "При конфликте с черновиком программирование сохраняет код и позволяет вернуться к исходному сообщению без перезаписи.",
+      "previous": 40.15,
+      "now": 40.4,
+      "delta": 0.25,
+      "summary": "При попытке подготовить пустую задачу показывается постоянная локализованная ошибка; ввод снимает ошибку.",
       "status": "in_progress"
     },
     {
       "id": 24,
       "name": "Подготовка документов",
       "group": "Интеллект",
-      "previous": 38.7,
-      "now": 39.25,
-      "delta": 0.5499999999999972,
-      "summary": "При конфликте с черновиком документы сохраняют описание и предлагают возврат к исходному сообщению.",
+      "previous": 39.25,
+      "now": 39.5,
+      "delta": 0.25,
+      "summary": "Пустое описание документа отмечается локализованной ошибкой у поля, которая снимается после ввода.",
       "status": "in_progress"
     },
     {
@@ -165,9 +165,9 @@
       "id": 41,
       "name": "Временный чат",
       "group": "Настройки",
-      "previous": 95.9,
+      "previous": 96.1,
       "now": 96.1,
-      "delta": 0.19999999999998863,
+      "delta": 0,
       "summary": "Возврат из текстового инструмента сохраняет принадлежность черновика текущей переписке и режиму приватности.",
       "status": "in_progress"
     },
@@ -185,9 +185,9 @@
       "id": 43,
       "name": "Язык интерфейса",
       "group": "Настройки",
-      "previous": 93.43,
+      "previous": 93.73,
       "now": 93.73,
-      "delta": 0.29999999999999716,
+      "delta": 0,
       "summary": "Подсказка о конфликте черновика и действие возврата локализованы на 17 языках.",
       "status": "in_progress"
     },
@@ -215,9 +215,9 @@
       "id": 48,
       "name": "Расширение экрана",
       "group": "Экран",
-      "previous": 61.8,
+      "previous": 62.05,
       "now": 62.05,
-      "delta": 0.25,
+      "delta": 0,
       "summary": "Блок предупреждения переносится по ширине; скрытые потоковые обновления не двигают прокрутку другого экрана.",
       "status": "in_progress"
     }
@@ -336,11 +336,11 @@
       }
     }
   ],
-  "overall_previous": 85.73080000000002,
-  "overall_now": 85.85279999999999,
-  "overall_delta": 0.12199999999997146,
+  "overall_previous": 85.85279999999999,
+  "overall_now": 85.9048,
+  "overall_delta": 0.05200000000000671,
   "previous_incomplete_count": 18,
-  "previous_scope_overall": 85.73080000000002,
+  "previous_scope_overall": 85.85279999999999,
   "total_count": 25,
   "added_ids": []
 }

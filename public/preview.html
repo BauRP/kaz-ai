@@ -2391,7 +2391,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       :state.screen==="history"?"#historyList":null;
     const action=previous?.dataset?.session;
     const id=previous?.dataset?.id;
-    const matching=scope&&action?Array.from(document.querySelectorAll(scope+" [data-session]"))
+    // A background response or locale change may replace the original button.
+    // Prefer the same list (including the sidebar) rather than another copy.
+    const originalScope=previous?.classList.contains("session-recent")?"#recentChats":scope;
+    const matching=originalScope&&action?Array.from(document.querySelectorAll(originalScope+" [data-session]"))
       .find(el=>el.dataset.session===action&&el.dataset.id===id):null;
     const fallback=state.screen==="projects"
       ?$("#projectsWorkspace [data-session='new-project']")
@@ -2583,8 +2586,12 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     return ()=>{
       const replacement=Array.from(root.querySelectorAll("[data-session]"))
         .find(el=>el.dataset.session===session&&el.dataset.id===id);
-      if(replacement?.getClientRects().length&&!replacement.disabled)
+      if(replacement?.getClientRects().length&&!replacement.disabled){
         replacement.focus({preventScroll:true});
+      }else if(root.id==="historyList"&&state.screen==="history"){
+        // A changed filter or removed row must not strand keyboard focus on body.
+        $("#historySearch")?.focus({preventScroll:true});
+      }
     };
   }
   function refreshExportSummary(){
@@ -3501,19 +3508,24 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     openDialog(title,"",body=>{
       const field=make("input","session-input");field.type="text";field.dir="auto";field.maxLength=100;
       field.value=value;const initial=field.value;field.setAttribute("aria-label",uiText(label));
+      // Select the existing name on first entry only; validation and cancellation
+      // must never select over a user's subsequent edit.
+      if(initial)field.addEventListener("focus",()=>field.select(),{once:true});
       body.append(field);appendLengthCounter(body,field);
       const error=make("p","session-help session-name-error");error.id="sessionNameError";error.setAttribute("role","alert");error.hidden=true;
       field.setAttribute("aria-describedby",error.id);
       body.append(error);
       const save=button(uiText("Сохранить"),"dialog-save",null,"session-primary");
       const cancel=button(uiText("Отменить"),"dialog-close",null,"session-button");
-      let errorKey="";
+      let errorKey="",composing=false;
+      field.addEventListener("compositionstart",()=>{composing=true;save.disabled=true});
+      field.addEventListener("compositionend",()=>{composing=false;save.disabled=false;if(errorKey)showError(nameError(value,initial,field.value,field.maxLength))});
       const showError=key=>{
         errorKey=key;error.textContent=key?uiText(key):"";error.hidden=!key;
         if(key)field.setAttribute("aria-invalid","true");else field.removeAttribute("aria-invalid");
       };
       save.addEventListener("click",()=>{
-        if(!field.isConnected)return;
+        if(!field.isConnected||composing)return;
         const key=nameError(value,initial,field.value,field.maxLength);
         if(key){showError(key);notify(uiText(key));field.focus();return}
         if(onSave(editedName(value,initial,field.value))===false)return;
@@ -4057,6 +4069,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const capacity=make("p","session-helper-capacity");capacity.id="sessionHelperCapacity";capacity.setAttribute("aria-live","polite");
       const budget=make("output","session-length-count");budget.id="sessionHelperBudget";budget.dir="ltr";budget.setAttribute("aria-live","off");
       field.setAttribute("aria-describedby",capacity.id+" "+budget.id);
+      let attemptedEmpty=false;
       const updateCapacity=()=>{
         // Reserve exactly the characters needed by the current tool header.
         // Changing the translation language must never truncate a saved draft.
@@ -4070,13 +4083,16 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         let format=n=>n+" B";
         try{const units=new Intl.NumberFormat(lang,{style:"unit",unit:"byte",unitDisplay:"short"});format=n=>units.format(n)}catch{}
         budget.textContent=format(bytes)+" / "+format(50000);budget.dataset.bytes=String(bytes);
-        capacity.textContent=tooLong?uiText("Текст слишком длинный. Сократите описание."):"";
-        capacity.hidden=!tooLong;
-        field.setAttribute("aria-invalid",String(tooLong));
+        const missingText=attemptedEmpty&&!field.value.trim();
+        capacity.textContent=tooLong?uiText("Текст слишком длинный. Сократите описание.")
+          :missingText?uiText("Сначала введите текст или описание задачи."):"";
+        capacity.hidden=!(tooLong||missingText);
+        field.setAttribute("aria-invalid",String(tooLong||missingText));
         // Invalid requests must be corrected before preparation, including keyboard shortcuts.
         prepare.disabled=tooLong;
       };
-      field.addEventListener("input",updateCapacity);languageSelect?.addEventListener("change",updateCapacity);
+      field.addEventListener("input",()=>{if(field.value.trim())attemptedEmpty=false;updateCapacity()});
+      languageSelect?.addEventListener("change",updateCapacity);
       updateCapacity();body.append(budget,capacity);
       // A prepared tool must never overwrite another unsent message. Make
       // the blocking reason and a safe way back to that draft discoverable.
@@ -4161,7 +4177,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         // source text. Validate using trim, but preserve the original payload.
         if(!stillOwnsDraft())return;
         const value=field.value;
-        if(!value.trim()){notify("Сначала введите текст или описание задачи.");field.focus();return}
+        if(!value.trim()){attemptedEmpty=true;updateCapacity();notify("Сначала введите текст или описание задачи.");field.focus();return}
         const input=$("#messageInput");
         if(input.value.length){refreshDraftConflict();notify(uiText("В поле сообщения есть черновик. Сначала отправьте или очистите его."));returnDraft.focus();return}
         const prompt=buildPrompt(value);

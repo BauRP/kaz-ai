@@ -3633,3 +3633,30 @@ test('server incident ID is visible on interrupted long request for Cloudflare d
     assert.equal((await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages)),1);
   }finally{await browser.close()}
 });
+
+test('rename selects the old title and blocks saving during input composition',async()=>{
+  const executablePath=['/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium'].find(existsSync);
+  const browser=await chromium.launch({...(executablePath?{executablePath}:{channel:'chrome'}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+  try{
+    const page=await browser.newPage({locale:"ru-RU",viewport:{width:1280,height:820}});
+    await page.goto(appUrl);
+    await page.locator('#messageInput').fill('Первое название');
+    await page.locator('#sendButton').click();
+    await page.locator('.sidebar [data-screen="history"]').click();
+    const rename=page.locator('#historyList [data-session="rename-chat"]');
+    await rename.click();
+    const field=page.locator('#sessionBody input'),save=page.locator('#sessionBody [data-session="dialog-save"]');
+    assert.deepEqual(await field.evaluate(el=>[el.selectionStart,el.selectionEnd]),[0,'Первое название'.length]);
+    await field.fill('Жаңа атау');
+    await field.dispatchEvent('compositionstart');
+    assert.equal(await save.isDisabled(),true);
+    await field.dispatchEvent('keydown',{key:'Enter',isComposing:true});
+    assert.equal(await page.locator('#sessionOverlay').isVisible(),true);
+    assert.equal((await page.evaluate(()=>window.KazSession.snapshot().threads[0].title)),'Первое название');
+    await field.dispatchEvent('compositionend');
+    assert.equal(await save.isEnabled(),true);
+    await save.click();
+    assert.equal((await page.evaluate(()=>window.KazSession.snapshot().threads[0].title)),'Жаңа атау');
+    assert.equal(await rename.evaluate(el=>el===document.activeElement),true);
+  }finally{await browser.close()}
+});

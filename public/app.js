@@ -255,6 +255,7 @@ function selectFont(value,quiet=false){
   // Recalculate the composer after the font changes; old inline height may clip
   // enlarged text until the visitor types another character.
   resizeInput();
+  window.KazSession?.refreshTextLayout?.();
   if(!quiet)notify(window.KazI18n?.translate?.("Выбран размер текста для предпросмотра.")||"Выбран размер текста для предпросмотра.");
 }
 function openGoogle(){

@@ -1706,3 +1706,79 @@ test('remaining native interface languages preserve explicit text tool refinemen
     assert.deepEqual(calls[0][1].input.slice(1),messages);
   }
 });
+
+
+test('structured text refinements require the immediately preceding completed result',async()=>{
+  const cases=[
+  [
+    "Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",
+    "preserve the original placeholders",
+    "РЕЖИМ ПЕРЕВОДА"
+  ],
+  [
+    "Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",
+    "сохрани исходные заполнители",
+    "РЕЖИМ ПЕРЕВОДА"
+  ],
+  [
+    "Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",
+    "бастапқы толтырғыштарды сақта",
+    "РЕЖИМ ПЕРЕВОДА"
+  ],
+  [
+    "Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",
+    "conserve les paragraphes du texte source",
+    "РЕЖИМ ПЕРЕВОДА"
+  ],
+  [
+    "Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",
+    "add example usage to the code",
+    "РЕЖИМ ПРОГРАММИРОВАНИЯ"
+  ],
+  [
+    "Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",
+    "добавь пример использования кода",
+    "РЕЖИМ ПРОГРАММИРОВАНИЯ"
+  ],
+  [
+    "Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",
+    "кодты қолдану мысалын қос",
+    "РЕЖИМ ПРОГРАММИРОВАНИЯ"
+  ],
+  [
+    "Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",
+    "ajoute un exemple d’utilisation du code",
+    "РЕЖИМ ПРОГРАММИРОВАНИЯ"
+  ],
+  [
+    "Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",
+    "add a subject line to the document",
+    "РЕЖИМ ДОКУМЕНТА"
+  ],
+  [
+    "Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",
+    "добавь тему документа",
+    "РЕЖИМ ДОКУМЕНТА"
+  ],
+  [
+    "Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",
+    "құжаттың тақырыбын қос",
+    "РЕЖИМ ДОКУМЕНТА"
+  ],
+  [
+    "Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",
+    "ajoute un champ de date au document",
+    "РЕЖИМ ДОКУМЕНТА"
+  ]
+];
+  for(const [header,edit,mode] of cases){
+    const {env,calls}=envWithAI(async()=>({output_text:'Updated result'}));
+    const task={role:'user',content:header+'\n\nOriginal source'},revision={role:'user',content:edit};
+    const rejected=await worker.fetch(post({...good,messages:[task,revision]}),env);
+    assert.equal(rejected.status,400,edit);assert.equal(calls.length,0);
+    const messages=[task,{role:'assistant',content:'Previous result'},revision];
+    assert.equal((await worker.fetch(post({...good,messages}),env)).status,200,edit);
+    assert.match(calls[0][1].input[0].content,new RegExp(mode));
+    assert.deepEqual(calls[0][1].input.slice(1),messages);
+  }
+});

@@ -630,7 +630,7 @@
   "Открыть чат": {"en":"Open chat","kk":"Чатты ашу"},
   "Закреплённый чат": {"en":"Pinned chat","kk":"Бекітілген чат"},
   "Убрать из проекта": {"en":"Remove from project","kk":"Жобадан алып тастау"},
-  "Выбран размер текста для предпросмотра.": {"en":"Preview text size updated.","kk":"Алдын ала қараудағы мәтін өлшемі өзгертілді."},
+  "Выбран размер текста для предпросмотра.": {"en":"Text size updated.","kk":"Мәтін өлшемі өзгертілді.","pt":"Tamanho do texto atualizado.","es":"Tamaño del texto actualizado.","fr":"Taille du texte mise à jour.","ar":"تم تحديث حجم النص.","zh":"文字大小已更新。","ko":"글자 크기가 변경되었습니다.","ja":"文字サイズを変更しました。","de":"Textgröße aktualisiert.","it":"Dimensione del testo aggiornata.","tr":"Metin boyutu güncellendi.","pl":"Rozmiar tekstu został zmieniony.","hi":"टेक्स्ट का आकार बदल दिया गया है।","vi":"Đã cập nhật cỡ chữ.","id":"Ukuran teks diperbarui."},
   "Ответ ИИ сейчас недоступен. Попробуйте позже.": {"en":"AI response is unavailable. Try again later.","kk":"ЖИ жауабы қазір қолжетімсіз. Кейінірек қайталаңыз."},
   "Очистить поиск переписок": {"en":"Clear chat search","kk":"Чат іздеуін тазалау"},
   "Боковое меню": {"en":"Sidebar","kk":"Бүйірлік мәзір"},

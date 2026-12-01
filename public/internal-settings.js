@@ -279,6 +279,163 @@
     violet:["Violet","Күлгін"],rose:["Rose gold","Қызғылт алтын"],
     sand:["Sand","Құм"],graphite:["Graphite","Графит"]
   };
+  const nativeThemeNames={
+    "pt": [
+      "Oceano",
+      "Aurora",
+      "Safira",
+      "Floresta",
+      "Pôr do sol",
+      "Violeta",
+      "Ouro rosé",
+      "Areia",
+      "Grafite"
+    ],
+    "es": [
+      "Océano",
+      "Aurora",
+      "Zafiro",
+      "Bosque",
+      "Atardecer",
+      "Violeta",
+      "Oro rosa",
+      "Arena",
+      "Grafito"
+    ],
+    "fr": [
+      "Océan",
+      "Aurore boréale",
+      "Saphir",
+      "Forêt",
+      "Coucher du soleil",
+      "Violet",
+      "Or rose",
+      "Sable",
+      "Graphite"
+    ],
+    "ar": [
+      "المحيط",
+      "الشفق القطبي",
+      "الياقوت الأزرق",
+      "الغابة",
+      "الغروب",
+      "البنفسجي",
+      "الذهب الوردي",
+      "الرمل",
+      "الجرافيت"
+    ],
+    "zh": [
+      "海洋",
+      "极光",
+      "蓝宝石",
+      "森林",
+      "日落",
+      "紫罗兰",
+      "玫瑰金",
+      "沙色",
+      "石墨"
+    ],
+    "ko": [
+      "바다",
+      "오로라",
+      "사파이어",
+      "숲",
+      "노을",
+      "보라",
+      "로즈 골드",
+      "모래",
+      "흑연"
+    ],
+    "ja": [
+      "海",
+      "オーロラ",
+      "サファイア",
+      "森",
+      "夕焼け",
+      "バイオレット",
+      "ローズゴールド",
+      "砂色",
+      "グラファイト"
+    ],
+    "de": [
+      "Ozean",
+      "Polarlicht",
+      "Saphir",
+      "Wald",
+      "Sonnenuntergang",
+      "Violett",
+      "Roségold",
+      "Sand",
+      "Graphit"
+    ],
+    "it": [
+      "Oceano",
+      "Aurora",
+      "Zaffiro",
+      "Foresta",
+      "Tramonto",
+      "Viola",
+      "Oro rosa",
+      "Sabbia",
+      "Grafite"
+    ],
+    "tr": [
+      "Okyanus",
+      "Kuzey ışıkları",
+      "Safir",
+      "Orman",
+      "Gün batımı",
+      "Menekşe",
+      "Pembe altın",
+      "Kum",
+      "Grafit"
+    ],
+    "pl": [
+      "Ocean",
+      "Zorza polarna",
+      "Szafir",
+      "Las",
+      "Zachód słońca",
+      "Fiolet",
+      "Różowe złoto",
+      "Piasek",
+      "Grafit"
+    ],
+    "hi": [
+      "महासागर",
+      "ध्रुवीय ज्योति",
+      "नीलम",
+      "वन",
+      "सूर्यास्त",
+      "बैंगनी",
+      "गुलाबी सोना",
+      "रेत",
+      "ग्रेफाइट"
+    ],
+    "vi": [
+      "Đại dương",
+      "Cực quang",
+      "Lam ngọc",
+      "Rừng",
+      "Hoàng hôn",
+      "Tím",
+      "Vàng hồng",
+      "Cát",
+      "Than chì"
+    ],
+    "id": [
+      "Samudra",
+      "Aurora",
+      "Safir",
+      "Hutan",
+      "Matahari terbenam",
+      "Ungu",
+      "Emas mawar",
+      "Pasir",
+      "Grafit"
+    ]
+  };
+  const nativeThemeOrder=["ocean","aurora","sapphire","forest","sunset","violet","rose","sand","graphite"];
   const preset=Object.fromEntries(themePresets.map(([key,name,accent,bg,fg])=>[key,{name,accent,bg,fg}]));
   const defaultPrefs=()=>({language:"auto",mode:"dark",theme:"kaz",accent:null,bg:null,fg:null,
     notifications:{completed:false,failed:false,news:false,security:false}});
@@ -440,7 +597,7 @@
     const themes=qs("#innerTheme");
     for(const option of themes.options){
       const key=option.value,source=preset[key];
-      if(source)option.textContent=lang==="ru"?source.name:(themeNames[key]?.[lang==="kk"?1:0]||source.name);
+      if(source)option.textContent=lang==="ru"?source.name:(nativeThemeNames[lang]?.[nativeThemeOrder.indexOf(key)]||themeNames[key]?.[lang==="kk"?1:0]||source.name);
     }
     qa("[data-is-panel]").forEach(panel=>{
       const heading=qs("h3",panel);

@@ -3635,3 +3635,39 @@ test('leaving a temporary conversation drops its text and rating before a new no
     assert.deepEqual(requests[1].messages,[{role:'user',content:'Normal example'}]);
   });
 });
+
+
+test('malformed delta data cannot turn partial text into a completed AI answer',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');let calls=0;
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!=='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      calls++;
+      const body=calls===1?'data: {"response":"Partial"}\n\ndata: {"response":42}\n\nevent: done\ndata: {}\n\n':'data: {"response":"Recovered"}\n\nevent: done\ndata: {}\n\n';
+      return route.fulfill({status:200,contentType:'text/event-stream',body});
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('Question');await page.locator('#sendButton').click();
+    await page.locator('#sessionRetry').waitFor({state:'visible'});
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);
+    await page.locator('#sessionRetry').click();
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0].messages===2);
+    assert.equal(calls,2);
+  });
+});
+
+test('native theme labels update without replacing the selected appearance',async()=>{
+  await withPage(async page=>{
+    await page.locator('.sidebar [data-screen="settings"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();
+    await page.locator('#innerTheme').selectOption('ocean');
+    await page.evaluate(()=>selectLanguage('ja',true));
+    assert.equal(await page.locator('#innerTheme option:checked').innerText(),'海');
+    assert.equal(await page.locator('#innerTheme').inputValue(),'ocean');
+    await page.evaluate(()=>selectLanguage('ar',true));
+    assert.equal(await page.locator('#innerTheme option:checked').innerText(),'المحيط');
+    assert.equal(await page.locator('html').getAttribute('dir'),'ltr');
+    assert.equal(await page.locator('body').getAttribute('data-kaz-theme'),'ocean');
+  });
+});

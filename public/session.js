@@ -999,6 +999,10 @@
               error.incidentId=packet.incidentId;
             throw error;
           }
+          if((packet.response!==undefined&&typeof packet.response!=="string")
+            ||(packet.type==="response.output_text.delta"&&typeof packet.delta!=="string")
+            ||(packet.choices?.[0]?.delta?.content!=null&&typeof packet.choices[0].delta.content!=="string")
+            ||finalReceived){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
           const delta=typeof packet?.response==="string"?packet.response:
             typeof packet?.choices?.[0]?.delta?.content==="string"?packet.choices[0].delta.content:
             packet?.type==="response.output_text.delta"&&typeof packet.delta==="string"?packet.delta:"";
@@ -1071,9 +1075,9 @@
     if(/^(?:make (?:it|the answer) (?:shorter|longer|clearer)|shorten it|rewrite it|revise it|сделай (?:его |это |ответ )?(?:короче|длиннее|понятнее)|сократи (?:его|ответ|текст)|перепиши (?:его|это|ответ)|қысқарт|қысқаша жаз|қайта жаз)$/u.test(q))return true;
     if(helperLanguageRevision(q,kind))return true;
     // Presentation changes must not be mistaken for a new source to translate.
-    if(kind==="document"&&/^(?:(?:make it|make the document|rewrite it in|limit it to) (?:about |at most |exactly )?[1-9]\d{0,3} words|(?:сделай|сократи|перепиши) (?:его |текст |документ )?(?:до |на |примерно )?[1-9]\d{0,3} (?:слов|слова|слово)|[1-9]\d{0,3} сөзге (?:қысқарт|дейін қысқарт)|make it more formal|make it less formal|use bullet points|remove the headings|сделай официальнее|сделай менее официальным|оформи списком|убери заголовки|ресми түрде жаз|тізім түрінде жаз|add a signature field|remove the signature field|correct spelling in the document|make the document more concise|добавь поле для подписи|убери поле для подписи|исправь орфографию в документе|сделай документ лаконичнее|қол қою орнын қос|қол қою орнын алып таста|құжаттағы емле қателерін түзет|keep the headings|remove duplicate sentences|сохрани заголовки|убери повторяющиеся предложения|тақырыптарды сақта|қайталанатын сөйлемдерді алып таста|add a table of contents|remove the introduction|добавь оглавление|убери вступление|мазмұнын қос|кіріспені алып таста)$/u.test(q))return true;
-    if(kind==="programming"&&/^(?:add comments to the code|remove comments from the code|explain the code step by step|добавь комментарии в код|убери комментарии из кода|объясни код пошагово|кодқа түсініктеме қос|кодты қадамдап түсіндір|add error handling to the code|add tests for the code|fix syntax errors in the code|добавь обработку ошибок в код|добавь тесты для кода|исправь синтаксические ошибки в коде|кодқа қате өңдеуді қос|кодқа тест қос|кодтағы синтаксистік қателерді түзет|add type annotations to the code|explain the errors in the code|добавь аннотации типов в код|объясни ошибки в коде|кодқа тип аннотацияларын қос|кодтағы қателерді түсіндір|add input validation to the code|simplify the code without changing behavior|добавь проверку входных данных в код|упрости код без изменения поведения|кодқа кіріс деректерін тексеруді қос|кодтың жұмысын өзгертпей жеңілдет)$/u.test(q))return true;
-    if(kind==="translation"&&/^(?:preserve the original formatting|keep the original line breaks|make the translation more natural|сохрани исходное форматирование|сохрани переносы строк|сделай перевод естественнее|бастапқы пішімді сақта|аударманы табиғи ет|make the translation more formal|make the translation less formal|use a literal translation|correct typos in the translation|сделай перевод официальнее|сделай перевод менее официальным|переведи дословно|исправь опечатки в переводе|аударманы ресми ет|сөзбе-сөз аудар|аудармадағы қателерді түзет|preserve the original names|preserve the original punctuation|сохрани исходные имена|сохрани исходную пунктуацию|бастапқы есімдерді сақта|бастапқы тыныс белгілерін сақта|preserve the original numbers|preserve the original urls|сохрани исходные числа|сохрани исходные ссылки|бастапқы сандарды сақта|бастапқы сілтемелерді сақта)$/u.test(q))return true;
+    if(kind==="document"&&/^(?:(?:make it|make the document|rewrite it in|limit it to) (?:about |at most |exactly )?[1-9]\d{0,3} words|(?:сделай|сократи|перепиши) (?:его |текст |документ )?(?:до |на |примерно )?[1-9]\d{0,3} (?:слов|слова|слово)|[1-9]\d{0,3} сөзге (?:қысқарт|дейін қысқарт)|make it more formal|make it less formal|use bullet points|remove the headings|сделай официальнее|сделай менее официальным|оформи списком|убери заголовки|ресми түрде жаз|тізім түрінде жаз|add a signature field|remove the signature field|correct spelling in the document|make the document more concise|добавь поле для подписи|убери поле для подписи|исправь орфографию в документе|сделай документ лаконичнее|қол қою орнын қос|қол қою орнын алып таста|құжаттағы емле қателерін түзет|keep the headings|remove duplicate sentences|сохрани заголовки|убери повторяющиеся предложения|тақырыптарды сақта|қайталанатын сөйлемдерді алып таста|add a table of contents|remove the introduction|добавь оглавление|убери вступление|мазмұнын қос|кіріспені алып таста|add a subject line to the document|add a date field to the document|replace unknown details with placeholders|convert the document to numbered sections|добавь тему документа|добавь поле для даты в документ|замени неизвестные данные заполнителями|раздели документ на нумерованные разделы|құжаттың тақырыбын қос|құжатқа күн өрісін қос|белгісіз деректерді толтырғыштармен ауыстыр|құжатты нөмірленген бөлімдерге бөл|ajoute un champ de date au document|añade un campo de fecha al documento|füge dem dokument ein datumsfeld hinzu|adicione um campo de data ao documento)$/u.test(q))return true;
+    if(kind==="programming"&&/^(?:add comments to the code|remove comments from the code|explain the code step by step|добавь комментарии в код|убери комментарии из кода|объясни код пошагово|кодқа түсініктеме қос|кодты қадамдап түсіндір|add error handling to the code|add tests for the code|fix syntax errors in the code|добавь обработку ошибок в код|добавь тесты для кода|исправь синтаксические ошибки в коде|кодқа қате өңдеуді қос|кодқа тест қос|кодтағы синтаксистік қателерді түзет|add type annotations to the code|explain the errors in the code|добавь аннотации типов в код|объясни ошибки в коде|кодқа тип аннотацияларын қос|кодтағы қателерді түсіндір|add input validation to the code|simplify the code without changing behavior|добавь проверку входных данных в код|упрости код без изменения поведения|кодқа кіріс деректерін тексеруді қос|кодтың жұмысын өзгертпей жеңілдет|add example usage to the code|handle empty input in the code|explain the time complexity of the code|keep the public interface unchanged|добавь пример использования кода|обработай пустой ввод в коде|объясни временную сложность кода|сохрани публичный интерфейс без изменений|кодты қолдану мысалын қос|кодтағы бос енгізуді өңде|кодтың уақыт күрделілігін түсіндір|жалпыға қолжетімді интерфейсті өзгертпе|ajoute un exemple d’utilisation du code|añade un ejemplo de uso del código|füge ein verwendungsbeispiel für den code hinzu|adicione um exemplo de uso do código)$/u.test(q))return true;
+    if(kind==="translation"&&/^(?:preserve the original formatting|keep the original line breaks|make the translation more natural|сохрани исходное форматирование|сохрани переносы строк|сделай перевод естественнее|бастапқы пішімді сақта|аударманы табиғи ет|make the translation more formal|make the translation less formal|use a literal translation|correct typos in the translation|сделай перевод официальнее|сделай перевод менее официальным|переведи дословно|исправь опечатки в переводе|аударманы ресми ет|сөзбе-сөз аудар|аудармадағы қателерді түзет|preserve the original names|preserve the original punctuation|сохрани исходные имена|сохрани исходную пунктуацию|бастапқы есімдерді сақта|бастапқы тыныс белгілерін сақта|preserve the original numbers|preserve the original urls|сохрани исходные числа|сохрани исходные ссылки|бастапқы сандарды сақта|бастапқы сілтемелерді сақта|preserve the original placeholders|keep the terminology consistent|preserve the paragraph breaks|use simpler vocabulary in the translation|сохрани исходные заполнители|сохрани единообразие терминов|сохрани абзацы исходника|используй более простые слова в переводе|бастапқы толтырғыштарды сақта|терминдердің бірізділігін сақта|бастапқы абзацтарды сақта|аудармада қарапайым сөздерді қолдан|conserve les paragraphes du texte source|conserva los párrafos originales|behalte die ursprünglichen absätze bei|preserve os parágrafos originais)$/u.test(q))return true;
     const patterns={
       translation:/^(?:correct the translation|revise the translation|fix the translation|исправь перевод|уточни перевод|отредактируй перевод|аударманы түзет|аударманы қысқарт)$/u,
       document:/^(?:revise the document|edit the document|shorten the document|отредактируй документ|исправь документ|сократи документ|құжатты түзет|құжатты қысқарт)$/u,
@@ -1813,6 +1817,9 @@
       for(const c of threads)if(c.projectId===project.id)c.projectId=null;
       renderSessionProjects();renderHistory();
     });return}
+    if(["download-answer","copy-answer","rate-up","rate-down","retry-answer"].includes(action)&&details.trigger){
+      if(!$("#chatMessages").contains(details.trigger)||details.trigger.dataset.id!==id)return;
+    }
     if(action==="download-answer"){
       const conversation=selected();
       const message=conversation?.messages.find(m=>m.id===id&&m.role==="assistant"&&!m.localGreeting);
@@ -1856,8 +1863,9 @@
         if(m.role!=="assistant"||m.localGreeting)return;
         const nextRating=action==="rate-up"?"up":"down";
         m.rating=m.rating===nextRating?null:nextRating;
-        // Do not rebuild or scroll the entire conversation when rating a message.
-        for(const control of document.querySelectorAll('#chatMessages [data-session="rate-up"],#chatMessages [data-session="rate-down"]')){
+        // Restrict selection updates to the current message; long transcripts stay untouched.
+        const controls=details.trigger?.closest(".session-message-actions")||$("#chatMessages");
+        for(const control of controls.querySelectorAll('[data-session="rate-up"],[data-session="rate-down"]')){
           if(control.dataset.id!==m.id)continue;
           const active=control.dataset.session===(m.rating==="up"?"rate-up":m.rating==="down"?"rate-down":"");
           control.classList.toggle("selected",active);
@@ -1926,11 +1934,13 @@
         area.setAttribute("aria-label",uiText("Личные инструкции"));
         area.placeholder="Например: отвечай кратко, на русском языке";
         body.append(area);appendLengthCounter(body,area);
+        const counter=body.querySelector(".session-length-count");counter.id="sessionInstructionsLength";
         const status=make("p","session-help session-instructions-state");status.id="sessionInstructionsState";status.setAttribute("aria-live","polite");
         body.append(status);refreshInstructionsSummary();
         const error=make("p","session-help session-name-error");error.id="sessionInstructionsError";
         error.setAttribute("role","alert");error.hidden=true;body.append(error);
-        area.setAttribute("aria-describedby",status.id+" "+error.id);
+        area.setAttribute("aria-describedby",status.id+" "+error.id+" "+counter.id);
+        area.setAttribute("aria-keyshortcuts","Control+Enter Meta+Enter");
         const validateInstructions=()=>{
           const invalid=area.value.length>area.maxLength;
           error.hidden=!invalid;
@@ -2106,6 +2116,7 @@
       const capacity=make("p","session-helper-capacity");capacity.id="sessionHelperCapacity";capacity.setAttribute("aria-live","polite");
       const budget=make("output","session-length-count");budget.id="sessionHelperBudget";budget.dir="ltr";budget.setAttribute("aria-live","off");
       field.setAttribute("aria-describedby",capacity.id+" "+budget.id);
+      field.setAttribute("aria-keyshortcuts","Control+Enter Meta+Enter");
       let attemptedEmpty=false;
       const updateCapacity=()=>{
         // Reserve exactly the characters needed by the current tool header.
@@ -2515,7 +2526,7 @@
   window.KazSession={usageSnapshot:()=>({requestsAttempted,requestsSucceeded,requestsFailed,requestsStopped}),snapshot:()=>({
     threads:threads.map(c=>({id:c.id,title:c.title,messages:c.messages.length,pinned:c.pinned,temporary:c.temporary,projectId:c.projectId})),
     projects:projects.map(p=>({id:p.id,name:p.name})),active:current,draftCount:drafts.size
-  }),compute,sendMessage,refreshLocale:()=>{
+  }),compute,sendMessage,refreshTextLayout:measureLongPrompts,refreshLocale:()=>{
     renderHistory();
     renderSessionProjects();
     // The Stop/Retry and temporary-chat controls are created after the

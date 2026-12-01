@@ -391,11 +391,12 @@ function auditKind(input){
   return null;
 }
 function reviewContext(messages){
-  const latest=messages.at(-1)?.content||"";
-  // Explicit programming helper already describes a distinct task. Do not
-  // attach unrelated historical mathematical/coding constraints to its review.
-  if(helperKind(latest)==="programming")return "Пользователь: "+latest;
-  return messages.map(m=>(m.role==="user"?"Пользователь: ":"Ранее ответил ИИ: ")+m.content).join("\n\n");
+  // Scope an active programming review to its own task and refinements.
+  // Older tasks must not reintroduce unrelated constraints or special rules.
+  const start=resolveHelperMode(messages)==="programming"
+    ?messages.findLastIndex(m=>m.role==="user"&&helperKind(m.content)==="programming"):-1;
+  const scoped=start>=0?messages.slice(start):messages;
+  return scoped.map(m=>(m.role==="user"?"Пользователь: ":"Ранее ответил ИИ: ")+m.content).join("\n\n");
 }
 function distributedEngineeringTask(question){
   const q=String(question||"");

@@ -1962,3 +1962,24 @@ test('compound referential edits preserve all text tool modes and require a comp
     assert.deepEqual(calls[0][1].input.slice(1),messages);
   }
 });
+
+test('programming refinements audit only the current task on both response transports',async()=>{
+  const messages=[{"role":"user","content":"Old task: Raft messenger, HLC, CRDT. OLD_REQUIREMENT"},{"role":"assistant","content":"Old implementation OLD_ANSWER"},{"role":"user","content":"Help with programming. Ask for missing details. Explain simply and format code clearly. Task:\n\nImplement a plain JavaScript addition function. NEW_REQUIREMENT"},{"role":"assistant","content":"function add(a,b){return a+b}"},{"role":"user","content":"Make it shorter and clearer"}];
+  for(const streaming of [false,true]){
+    const {env,calls}=envWithAI(async()=>calls.length===1?{output_text:'function add(a,b){return a+b}'}:{output_text:JSON.stringify({
+      verdict:'pass',checks:{requirements:true,ordering:true,partitions:true,code:true,claims:true},issues:[],corrected_answer:''
+    })});
+    const response=await worker.fetch(post({...good,messages},TOKEN,streaming?{Accept:'text/event-stream'}:{}),env);
+    assert.equal(response.status,200);
+    await response.text();
+    assert.equal(calls.length,2);
+    const initial=(calls[0][1].messages||calls[0][1].input)[0].content;
+    assert.match(initial,/РЕЖИМ ПРОГРАММИРОВАНИЯ/);
+    assert.doesNotMatch(initial,/Для распределённого чата:/);
+    const audit=calls[1][1].input[1].content;
+    assert.match(audit,/NEW_REQUIREMENT/);
+    assert.match(audit,/Make it shorter and clearer/);
+    assert.match(audit,/function add/);
+    assert.doesNotMatch(audit,/OLD_REQUIREMENT|OLD_ANSWER|Для распределённого чата:/);
+  }
+});

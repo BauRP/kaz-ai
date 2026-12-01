@@ -1537,7 +1537,15 @@ test('native language refinements keep text tool context in client-compatible mo
   ];
   for(const [header,edit,mode] of cases){
     const {env,calls}=envWithAI(async()=>({output_text:'Updated result'}));
-    const messages=[{role:'user',content:header+'\n\nOriginal source'},{role:'user',content:edit}];
+    const task={role:'user',content:header+'\n\nOriginal source'},revision={role:'user',content:edit};
+    const messages=[task,revision];
+    if(mode!=='РЕЖИМ ПЕРЕВОДА'){
+      const rejected=await worker.fetch(post({...good,messages}),env);
+      assert.equal(rejected.status,400,edit);
+      assert.equal((await rejected.json()).code,'INVALID_REQUEST',edit);
+      assert.equal(calls.length,0,edit);
+      messages.splice(1,0,{role:'assistant',content:'Exact prior result'});
+    }
     assert.equal((await worker.fetch(post({...good,messages}),env)).status,200);
     assert.match(calls[0][1].input[0].content,new RegExp(mode));
     assert.deepEqual(calls[0][1].input.slice(1),messages);
@@ -1700,7 +1708,15 @@ test('remaining native interface languages preserve explicit text tool refinemen
 ];
   for(const [header,edit,mode] of cases){
     const {env,calls}=envWithAI(async()=>({output_text:'Updated result'}));
-    const messages=[{role:'user',content:header+'\n\nOriginal source'},{role:'user',content:edit.normalize('NFD')}];
+    const task={role:'user',content:header+'\n\nOriginal source'},revision={role:'user',content:edit.normalize('NFD')};
+    const messages=[task,revision];
+    if(mode!=='РЕЖИМ ПЕРЕВОДА'){
+      const rejected=await worker.fetch(post({...good,messages}),env);
+      assert.equal(rejected.status,400,edit);
+      assert.equal((await rejected.json()).code,'INVALID_REQUEST',edit);
+      assert.equal(calls.length,0,edit);
+      messages.splice(1,0,{role:'assistant',content:'Exact prior result'});
+    }
     assert.equal((await worker.fetch(post({...good,messages}),env)).status,200,edit);
     assert.match(calls[0][1].input[0].content,new RegExp(mode),edit);
     assert.deepEqual(calls[0][1].input.slice(1),messages);
@@ -1926,6 +1942,21 @@ test('language-only document and code edits require a completed result while tra
       assert.equal(rejected.status,400,edit);assert.equal(calls.length,0);
     }
     const messages=kind==='translation'?[task,revision]:[task,answer,revision];
+    assert.equal((await worker.fetch(post({...good,messages}),env)).status,200,edit);
+    assert.match(calls[0][1].input[0].content,/УТОЧНЕНИЕ ТЕКУЩЕЙ ЗАДАЧИ/);
+    assert.deepEqual(calls[0][1].input.slice(1),messages);
+  }
+});
+
+test('compound referential edits preserve all text tool modes and require a completed result',async()=>{
+  const edits=["make it shorter and clearer","make it longer and more detailed","сделай короче и понятнее","сделай длиннее и подробнее","қысқа әрі түсінікті жаз","ұзақ әрі толық жаз","torne-o mais curto e claro","torne-o mais longo e detalhado","hazlo más breve y claro","hazlo más largo y detallado","rends-le plus court et plus clair","rends-le plus long et plus détaillé","اجعله أقصر وأوضح","اجعله أطول وأكثر تفصيلا","把它写得更简短清楚","把它写得更长更详细","더 짧고 명확하게 써 줘","더 길고 자세하게 써 줘","もっと短くわかりやすくして","もっと長く詳しくして","mach es kürzer und verständlicher","mach es länger und ausführlicher","rendilo più breve e chiaro","rendilo più lungo e dettagliato","onu daha kısa ve anlaşılır yap","onu daha uzun ve ayrıntılı yap","skróć to i napisz jaśniej","napisz to dłużej i dokładniej","इसे छोटा और स्पष्ट करो","इसे लंबा और विस्तृत करो","viết nó ngắn gọn và rõ ràng hơn","viết nó dài và chi tiết hơn","buat itu lebih singkat dan jelas","buat itu lebih panjang dan terperinci"];
+  const headers={"translation":"Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.","document":"Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:","programming":"Help with programming. Ask for missing details. Explain simply and format code clearly. Task:"};
+  for(const [kind,header] of Object.entries(headers))for(const edit of edits){
+    const {env,calls}=envWithAI(async()=>({output_text:'Revised result'}));
+    const task={role:'user',content:header+'\n\nOriginal source'},revision={role:'user',content:edit};
+    const rejected=await worker.fetch(post({...good,messages:[task,revision]}),env);
+    assert.equal(rejected.status,400,edit);assert.equal(calls.length,0);
+    const messages=[task,{role:'assistant',content:'Exact prior result'},revision];
     assert.equal((await worker.fetch(post({...good,messages}),env)).status,200,edit);
     assert.match(calls[0][1].input[0].content,/УТОЧНЕНИЕ ТЕКУЩЕЙ ЗАДАЧИ/);
     assert.deepEqual(calls[0][1].input.slice(1),messages);

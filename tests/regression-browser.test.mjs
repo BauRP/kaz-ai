@@ -4037,3 +4037,17 @@ test('native language aliases keep code and document language edits tied to a co
       assert.equal(lib.missingHelperResult([task,answer,revision]),false,edit);
     }
 });
+
+test('combined explicit edits keep the same classification on client and Worker',()=>{
+  const client=readFileSync('public/session.js','utf8'),server=readFileSync('src/index.js','utf8');
+  const get=(src,end)=>new Function(src.slice(src.indexOf('function isProgrammingHelper(question)'),src.indexOf(end))+'\nreturn {isHelperRevision,missingHelperResult};')();
+  const headers={"translation":"Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.","document":"Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:","programming":"Help with programming. Ask for missing details. Explain simply and format code clearly. Task:"},edits=["make it shorter and clearer","make it longer and more detailed","сделай короче и понятнее","сделай длиннее и подробнее","қысқа әрі түсінікті жаз","ұзақ әрі толық жаз","torne-o mais curto e claro","torne-o mais longo e detalhado","hazlo más breve y claro","hazlo más largo y detallado","rends-le plus court et plus clair","rends-le plus long et plus détaillé","اجعله أقصر وأوضح","اجعله أطول وأكثر تفصيلا","把它写得更简短清楚","把它写得更长更详细","더 짧고 명확하게 써 줘","더 길고 자세하게 써 줘","もっと短くわかりやすくして","もっと長く詳しくして","mach es kürzer und verständlicher","mach es länger und ausführlicher","rendilo più breve e chiaro","rendilo più lungo e dettagliato","onu daha kısa ve anlaşılır yap","onu daha uzun ve ayrıntılı yap","skróć to i napisz jaśniej","napisz to dłużej i dokładniej","इसे छोटा और स्पष्ट करो","इसे लंबा और विस्तृत करो","viết nó ngắn gọn và rõ ràng hơn","viết nó dài và chi tiết hơn","buat itu lebih singkat dan jelas","buat itu lebih panjang dan terperinci"];
+  for(const lib of [get(client,'function buildRequestHistory(messages'),get(server,'function auditKind(input)')])
+    for(const [kind,header] of Object.entries(headers))for(const edit of edits){
+      const task={role:'user',content:header+'\n\nOriginal source'},revision={role:'user',content:edit};
+      assert.equal(lib.isHelperRevision(edit,kind),true,edit);
+      assert.equal(lib.isHelperRevision(edit+' unrelated subject',kind),false,edit);
+      assert.equal(lib.missingHelperResult([task,revision]),true,edit);
+      assert.equal(lib.missingHelperResult([task,{role:'assistant',content:'Prior result'},revision]),false,edit);
+    }
+});

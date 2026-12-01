@@ -3153,6 +3153,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const q=String(question||"").normalize("NFC").trim().replace(/\s+/gu," ").replace(/[.!?。؟！।]+$/u,"").toLowerCase();
     if(/^(?:make (?:it|the answer) (?:shorter|longer|clearer)|shorten it|rewrite it|revise it|сделай (?:его |это |ответ )?(?:короче|длиннее|понятнее)|сократи (?:его|ответ|текст)|перепиши (?:его|это|ответ)|қысқарт|қысқаша жаз|қайта жаз)$/u.test(q))return true;
     if(/^(?:make it more concise|make it easier to understand|make it more detailed|сделай его лаконичнее|объясни его проще|сделай его подробнее|оны қысқаша жаз|оны түсініктірек жаз|оны толығырақ жаз|torne-o mais conciso|torne-o mais claro|torne-o mais detalhado|hazlo más breve|hazlo más claro|hazlo más detallado|rends-le plus court|rends-le plus clair|rends-le plus détaillé|اجعله أقصر|اجعله أوضح|اجعله أكثر تفصيلا|把它写得更简洁|把它写得更清楚|把它写得更详细|더 짧게 써 줘|더 명확하게 써 줘|더 자세히 써 줘|もっと短くして|もっとわかりやすくして|もっと詳しくして|mach es kürzer|mach es verständlicher|mach es ausführlicher|rendilo più breve|rendilo più chiaro|rendilo più dettagliato|onu daha kısa yap|onu daha anlaşılır yap|onu daha ayrıntılı yap|skróć to|napisz to jaśniej|opisz to dokładniej|इसे छोटा करो|इसे स्पष्ट करो|इसे विस्तार से लिखो|viết nó ngắn hơn|viết nó rõ hơn|viết nó chi tiết hơn|buat itu lebih singkat|buat itu lebih jelas|buat itu lebih terperinci)$/u.test(q))return true;
+    if(/^(?:make it shorter and clearer|make it longer and more detailed|сделай короче и понятнее|сделай длиннее и подробнее|қысқа әрі түсінікті жаз|ұзақ әрі толық жаз|torne-o mais curto e claro|torne-o mais longo e detalhado|hazlo más breve y claro|hazlo más largo y detallado|rends-le plus court et plus clair|rends-le plus long et plus détaillé|اجعله أقصر وأوضح|اجعله أطول وأكثر تفصيلا|把它写得更简短清楚|把它写得更长更详细|더 짧고 명확하게 써 줘|더 길고 자세하게 써 줘|もっと短くわかりやすくして|もっと長く詳しくして|mach es kürzer und verständlicher|mach es länger und ausführlicher|rendilo più breve e chiaro|rendilo più lungo e dettagliato|onu daha kısa ve anlaşılır yap|onu daha uzun ve ayrıntılı yap|skróć to i napisz jaśniej|napisz to dłużej i dokładniej|इसे छोटा और स्पष्ट करो|इसे लंबा और विस्तृत करो|viết nó ngắn gọn và rõ ràng hơn|viết nó dài và chi tiết hơn|buat itu lebih singkat dan jelas|buat itu lebih panjang dan terperinci)$/u.test(q))return true;
     if(helperLanguageRevision(q,kind))return true;
     // Presentation changes must not be mistaken for a new source to translate.
     if(kind==="document"&&/^(?:(?:make it|make the document|rewrite it in|limit it to) (?:about |at most |exactly )?[1-9]\d{0,3} words|(?:сделай|сократи|перепиши) (?:его |текст |документ )?(?:до |на |примерно )?[1-9]\d{0,3} (?:слов|слова|слово)|[1-9]\d{0,3} сөзге (?:қысқарт|дейін қысқарт)|make it more formal|make it less formal|use bullet points|remove the headings|сделай официальнее|сделай менее официальным|оформи списком|убери заголовки|ресми түрде жаз|тізім түрінде жаз|add a signature field|remove the signature field|correct spelling in the document|make the document more concise|добавь поле для подписи|убери поле для подписи|исправь орфографию в документе|сделай документ лаконичнее|қол қою орнын қос|қол қою орнын алып таста|құжаттағы емле қателерін түзет|keep the headings|remove duplicate sentences|сохрани заголовки|убери повторяющиеся предложения|тақырыптарды сақта|қайталанатын сөйлемдерді алып таста|add a table of contents|remove the introduction|добавь оглавление|убери вступление|мазмұнын қос|кіріспені алып таста|add a subject line to the document|add a date field to the document|replace unknown details with placeholders|convert the document to numbered sections|добавь тему документа|добавь поле для даты в документ|замени неизвестные данные заполнителями|раздели документ на нумерованные разделы|құжаттың тақырыбын қос|құжатқа күн өрісін қос|белгісіз деректерді толтырғыштармен ауыстыр|құжатты нөмірленген бөлімдерге бөл|ajoute un champ de date au document|añade un campo de fecha al documento|füge dem dokument ein datumsfeld hinzu|adicione um campo de data ao documento|أضف حقل التاريخ إلى المستند|رقم أقسام المستند|给文档添加日期字段|为文档章节编号|文書に日付欄を追加して|文書の節に番号を付けて|문서에 날짜 필드를 추가해|문서의 섹션에 번호를 매겨|aggiungi un campo data al documento|numera le sezioni del documento|belgeye tarih alanı ekle|belge bölümlerini numaralandır|dodaj pole daty do dokumentu|ponumeruj sekcje dokumentu|दस्तावेज़ में तारीख का स्थान जोड़ो|दस्तावेज़ के अनुभागों को क्रमांकित करो|thêm trường ngày vào tài liệu|đánh số các phần của tài liệu|tambahkan kolom tanggal pada dokumen|beri nomor bagian dokumen)$/u.test(q))return true;
@@ -3999,9 +4000,12 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       }
 
     }
-    if(action==="stop"){stopActiveRequest();return}
+    if(action==="stop"){
+      if(details.trigger&&(state.screen!=="chat"||details.trigger!==$("#sessionStop")||details.trigger.hidden||!details.trigger.isConnected))return;
+      stopActiveRequest();return
+    }
     if(action==="retry-request"){
-      if(details.trigger&&(!statusRetryable||details.trigger.hidden||details.trigger.disabled))return;
+      if(details.trigger&&(state.screen!=="chat"||details.trigger!==$("#sessionRetry")||!details.trigger.isConnected||!statusRetryable||details.trigger.hidden||details.trigger.disabled))return;
       if(composerComposing){$("#messageInput").focus();return}
       if(abort){notify("Дождитесь завершения текущего запроса.");return}
       const fromRetryButton=document.activeElement?.id==="sessionRetry"||details.trigger?.id==="sessionRetry";
@@ -8232,6 +8236,332 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     "hi": "अनुभाग",
     "vi": "Các mục",
     "id": "Bagian"
+  }
+}))dictionary[key]={...dictionary[key],...values};
+  // Complete interface labels while keeping all previous translations.
+  for(const [key,values] of Object.entries({
+  "Можно также перетащить текстовый файл в поле.": {
+    "pt": "Também pode arrastar um arquivo de texto para o campo.",
+    "es": "También puedes arrastrar un archivo de texto al campo.",
+    "fr": "Vous pouvez aussi déposer un fichier texte dans le champ.",
+    "ar": "يمكنك أيضًا سحب ملف نصي إلى الحقل.",
+    "zh": "也可以将文本文件拖入输入框。",
+    "ko": "텍스트 파일을 입력란에 끌어다 놓을 수도 있습니다.",
+    "ja": "テキストファイルを入力欄にドラッグすることもできます。",
+    "de": "Du kannst auch eine Textdatei in das Feld ziehen.",
+    "it": "Puoi anche trascinare un file di testo nel campo.",
+    "tr": "Metin dosyasını alana sürükleyebilirsiniz.",
+    "pl": "Możesz też przeciągnąć plik tekstowy do pola.",
+    "hi": "आप पाठ फ़ाइल को फ़ील्ड में खींच भी सकते हैं।",
+    "vi": "Bạn cũng có thể kéo tệp văn bản vào trường.",
+    "id": "Anda juga dapat menyeret file teks ke kolom."
+  },
+  "Низкий, средний, высокий и углублённый": {
+    "pt": "Baixo, médio, alto e aprofundado",
+    "es": "Bajo, medio, alto y profundo",
+    "fr": "Faible, moyen, élevé et approfondi",
+    "ar": "منخفض ومتوسط ومرتفع ومتعمق",
+    "zh": "低、中、高和深度",
+    "ko": "낮음, 중간, 높음, 심층",
+    "ja": "低、中、高、深い",
+    "de": "Niedrig, mittel, hoch und vertieft",
+    "it": "Basso, medio, alto e approfondito",
+    "tr": "Düşük, orta, yüksek ve derinlemesine",
+    "pl": "Niski, średni, wysoki i pogłębiony",
+    "hi": "कम, मध्यम, उच्च और गहन",
+    "vi": "Thấp, trung bình, cao và chuyên sâu",
+    "id": "Rendah, sedang, tinggi, dan mendalam"
+  },
+  "История временная. GPT-OSS 120B доступен при наличии лимита Cloudflare.": {
+    "en": "History is temporary. GPT-OSS 120B is available while Cloudflare quota remains.",
+    "kk": "Тарих уақытша. Cloudflare лимиті бар кезде GPT-OSS 120B қолжетімді.",
+    "pt": "O histórico é temporário. GPT-OSS 120B está disponível enquanto houver cota da Cloudflare.",
+    "es": "El historial es temporal. GPT-OSS 120B está disponible mientras quede cuota de Cloudflare.",
+    "fr": "L’historique est temporaire. GPT-OSS 120B est disponible tant que le quota Cloudflare le permet.",
+    "zh": "历史记录是临时的。Cloudflare 额度充足时可使用 GPT-OSS 120B。",
+    "ko": "기록은 임시입니다. Cloudflare 할당량이 남아 있으면 GPT-OSS 120B를 사용할 수 있습니다.",
+    "ja": "履歴は一時的です。Cloudflare の利用枠が残っている間は GPT-OSS 120B を利用できます。",
+    "de": "Der Verlauf ist temporär. GPT-OSS 120B ist verfügbar, solange Cloudflare-Kontingent vorhanden ist.",
+    "it": "La cronologia è temporanea. GPT-OSS 120B è disponibile finché resta quota Cloudflare.",
+    "tr": "Geçmiş geçicidir. Cloudflare kotası olduğu sürece GPT-OSS 120B kullanılabilir.",
+    "pl": "Historia jest tymczasowa. GPT-OSS 120B jest dostępny, dopóki pozostaje limit Cloudflare.",
+    "hi": "इतिहास अस्थायी है। Cloudflare का कोटा उपलब्ध होने तक GPT-OSS 120B उपलब्ध है।",
+    "vi": "Lịch sử là tạm thời. GPT-OSS 120B khả dụng khi còn hạn mức Cloudflare.",
+    "id": "Riwayat bersifat sementara. GPT-OSS 120B tersedia selama kuota Cloudflare masih ada."
+  },
+  "Автоматически": {
+    "en": "Automatic",
+    "kk": "Автоматты түрде",
+    "pt": "Automático",
+    "es": "Automático",
+    "fr": "Automatique",
+    "zh": "自动",
+    "ko": "자동",
+    "ja": "自動",
+    "de": "Automatisch",
+    "it": "Automatico",
+    "tr": "Otomatik",
+    "pl": "Automatycznie",
+    "hi": "स्वचालित",
+    "vi": "Tự động",
+    "id": "Otomatis"
+  },
+  "Русский, казахский, английский": {
+    "pt": "Russo, cazaque, inglês",
+    "es": "Ruso, kazajo, inglés",
+    "fr": "Russe, kazakh, anglais",
+    "ar": "الروسية والكازاخية والإنجليزية",
+    "zh": "俄语、哈萨克语、英语",
+    "ko": "러시아어, 카자흐어, 영어",
+    "ja": "ロシア語、カザフ語、英語",
+    "de": "Russisch, Kasachisch, Englisch",
+    "it": "Russo, kazako, inglese",
+    "tr": "Rusça, Kazakça, İngilizce",
+    "pl": "Rosyjski, kazachski, angielski",
+    "hi": "रूसी, कज़ाख, अंग्रेज़ी",
+    "vi": "Tiếng Nga, Kazakhstan, Anh",
+    "id": "Rusia, Kazakh, Inggris"
+  },
+  "Переписок для экспорта:": {
+    "pt": "Conversas para exportar:",
+    "es": "Conversaciones para exportar:",
+    "fr": "Discussions à exporter :",
+    "ar": "المحادثات للتصدير:",
+    "zh": "可导出的对话：",
+    "ko": "내보낼 대화:",
+    "ja": "エクスポートする会話：",
+    "de": "Zu exportierende Unterhaltungen:",
+    "it": "Conversazioni da esportare:",
+    "tr": "Dışa aktarılacak sohbetler:",
+    "pl": "Rozmowy do eksportu:",
+    "hi": "निर्यात के लिए बातचीत:",
+    "vi": "Cuộc trò chuyện để xuất:",
+    "id": "Percakapan untuk diekspor:"
+  },
+  "Сообщений:": {
+    "pt": "Mensagens:",
+    "es": "Mensajes:",
+    "fr": "Messages :",
+    "ar": "الرسائل:",
+    "zh": "消息：",
+    "ko": "메시지:",
+    "ja": "メッセージ：",
+    "de": "Nachrichten:",
+    "it": "Messaggi:",
+    "tr": "Mesajlar:",
+    "pl": "Wiadomości:",
+    "hi": "संदेश:",
+    "vi": "Tin nhắn:",
+    "id": "Pesan:"
+  },
+  "Голосовой ввод": {
+    "en": "Voice input",
+    "kk": "Дауыспен енгізу",
+    "pt": "Entrada por voz",
+    "es": "Entrada de voz",
+    "fr": "Saisie vocale",
+    "zh": "语音输入",
+    "ko": "음성 입력",
+    "ja": "音声入力",
+    "de": "Spracheingabe",
+    "it": "Input vocale",
+    "tr": "Sesli giriş",
+    "pl": "Wprowadzanie głosowe",
+    "hi": "वॉइस इनपुट",
+    "vi": "Nhập bằng giọng nói",
+    "id": "Input suara"
+  },
+  "Простой калькулятор": {
+    "pt": "Calculadora simples",
+    "es": "Calculadora sencilla",
+    "fr": "Calculatrice simple",
+    "ar": "آلة حاسبة بسيطة",
+    "zh": "简单计算器",
+    "ko": "간단한 계산기",
+    "ja": "シンプルな電卓",
+    "de": "Einfacher Rechner",
+    "it": "Calcolatrice semplice",
+    "tr": "Basit hesap makinesi",
+    "pl": "Prosty kalkulator",
+    "hi": "सरल कैलकुलेटर",
+    "vi": "Máy tính đơn giản",
+    "id": "Kalkulator sederhana"
+  },
+  "Рассчитать": {
+    "pt": "Calcular",
+    "es": "Calcular",
+    "fr": "Calculer",
+    "ar": "احسب",
+    "zh": "计算",
+    "ko": "계산",
+    "ja": "計算",
+    "de": "Berechnen",
+    "it": "Calcola",
+    "tr": "Hesapla",
+    "pl": "Oblicz",
+    "hi": "गणना करें",
+    "vi": "Tính toán",
+    "id": "Hitung"
+  },
+  "Скачать": {
+    "pt": "Baixar",
+    "es": "Descargar",
+    "fr": "Télécharger",
+    "ar": "تنزيل",
+    "zh": "下载",
+    "ko": "다운로드",
+    "ja": "ダウンロード",
+    "de": "Herunterladen",
+    "it": "Scarica",
+    "tr": "İndir",
+    "pl": "Pobierz",
+    "hi": "डाउनलोड करें",
+    "vi": "Tải xuống",
+    "id": "Unduh"
+  },
+  "Копировать": {
+    "pt": "Copiar",
+    "es": "Copiar",
+    "fr": "Copier",
+    "ar": "نسخ",
+    "zh": "复制",
+    "ko": "복사",
+    "ja": "コピー",
+    "de": "Kopieren",
+    "it": "Copia",
+    "tr": "Kopyala",
+    "pl": "Kopiuj",
+    "hi": "कॉपी करें",
+    "vi": "Sao chép",
+    "id": "Salin"
+  },
+  "Изменить": {
+    "pt": "Editar",
+    "es": "Editar",
+    "fr": "Modifier",
+    "ar": "تعديل",
+    "zh": "编辑",
+    "ko": "편집",
+    "ja": "編集",
+    "de": "Bearbeiten",
+    "it": "Modifica",
+    "tr": "Düzenle",
+    "pl": "Edytuj",
+    "hi": "संपादित करें",
+    "vi": "Chỉnh sửa",
+    "id": "Edit"
+  },
+  "Переписка без постоянной истории": {
+    "pt": "Conversa sem histórico permanente",
+    "es": "Chat sin historial permanente",
+    "fr": "Discussion sans historique permanent",
+    "ar": "محادثة دون سجل دائم",
+    "zh": "无永久历史记录的聊天",
+    "ko": "영구 기록 없는 채팅",
+    "ja": "永続履歴のないチャット",
+    "de": "Chat ohne dauerhaften Verlauf",
+    "it": "Chat senza cronologia permanente",
+    "tr": "Kalıcı geçmişi olmayan sohbet",
+    "pl": "Czat bez trwałej historii",
+    "hi": "स्थायी इतिहास के बिना चैट",
+    "vi": "Trò chuyện không lưu lịch sử vĩnh viễn",
+    "id": "Obrolan tanpa riwayat permanen"
+  },
+  "Функция появится позже": {
+    "pt": "A função estará disponível mais tarde",
+    "es": "La función estará disponible más adelante",
+    "fr": "Cette fonctionnalité sera disponible plus tard",
+    "ar": "ستتوفر الميزة لاحقًا",
+    "zh": "此功能将稍后推出",
+    "ko": "기능은 추후 제공됩니다",
+    "ja": "機能は後日追加されます",
+    "de": "Die Funktion wird später verfügbar sein",
+    "it": "La funzione sarà disponibile più avanti",
+    "tr": "Özellik daha sonra sunulacak",
+    "pl": "Funkcja będzie dostępna później",
+    "hi": "यह सुविधा बाद में उपलब्ध होगी",
+    "vi": "Tính năng sẽ có sau",
+    "id": "Fitur akan tersedia nanti"
+  },
+  "Название": {
+    "pt": "Nome",
+    "es": "Nombre",
+    "fr": "Nom",
+    "ar": "الاسم",
+    "zh": "名称",
+    "ko": "이름",
+    "ja": "名前",
+    "de": "Name",
+    "it": "Nome",
+    "tr": "Ad",
+    "pl": "Nazwa",
+    "hi": "नाम",
+    "vi": "Tên",
+    "id": "Nama"
+  },
+  "Закрыть окно входа": {
+    "pt": "Fechar janela de login",
+    "es": "Cerrar ventana de inicio de sesión",
+    "fr": "Fermer la fenêtre de connexion",
+    "ar": "إغلاق نافذة تسجيل الدخول",
+    "zh": "关闭登录窗口",
+    "ko": "로그인 창 닫기",
+    "ja": "ログイン画面を閉じる",
+    "de": "Anmeldefenster schließen",
+    "it": "Chiudi finestra di accesso",
+    "tr": "Oturum açma penceresini kapat",
+    "pl": "Zamknij okno logowania",
+    "hi": "साइन-इन विंडो बंद करें",
+    "vi": "Đóng cửa sổ đăng nhập",
+    "id": "Tutup jendela masuk"
+  },
+  "Что такое Kaz AI": {
+    "pt": "O que é Kaz AI",
+    "es": "Qué es Kaz AI",
+    "fr": "Qu’est-ce que Kaz AI",
+    "ar": "ما هو Kaz AI",
+    "zh": "什么是 Kaz AI",
+    "ko": "Kaz AI란",
+    "ja": "Kaz AI とは",
+    "de": "Was ist Kaz AI",
+    "it": "Cos’è Kaz AI",
+    "tr": "Kaz AI nedir",
+    "pl": "Czym jest Kaz AI",
+    "hi": "Kaz AI क्या है",
+    "vi": "Kaz AI là gì",
+    "id": "Apa itu Kaz AI"
+  },
+  "Чаты и переписки": {
+    "pt": "Chats e conversas",
+    "es": "Chats y conversaciones",
+    "fr": "Chats et discussions",
+    "ar": "الدردشات والمحادثات",
+    "zh": "聊天与对话",
+    "ko": "채팅과 대화",
+    "ja": "チャットと会話",
+    "de": "Chats und Unterhaltungen",
+    "it": "Chat e conversazioni",
+    "tr": "Sohbetler ve konuşmalar",
+    "pl": "Czaty i rozmowy",
+    "hi": "चैट और बातचीत",
+    "vi": "Chat và cuộc trò chuyện",
+    "id": "Chat dan percakapan"
+  },
+  "Изображения, файлы и голос": {
+    "pt": "Imagens, arquivos e voz",
+    "es": "Imágenes, archivos y voz",
+    "fr": "Images, fichiers et voix",
+    "ar": "الصور والملفات والصوت",
+    "zh": "图像、文件和语音",
+    "ko": "이미지, 파일 및 음성",
+    "ja": "画像、ファイル、音声",
+    "de": "Bilder, Dateien und Sprache",
+    "it": "Immagini, file e voce",
+    "tr": "Görseller, dosyalar ve ses",
+    "pl": "Obrazy, pliki i głos",
+    "hi": "चित्र, फ़ाइलें और आवाज़",
+    "vi": "Hình ảnh, tệp và giọng nói",
+    "id": "Gambar, file, dan suara"
   }
 }))dictionary[key]={...dictionary[key],...values};
   const selectors=[

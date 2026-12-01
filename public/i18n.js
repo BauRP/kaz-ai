@@ -742,6 +742,167 @@
   "Остановить": "إيقاف",
   "Повторить запрос": "إعادة المحاولة"
 }))dictionary[key]={...dictionary[key],ar};
+  // Native navigation and request status labels; user content is not translated.
+  for(const [key,values] of Object.entries({
+  "Переписка": {
+    "pt": "Conversa",
+    "es": "Conversación",
+    "fr": "Conversation",
+    "zh": "对话",
+    "ko": "대화",
+    "ja": "会話",
+    "de": "Unterhaltung",
+    "it": "Conversazione",
+    "tr": "Sohbet",
+    "pl": "Rozmowa",
+    "hi": "बातचीत",
+    "vi": "Cuộc trò chuyện",
+    "id": "Percakapan"
+  },
+  "Чаты": {
+    "pt": "Conversas",
+    "es": "Chats",
+    "fr": "Discussions",
+    "zh": "聊天",
+    "ko": "채팅",
+    "ja": "チャット",
+    "de": "Chats",
+    "it": "Chat",
+    "tr": "Sohbetler",
+    "pl": "Czaty",
+    "hi": "चैट",
+    "vi": "Trò chuyện",
+    "id": "Obrolan"
+  },
+  "Проекты": {
+    "pt": "Projetos",
+    "es": "Proyectos",
+    "fr": "Projets",
+    "zh": "项目",
+    "ko": "프로젝트",
+    "ja": "プロジェクト",
+    "de": "Projekte",
+    "it": "Progetti",
+    "tr": "Projeler",
+    "pl": "Projekty",
+    "hi": "प्रोजेक्ट",
+    "vi": "Dự án",
+    "id": "Proyek"
+  },
+  "Инструменты": {
+    "pt": "Ferramentas",
+    "es": "Herramientas",
+    "fr": "Outils",
+    "zh": "工具",
+    "ko": "도구",
+    "ja": "ツール",
+    "de": "Werkzeuge",
+    "it": "Strumenti",
+    "tr": "Araçlar",
+    "pl": "Narzędzia",
+    "hi": "उपकरण",
+    "vi": "Công cụ",
+    "id": "Alat"
+  },
+  "Настройки": {
+    "pt": "Configurações",
+    "es": "Configuración",
+    "fr": "Paramètres",
+    "zh": "设置",
+    "ko": "설정",
+    "ja": "設定",
+    "de": "Einstellungen",
+    "it": "Impostazioni",
+    "tr": "Ayarlar",
+    "pl": "Ustawienia",
+    "hi": "सेटिंग्स",
+    "vi": "Cài đặt",
+    "id": "Pengaturan"
+  },
+  "О проекте": {
+    "pt": "Sobre o projeto",
+    "es": "Acerca del proyecto",
+    "fr": "À propos du projet",
+    "zh": "关于项目",
+    "ko": "프로젝트 정보",
+    "ja": "プロジェクトについて",
+    "de": "Über das Projekt",
+    "it": "Informazioni sul progetto",
+    "tr": "Proje hakkında",
+    "pl": "O projekcie",
+    "hi": "प्रोजेक्ट के बारे में",
+    "vi": "Giới thiệu dự án",
+    "id": "Tentang proyek"
+  },
+  "Анализирую запрос…": {
+    "pt": "A processar o pedido…",
+    "es": "Procesando la solicitud…",
+    "fr": "Traitement de la demande…",
+    "ar": "جارٍ معالجة الطلب…",
+    "zh": "正在处理请求…",
+    "ko": "요청 처리 중…",
+    "ja": "リクエストを処理中…",
+    "de": "Anfrage wird verarbeitet…",
+    "it": "Elaborazione della richiesta…",
+    "tr": "İstek işleniyor…",
+    "pl": "Przetwarzanie żądania…",
+    "hi": "अनुरोध संसाधित हो रहा है…",
+    "vi": "Đang xử lý yêu cầu…",
+    "id": "Memproses permintaan…"
+  },
+  "Дождитесь завершения текущего запроса.": {
+    "pt": "Aguarde a conclusão do pedido atual.",
+    "es": "Espera a que termine la solicitud actual.",
+    "fr": "Attendez la fin de la demande en cours.",
+    "ar": "انتظر حتى ينتهي الطلب الحالي.",
+    "zh": "请等待当前请求完成。",
+    "ko": "현재 요청이 끝날 때까지 기다려 주세요.",
+    "ja": "現在のリクエストが終わるまでお待ちください。",
+    "de": "Warten Sie, bis die aktuelle Anfrage abgeschlossen ist.",
+    "it": "Attendi il completamento della richiesta corrente.",
+    "tr": "Mevcut isteğin tamamlanmasını bekleyin.",
+    "pl": "Poczekaj na zakończenie bieżącego żądania.",
+    "hi": "मौजूदा अनुरोध पूरा होने तक प्रतीक्षा करें।",
+    "vi": "Hãy đợi yêu cầu hiện tại hoàn tất.",
+    "id": "Tunggu hingga permintaan saat ini selesai."
+  },
+  "Cloudflare не разрешает использовать выбранную модель в этом аккаунте.": {
+    "en": "Cloudflare does not permit this account to use the selected model.",
+    "kk": "Cloudflare бұл аккаунтқа таңдалған модельді пайдалануға рұқсат бермейді.",
+    "pt": "A Cloudflare não permite usar o modelo selecionado nesta conta.",
+    "es": "Cloudflare no permite usar el modelo seleccionado en esta cuenta.",
+    "fr": "Cloudflare n’autorise pas ce compte à utiliser le modèle sélectionné.",
+    "ar": "لا يسمح Cloudflare لهذا الحساب باستخدام النموذج المحدد.",
+    "zh": "Cloudflare 不允许此账户使用所选模型。",
+    "ko": "Cloudflare에서 이 계정의 선택한 모델 사용을 허용하지 않습니다.",
+    "ja": "Cloudflare はこのアカウントで選択したモデルの使用を許可していません。",
+    "de": "Cloudflare erlaubt diesem Konto die Nutzung des gewählten Modells nicht.",
+    "it": "Cloudflare non consente a questo account di usare il modello selezionato.",
+    "tr": "Cloudflare bu hesabın seçilen modeli kullanmasına izin vermiyor.",
+    "pl": "Cloudflare nie zezwala temu kontu na użycie wybranego modelu.",
+    "hi": "Cloudflare इस खाते को चुना गया मॉडल उपयोग करने की अनुमति नहीं देता।",
+    "vi": "Cloudflare không cho phép tài khoản này sử dụng mô hình đã chọn.",
+    "id": "Cloudflare tidak mengizinkan akun ini menggunakan model yang dipilih."
+  },
+  "Модель сейчас недоступна в Cloudflare. Попробуйте позже.": {
+    "en": "The model is currently unavailable in Cloudflare. Try again later.",
+    "kk": "Модель Cloudflare жүйесінде қазір қолжетімсіз. Кейінірек қайталаңыз.",
+    "pt": "O modelo está indisponível na Cloudflare. Tente mais tarde.",
+    "es": "El modelo no está disponible en Cloudflare. Inténtalo más tarde.",
+    "fr": "Le modèle est indisponible sur Cloudflare. Réessayez plus tard.",
+    "ar": "النموذج غير متاح حاليًا في Cloudflare. حاول لاحقًا.",
+    "zh": "Cloudflare 中的模型暂不可用。请稍后重试。",
+    "ko": "현재 Cloudflare에서 모델을 사용할 수 없습니다. 나중에 다시 시도하세요.",
+    "ja": "現在 Cloudflare でモデルを利用できません。後でもう一度お試しください。",
+    "de": "Das Modell ist derzeit bei Cloudflare nicht verfügbar. Versuchen Sie es später erneut.",
+    "it": "Il modello non è disponibile su Cloudflare. Riprova più tardi.",
+    "tr": "Model şu anda Cloudflare’da kullanılamıyor. Daha sonra tekrar deneyin.",
+    "pl": "Model jest obecnie niedostępny w Cloudflare. Spróbuj później.",
+    "hi": "मॉडल अभी Cloudflare पर उपलब्ध नहीं है। बाद में फिर प्रयास करें।",
+    "vi": "Mô hình hiện không khả dụng trên Cloudflare. Hãy thử lại sau.",
+    "id": "Model saat ini tidak tersedia di Cloudflare. Coba lagi nanti."
+  }
+}))dictionary[key]={...dictionary[key],...values};
   const selectors=[
     ".primary-nav", ".sidebar-header", ".new-chat-button",".sidebar-footer",".sidebar-recent-header",
     "#view-about",
@@ -801,12 +962,9 @@
       const root=document.querySelector(selector);
       if(root)translateText(root);
     }
-    const labels={ru:{welcome:"Kaz AI",chat:"Переписка",history:"Чаты",projects:"Проекты",tools:"Инструменты",settings:"Настройки",about:"О проекте"},
-      en:{welcome:"Kaz AI",chat:"Conversation",history:"Chats",projects:"Projects",tools:"Tools",settings:"Settings",about:"About"},
-      kk:{welcome:"Kaz AI",chat:"Әңгіме",history:"Чаттар",projects:"Жобалар",tools:"Құралдар",settings:"Баптаулар",about:"Жоба туралы"},
-      ar:{welcome:"Kaz AI",chat:"المحادثة",history:"المحادثات",projects:"المشاريع",tools:"الأدوات",settings:"الإعدادات",about:"حول المشروع"}};
+    const labels={welcome:"Kaz AI",chat:"Переписка",history:"Чаты",projects:"Проекты",tools:"Инструменты",settings:"Настройки",about:"О проекте"};
     const title=document.querySelector("#pageTitle");
-    if(title&&typeof state!=="undefined"&&state.screen){const next=(labels[language]||labels.en)[state.screen]||"Kaz AI";if(title.textContent!==next)title.textContent=next}
+    if(title&&typeof state!=="undefined"&&state.screen){const key=labels[state.screen]||"Kaz AI";const next=language==="ru"?key:(dictionary[key]?.[language]||dictionary[key]?.en||key);if(title.textContent!==next)title.textContent=next}
     // These region labels are outside the translated controls. Update only
     // their accessible names: never walk through chat messages or user drafts.
     for(const [selector,original] of [["#sidebar","Боковое меню"],

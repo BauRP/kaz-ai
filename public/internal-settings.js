@@ -615,6 +615,7 @@
     refreshBodyCopy();
   };
   const chooseLanguage=(v,quiet=false)=>{
+    if(v!=="auto"&&!codes.has(v))return;
     prefs.language=v;save();
     const value=resolveLanguage();
     if(typeof selectLanguage==="function"){
@@ -747,9 +748,9 @@
       prefs.theme=event.target.value;prefs.accent=null;prefs.bg=null;prefs.fg=null;applyAppearance();
     });
     for(const [key,id] of [["accent","innerAccent"],["bg","innerBg"],["fg","innerFg"]])
-      qs("#"+id).addEventListener("input",event=>{prefs[key]=event.target.value;applyAppearance()});
+      qs("#"+id).addEventListener("input",event=>{if(/^#[0-9a-fA-F]{6}$/.test(event.target.value)){prefs[key]=event.target.value;applyAppearance()}});
     qa('input[name="innerMode"]').forEach(el=>el.addEventListener("change",()=>{
-      if(el.checked){prefs.mode=el.value;applyAppearance()}
+      if(el.checked&&["system","light","dark"].includes(el.value)){prefs.mode=el.value;applyAppearance()}
     }));
     qa("[data-is-notify]").forEach(el=>{
       el.checked=prefs.notifications[el.dataset.isNotify];

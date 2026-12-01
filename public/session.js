@@ -223,7 +223,7 @@
   }
   function refreshRetryControls(){
     const retry=$("#sessionRetry");
-    if(retry)retry.disabled=Boolean(abort)||composerComposing;
+    if(retry){retry.disabled=Boolean(abort)||composerComposing;retry.title=abort?uiText("Дождитесь завершения текущего запроса."):""}
     for(const control of document.querySelectorAll('#chatMessages [data-session="retry-answer"]')){
       const eligible=control.dataset.retryEligible==="true";
       control.disabled=Boolean(abort)||composerComposing||!eligible;
@@ -1075,9 +1075,9 @@
     if(/^(?:make (?:it|the answer) (?:shorter|longer|clearer)|shorten it|rewrite it|revise it|сделай (?:его |это |ответ )?(?:короче|длиннее|понятнее)|сократи (?:его|ответ|текст)|перепиши (?:его|это|ответ)|қысқарт|қысқаша жаз|қайта жаз)$/u.test(q))return true;
     if(helperLanguageRevision(q,kind))return true;
     // Presentation changes must not be mistaken for a new source to translate.
-    if(kind==="document"&&/^(?:(?:make it|make the document|rewrite it in|limit it to) (?:about |at most |exactly )?[1-9]\d{0,3} words|(?:сделай|сократи|перепиши) (?:его |текст |документ )?(?:до |на |примерно )?[1-9]\d{0,3} (?:слов|слова|слово)|[1-9]\d{0,3} сөзге (?:қысқарт|дейін қысқарт)|make it more formal|make it less formal|use bullet points|remove the headings|сделай официальнее|сделай менее официальным|оформи списком|убери заголовки|ресми түрде жаз|тізім түрінде жаз|add a signature field|remove the signature field|correct spelling in the document|make the document more concise|добавь поле для подписи|убери поле для подписи|исправь орфографию в документе|сделай документ лаконичнее|қол қою орнын қос|қол қою орнын алып таста|құжаттағы емле қателерін түзет|keep the headings|remove duplicate sentences|сохрани заголовки|убери повторяющиеся предложения|тақырыптарды сақта|қайталанатын сөйлемдерді алып таста|add a table of contents|remove the introduction|добавь оглавление|убери вступление|мазмұнын қос|кіріспені алып таста|add a subject line to the document|add a date field to the document|replace unknown details with placeholders|convert the document to numbered sections|добавь тему документа|добавь поле для даты в документ|замени неизвестные данные заполнителями|раздели документ на нумерованные разделы|құжаттың тақырыбын қос|құжатқа күн өрісін қос|белгісіз деректерді толтырғыштармен ауыстыр|құжатты нөмірленген бөлімдерге бөл|ajoute un champ de date au document|añade un campo de fecha al documento|füge dem dokument ein datumsfeld hinzu|adicione um campo de data ao documento)$/u.test(q))return true;
-    if(kind==="programming"&&/^(?:add comments to the code|remove comments from the code|explain the code step by step|добавь комментарии в код|убери комментарии из кода|объясни код пошагово|кодқа түсініктеме қос|кодты қадамдап түсіндір|add error handling to the code|add tests for the code|fix syntax errors in the code|добавь обработку ошибок в код|добавь тесты для кода|исправь синтаксические ошибки в коде|кодқа қате өңдеуді қос|кодқа тест қос|кодтағы синтаксистік қателерді түзет|add type annotations to the code|explain the errors in the code|добавь аннотации типов в код|объясни ошибки в коде|кодқа тип аннотацияларын қос|кодтағы қателерді түсіндір|add input validation to the code|simplify the code without changing behavior|добавь проверку входных данных в код|упрости код без изменения поведения|кодқа кіріс деректерін тексеруді қос|кодтың жұмысын өзгертпей жеңілдет|add example usage to the code|handle empty input in the code|explain the time complexity of the code|keep the public interface unchanged|добавь пример использования кода|обработай пустой ввод в коде|объясни временную сложность кода|сохрани публичный интерфейс без изменений|кодты қолдану мысалын қос|кодтағы бос енгізуді өңде|кодтың уақыт күрделілігін түсіндір|жалпыға қолжетімді интерфейсті өзгертпе|ajoute un exemple d’utilisation du code|añade un ejemplo de uso del código|füge ein verwendungsbeispiel für den code hinzu|adicione um exemplo de uso do código)$/u.test(q))return true;
-    if(kind==="translation"&&/^(?:preserve the original formatting|keep the original line breaks|make the translation more natural|сохрани исходное форматирование|сохрани переносы строк|сделай перевод естественнее|бастапқы пішімді сақта|аударманы табиғи ет|make the translation more formal|make the translation less formal|use a literal translation|correct typos in the translation|сделай перевод официальнее|сделай перевод менее официальным|переведи дословно|исправь опечатки в переводе|аударманы ресми ет|сөзбе-сөз аудар|аудармадағы қателерді түзет|preserve the original names|preserve the original punctuation|сохрани исходные имена|сохрани исходную пунктуацию|бастапқы есімдерді сақта|бастапқы тыныс белгілерін сақта|preserve the original numbers|preserve the original urls|сохрани исходные числа|сохрани исходные ссылки|бастапқы сандарды сақта|бастапқы сілтемелерді сақта|preserve the original placeholders|keep the terminology consistent|preserve the paragraph breaks|use simpler vocabulary in the translation|сохрани исходные заполнители|сохрани единообразие терминов|сохрани абзацы исходника|используй более простые слова в переводе|бастапқы толтырғыштарды сақта|терминдердің бірізділігін сақта|бастапқы абзацтарды сақта|аудармада қарапайым сөздерді қолдан|conserve les paragraphes du texte source|conserva los párrafos originales|behalte die ursprünglichen absätze bei|preserve os parágrafos originais)$/u.test(q))return true;
+    if(kind==="document"&&/^(?:(?:make it|make the document|rewrite it in|limit it to) (?:about |at most |exactly )?[1-9]\d{0,3} words|(?:сделай|сократи|перепиши) (?:его |текст |документ )?(?:до |на |примерно )?[1-9]\d{0,3} (?:слов|слова|слово)|[1-9]\d{0,3} сөзге (?:қысқарт|дейін қысқарт)|make it more formal|make it less formal|use bullet points|remove the headings|сделай официальнее|сделай менее официальным|оформи списком|убери заголовки|ресми түрде жаз|тізім түрінде жаз|add a signature field|remove the signature field|correct spelling in the document|make the document more concise|добавь поле для подписи|убери поле для подписи|исправь орфографию в документе|сделай документ лаконичнее|қол қою орнын қос|қол қою орнын алып таста|құжаттағы емле қателерін түзет|keep the headings|remove duplicate sentences|сохрани заголовки|убери повторяющиеся предложения|тақырыптарды сақта|қайталанатын сөйлемдерді алып таста|add a table of contents|remove the introduction|добавь оглавление|убери вступление|мазмұнын қос|кіріспені алып таста|add a subject line to the document|add a date field to the document|replace unknown details with placeholders|convert the document to numbered sections|добавь тему документа|добавь поле для даты в документ|замени неизвестные данные заполнителями|раздели документ на нумерованные разделы|құжаттың тақырыбын қос|құжатқа күн өрісін қос|белгісіз деректерді толтырғыштармен ауыстыр|құжатты нөмірленген бөлімдерге бөл|ajoute un champ de date au document|añade un campo de fecha al documento|füge dem dokument ein datumsfeld hinzu|adicione um campo de data ao documento|أضف حقل التاريخ إلى المستند|رقم أقسام المستند|给文档添加日期字段|为文档章节编号|文書に日付欄を追加して|文書の節に番号を付けて|문서에 날짜 필드를 추가해|문서의 섹션에 번호를 매겨|aggiungi un campo data al documento|numera le sezioni del documento|belgeye tarih alanı ekle|belge bölümlerini numaralandır|dodaj pole daty do dokumentu|ponumeruj sekcje dokumentu|दस्तावेज़ में तारीख का स्थान जोड़ो|दस्तावेज़ के अनुभागों को क्रमांकित करो|thêm trường ngày vào tài liệu|đánh số các phần của tài liệu|tambahkan kolom tanggal pada dokumen|beri nomor bagian dokumen)$/u.test(q))return true;
+    if(kind==="programming"&&/^(?:add comments to the code|remove comments from the code|explain the code step by step|добавь комментарии в код|убери комментарии из кода|объясни код пошагово|кодқа түсініктеме қос|кодты қадамдап түсіндір|add error handling to the code|add tests for the code|fix syntax errors in the code|добавь обработку ошибок в код|добавь тесты для кода|исправь синтаксические ошибки в коде|кодқа қате өңдеуді қос|кодқа тест қос|кодтағы синтаксистік қателерді түзет|add type annotations to the code|explain the errors in the code|добавь аннотации типов в код|объясни ошибки в коде|кодқа тип аннотацияларын қос|кодтағы қателерді түсіндір|add input validation to the code|simplify the code without changing behavior|добавь проверку входных данных в код|упрости код без изменения поведения|кодқа кіріс деректерін тексеруді қос|кодтың жұмысын өзгертпей жеңілдет|add example usage to the code|handle empty input in the code|explain the time complexity of the code|keep the public interface unchanged|добавь пример использования кода|обработай пустой ввод в коде|объясни временную сложность кода|сохрани публичный интерфейс без изменений|кодты қолдану мысалын қос|кодтағы бос енгізуді өңде|кодтың уақыт күрделілігін түсіндір|жалпыға қолжетімді интерфейсті өзгертпе|ajoute un exemple d’utilisation du code|añade un ejemplo de uso del código|füge ein verwendungsbeispiel für den code hinzu|adicione um exemplo de uso do código|أضف مثالاً لاستخدام الكود|اشرح تعقيد الكود الزمني|添加代码使用示例|解释代码的时间复杂度|コードの使用例を追加して|コードの時間計算量を説明して|코드 사용 예제를 추가해|코드의 시간 복잡도를 설명해|aggiungi un esempio di utilizzo del codice|spiega la complessità temporale del codice|kodun kullanım örneğini ekle|kodun zaman karmaşıklığını açıkla|dodaj przykład użycia kodu|wyjaśnij złożoność czasową kodu|कोड का उपयोग उदाहरण जोड़ो|कोड की समय जटिलता समझाओ|thêm ví dụ sử dụng mã|giải thích độ phức tạp thời gian của mã|tambahkan contoh penggunaan kode|jelaskan kompleksitas waktu kode)$/u.test(q))return true;
+    if(kind==="translation"&&/^(?:preserve the original formatting|keep the original line breaks|make the translation more natural|сохрани исходное форматирование|сохрани переносы строк|сделай перевод естественнее|бастапқы пішімді сақта|аударманы табиғи ет|make the translation more formal|make the translation less formal|use a literal translation|correct typos in the translation|сделай перевод официальнее|сделай перевод менее официальным|переведи дословно|исправь опечатки в переводе|аударманы ресми ет|сөзбе-сөз аудар|аудармадағы қателерді түзет|preserve the original names|preserve the original punctuation|сохрани исходные имена|сохрани исходную пунктуацию|бастапқы есімдерді сақта|бастапқы тыныс белгілерін сақта|preserve the original numbers|preserve the original urls|сохрани исходные числа|сохрани исходные ссылки|бастапқы сандарды сақта|бастапқы сілтемелерді сақта|preserve the original placeholders|keep the terminology consistent|preserve the paragraph breaks|use simpler vocabulary in the translation|сохрани исходные заполнители|сохрани единообразие терминов|сохрани абзацы исходника|используй более простые слова в переводе|бастапқы толтырғыштарды сақта|терминдердің бірізділігін сақта|бастапқы абзацтарды сақта|аудармада қарапайым сөздерді қолдан|conserve les paragraphes du texte source|conserva los párrafos originales|behalte die ursprünglichen absätze bei|preserve os parágrafos originais|حافظ على فقرات النص الأصلي|حافظ على المصطلحات الأصلية|保留原文段落|保留原文术语|原文の段落を維持して|原文の用語を維持して|원문의 문단을 유지해|원문의 용어를 유지해|mantieni i paragrafi originali|mantieni la terminologia originale|özgün paragrafları koru|özgün terimleri koru|zachowaj oryginalne akapity|zachowaj oryginalną terminologię|मूल अनुच्छेद बनाए रखो|मूल शब्दावली बनाए रखो|giữ nguyên các đoạn văn gốc|giữ nguyên thuật ngữ gốc|pertahankan paragraf asli|pertahankan istilah asli)$/u.test(q))return true;
     const patterns={
       translation:/^(?:correct the translation|revise the translation|fix the translation|исправь перевод|уточни перевод|отредактируй перевод|аударманы түзет|аударманы қысқарт)$/u,
       document:/^(?:revise the document|edit the document|shorten the document|отредактируй документ|исправь документ|сократи документ|құжатты түзет|құжатты қысқарт)$/u,
@@ -1399,6 +1399,8 @@
           :e?.code==="AI_PROVIDER_ABORTED"?"Cloudflare прервал запрос. Можно повторить его позже."
           :e?.code==="AI_CAPACITY_UNAVAILABLE"?"Cloudflare сейчас перегружен. Попробуйте позже."
           :e?.code==="AI_PROVIDER_REQUEST_TOO_LARGE"?"Cloudflare отклонил слишком большой запрос."
+          :e?.code==="AI_MODEL_ACCESS_DENIED"?"Cloudflare не разрешает использовать выбранную модель в этом аккаунте."
+          :e?.code==="AI_MODEL_UNAVAILABLE"?"Модель сейчас недоступна в Cloudflare. Попробуйте позже."
           :e?.code==="AI_MODEL_EMPTY"||e?.code==="AI_EMPTY"?"Нейросеть не вернула текст решения."
           :e?.code==="STREAM_TOO_LONG"?"Решение слишком длинное для проверки. Попробуйте уточнить задание."
           :e?.code==="AI_REVIEW_OUTPUT_LIMIT"?"Решение слишком длинное для проверки. Попробуйте уточнить задание."
@@ -1828,7 +1830,8 @@
       return;
     }
     if(action==="copy-answer"){
-      const message=selected()?.messages.find(m=>m.id===id&&m.role==="assistant"&&!m.localGreeting);
+      const owner=selected();
+      const message=owner?.messages.find(m=>m.id===id&&m.role==="assistant"&&!m.localGreeting);
       if(!message)return;
       const text=message.content;
       // Copy the exact original, not the visually transformed Markdown.
@@ -1836,10 +1839,10 @@
         try{
           if(!navigator.clipboard?.writeText)throw new Error("Clipboard unavailable");
           await navigator.clipboard.writeText(text);
-          notify(uiText("Текст скопирован."));
+          if(selected()===owner)notify(uiText("Текст скопирован."));
         }catch{
           // A denied clipboard permission must not be reported as success.
-          notify(uiText("Не удалось скопировать текст."));
+          if(selected()===owner)notify(uiText("Не удалось скопировать текст."));
         }
       })();
       return;
@@ -1878,6 +1881,7 @@
     }
     if(action==="stop"){stopActiveRequest();return}
     if(action==="retry-request"){
+      if(details.trigger&&(!statusRetryable||details.trigger.hidden||details.trigger.disabled))return;
       if(composerComposing){$("#messageInput").focus();return}
       if(abort){notify("Дождитесь завершения текущего запроса.");return}
       const fromRetryButton=document.activeElement?.id==="sessionRetry"||details.trigger?.id==="sessionRetry";
@@ -2044,6 +2048,7 @@
       field.placeholder=kind===22?"Введите текст для перевода":kind===23?"Что нужно исправить или написать?":"Например: деловое письмо о встрече";
       field.value=prior?.text||"";
       body.append(field);const updateFieldCount=appendLengthCounter(body,field);
+      const fieldCount=body.querySelector(".session-length-count");fieldCount.id="sessionHelperLength";
       const privateMode=Boolean($("#sessionTemporary")?.checked);
       const stillOwnsDraft=()=>field.isConnected&&selected()===owner&&Boolean($("#sessionTemporary")?.checked)===privateMode;
       const remember=()=>{
@@ -2150,7 +2155,7 @@
       const conflictText=make("p","session-help");conflictText.setAttribute("aria-live","polite");
       const returnDraft=make("button","session-button");returnDraft.type="button";
       conflict.append(conflictText,returnDraft);body.append(conflict);
-      field.setAttribute("aria-describedby",capacity.id+" "+budget.id+" "+conflict.id);
+      field.setAttribute("aria-describedby",fieldCount.id+" "+capacity.id+" "+budget.id+" "+conflict.id);
       const refreshDraftConflict=()=>{
         conflict.hidden=!$("#messageInput").value.length;
         conflictText.textContent=uiText("В поле сообщения есть черновик. Сначала отправьте или очистите его.");

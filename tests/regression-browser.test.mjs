@@ -3671,3 +3671,34 @@ test('native theme labels update without replacing the selected appearance',asyn
     assert.equal(await page.locator('body').getAttribute('data-kaz-theme'),'ocean');
   });
 });
+
+
+test('native navigation titles follow selected locale while user text remains intact',async()=>{
+  await withPage(async page=>{
+    await page.locator('.sidebar [data-screen="tools"]').click();
+    for(const [locale,title] of [['ja','ツール'],['de','Werkzeuge'],['ar','الأدوات'],['ru','Инструменты']]){
+      await page.evaluate(l=>selectLanguage(l,true),locale);
+      assert.equal(await page.locator('#pageTitle').innerText(),title);
+      assert.equal(await page.locator('html').getAttribute('dir'),'ltr');
+    }
+  });
+});
+
+test('model access and availability errors keep distinct retryable messages',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');let calls=0;
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!=='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      calls++;
+      const code=calls===1?'AI_MODEL_ACCESS_DENIED':'AI_MODEL_UNAVAILABLE';
+      return route.fulfill({status:200,contentType:'text/event-stream',body:'event: error\ndata: '+JSON.stringify({code,message:'Provider unavailable'})+'\n\n'});
+    });
+    await page.goto('https://kaz-ai.test/');await page.evaluate(()=>selectLanguage('en',true));
+    await page.locator('#messageInput').fill('Question');await page.locator('#sendButton').click();
+    const retry=page.locator('#sessionRetry');await retry.waitFor({state:'visible'});
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+    assert.match(await page.locator('#statusBanner').innerText(),/does not permit/);
+    await retry.click();await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&document.querySelector('#statusBanner').textContent.includes('currently unavailable'));
+    assert.equal(calls,2);
+  });
+});

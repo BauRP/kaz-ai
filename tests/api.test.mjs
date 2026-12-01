@@ -1782,3 +1782,117 @@ test('structured text refinements require the immediately preceding completed re
     assert.deepEqual(calls[0][1].input.slice(1),messages);
   }
 });
+
+
+test('native structural revisions across remaining interface languages retain tool context',async()=>{
+  const cases=[
+  [
+    "Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",
+    "حافظ على فقرات النص الأصلي",
+    "РЕЖИМ ПЕРЕВОДА"
+  ],
+  [
+    "Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",
+    "保留原文段落",
+    "РЕЖИМ ПЕРЕВОДА"
+  ],
+  [
+    "Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",
+    "原文の段落を維持して",
+    "РЕЖИМ ПЕРЕВОДА"
+  ],
+  [
+    "Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",
+    "özgün paragrafları koru",
+    "РЕЖИМ ПЕРЕВОДА"
+  ],
+  [
+    "Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",
+    "giữ nguyên các đoạn văn gốc",
+    "РЕЖИМ ПЕРЕВОДА"
+  ],
+  [
+    "Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",
+    "pertahankan paragraf asli",
+    "РЕЖИМ ПЕРЕВОДА"
+  ],
+  [
+    "Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",
+    "أضف مثالاً لاستخدام الكود",
+    "РЕЖИМ ПРОГРАММИРОВАНИЯ"
+  ],
+  [
+    "Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",
+    "添加代码使用示例",
+    "РЕЖИМ ПРОГРАММИРОВАНИЯ"
+  ],
+  [
+    "Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",
+    "コードの使用例を追加して",
+    "РЕЖИМ ПРОГРАММИРОВАНИЯ"
+  ],
+  [
+    "Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",
+    "kodun kullanım örneğini ekle",
+    "РЕЖИМ ПРОГРАММИРОВАНИЯ"
+  ],
+  [
+    "Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",
+    "thêm ví dụ sử dụng mã",
+    "РЕЖИМ ПРОГРАММИРОВАНИЯ"
+  ],
+  [
+    "Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",
+    "tambahkan contoh penggunaan kode",
+    "РЕЖИМ ПРОГРАММИРОВАНИЯ"
+  ],
+  [
+    "Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",
+    "أضف حقل التاريخ إلى المستند",
+    "РЕЖИМ ДОКУМЕНТА"
+  ],
+  [
+    "Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",
+    "给文档添加日期字段",
+    "РЕЖИМ ДОКУМЕНТА"
+  ],
+  [
+    "Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",
+    "文書に日付欄を追加して",
+    "РЕЖИМ ДОКУМЕНТА"
+  ],
+  [
+    "Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",
+    "belgeye tarih alanı ekle",
+    "РЕЖИМ ДОКУМЕНТА"
+  ],
+  [
+    "Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",
+    "thêm trường ngày vào tài liệu",
+    "РЕЖИМ ДОКУМЕНТА"
+  ],
+  [
+    "Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",
+    "tambahkan kolom tanggal pada dokumen",
+    "РЕЖИМ ДОКУМЕНТА"
+  ]
+];
+  for(const [header,edit,mode] of cases){
+    const {env,calls}=envWithAI(async()=>({output_text:'Updated result'}));
+    const task={role:'user',content:header+'\n\nOriginal source'},revision={role:'user',content:edit};
+    assert.equal((await worker.fetch(post({...good,messages:[task,revision]}),env)).status,400,edit);
+    assert.equal(calls.length,0);
+    assert.equal((await worker.fetch(post({...good,messages:[task,{role:'assistant',content:'Previous result'},revision]}),env)).status,200,edit);
+    assert.match(calls[0][1].input[0].content,new RegExp(mode));
+  }
+});
+
+test('valid JSON with invalid upstream packet shapes cannot complete a partial model answer',async()=>{
+  for(const invalid of [null,[],42,{response:3},{type:'response.output_text.delta',delta:false},{choices:[{delta:{content:9}}]}]){
+    const {env}=envWithAI(async()=>new ReadableStream({start(c){
+      c.enqueue(new TextEncoder().encode('data: {"response":"Partial answer"}\n\ndata: '+JSON.stringify(invalid)+'\n\ndata: [DONE]\n\n'));c.close();
+    }}));
+    const body=await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),env)).text();
+    assert.match(body,/"code":"AI_STREAM_INVALID"/);assert.doesNotMatch(body,/event: done/);
+  }
+});

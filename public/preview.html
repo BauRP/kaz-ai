@@ -2139,7 +2139,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   const resultFormat=history=>resolveHelperMode(history)||"normal";
   const resultOptions=kind=>({literal:kind==="translation",preserveLines:kind==="document"});
   function codeExtension(language){
-    const extensions={javascript:"js",js:"js",typescript:"ts",ts:"ts",python:"py",py:"py",java:"java",kotlin:"kt",kt:"kt",c:"c",cpp:"cpp","c++":"cpp",csharp:"cs","c#":"cs",cs:"cs",go:"go",rust:"rs",rs:"rs",sql:"sql",json:"json",yaml:"yaml",yml:"yaml",xml:"xml",html:"html",css:"css",bash:"sh",sh:"sh",shell:"sh",markdown:"md",md:"md",text:"txt",plaintext:"txt"};
+    const extensions={javascript:"js",js:"js",typescript:"ts",ts:"ts",python:"py",py:"py",java:"java",kotlin:"kt",kt:"kt",c:"c",cpp:"cpp","c++":"cpp",csharp:"cs","c#":"cs",cs:"cs",go:"go",rust:"rs",rs:"rs",sql:"sql",json:"json",yaml:"yaml",yml:"yaml",xml:"xml",html:"html",css:"css",bash:"sh",sh:"sh",shell:"sh",markdown:"md",md:"md",text:"txt",plaintext:"txt",jsx:"jsx",tsx:"tsx",mjs:"mjs",cjs:"cjs",swift:"swift",ruby:"rb",rb:"rb",php:"php",dart:"dart",lua:"lua",r:"r",racket:"rkt",scala:"scala",groovy:"groovy",gradle:"gradle",toml:"toml",ini:"ini",powershell:"ps1",ps1:"ps1",bat:"bat",batch:"bat",vue:"vue",svelte:"svelte",scss:"scss",sass:"sass",less:"less",dockerfile:"dockerfile",makefile:"mk",latex:"tex",tex:"tex",csv:"csv",tsv:"tsv",diff:"diff",patch:"patch"};
     const key=String(language||"").toLowerCase();
     return Object.hasOwn(extensions,key)?extensions[key]:"txt";
   }
@@ -3395,7 +3395,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
             : chat.messages.at(-1)?.role==="user";
           showStatus("Серверный ИИ ещё не настроен. Повторите запрос после настройки сервера.",false,Boolean(mayRetry));
         }
-        else if(["AI_RESPONSE_INTERRUPTED","AI_PROVIDER_TIMEOUT","AI_STAGE_TIMEOUT","AI_PROVIDER_ABORTED","AI_CAPACITY_UNAVAILABLE","AI_PROVIDER_REQUEST_TOO_LARGE","AI_MODEL_ACCESS_DENIED","AI_MODEL_UNAVAILABLE","AI_MODEL_EMPTY","AI_EMPTY","AI_REVIEW_OUTPUT_LIMIT","AI_STREAM_FRAME_LIMIT","AI_UNAVAILABLE","AI_STREAM_INVALID","AI_OUTPUT_INCOMPLETE"].includes(data?.code)){
+        else if(["AI_RESPONSE_INTERRUPTED","AI_PROVIDER_TIMEOUT","AI_STAGE_TIMEOUT","AI_PROVIDER_ABORTED","AI_CAPACITY_UNAVAILABLE","AI_PROVIDER_REQUEST_TOO_LARGE","AI_MODEL_ACCESS_DENIED","AI_MODEL_UNAVAILABLE","AI_MODEL_EMPTY","AI_EMPTY","AI_REVIEW_OUTPUT_LIMIT","AI_STREAM_FRAME_LIMIT","AI_STREAM_INVALID","AI_OUTPUT_INCOMPLETE"].includes(data?.code)){
           const error=new Error("AI request failed");error.code=data.code;
           if(typeof data.incidentId==="string"&&/^[a-f0-9]{12}$/.test(data.incidentId))error.incidentId=data.incidentId;
           throw error;
@@ -3404,7 +3404,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           retryAnswerId=replaceId;
           const message=typeof data?.message==="string"&&data.message.trim()&&data.message.length<=2000
             ?data.message:"Ответ ИИ сейчас недоступен. Попробуйте позже.";
-          showStatus(message,false,true);
+          const incident=typeof data?.incidentId==="string"&&/^[a-f0-9]{12}$/.test(data.incidentId)?" Код ошибки: "+data.incidentId:"";
+          showStatus(message+incident,false,true);
         }
         window.KazInternalSettings?.notify("failed");
         return;
@@ -4252,7 +4253,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       });
       refreshDraftConflict();
       const picker=make("input","session-helper-file");picker.type="file";picker.hidden=true;
-      picker.accept="text/*,.txt,.md,.csv,.json,.xml,.html,.css,.js,.ts,.py,.java,.kt,.c,.cpp,.h,.hpp,.rs,.go,.sql,.sh,.yaml,.yml,.log";
+      picker.accept="text/*,.txt,.md,.csv,.json,.xml,.html,.css,.js,.ts,.py,.java,.kt,.c,.cpp,.h,.hpp,.rs,.go,.sql,.sh,.yaml,.yml,.log,.jsx,.tsx,.mjs,.cjs,.swift,.rb,.php,.dart,.lua,.r,.rkt,.scala,.groovy,.gradle,.toml,.ini,.ps1,.bat,.vue,.svelte,.scss,.sass,.less,.dockerfile,.mk,.tex,.tsv,.diff,.patch,.rst,.properties,.srt,.vtt";
       const importButton=make("button","session-button",uiText("Загрузить текстовый файл"));importButton.type="button";
       picker.setAttribute("aria-label",uiText("Загрузить текстовый файл"));
       importButton.title=uiText("Можно также перетащить текстовый файл в поле.");
@@ -5886,6 +5887,333 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     "id": "Tidak ada jawaban AI untuk dibuat ulang."
   }
 }))dictionary[key]={...dictionary[key],...values};
+  // Native settings, tool labels and bounded AI progress stages.
+  for(const [key,values] of Object.entries({
+  "Низкий": {
+    "en": "Low",
+    "kk": "Төмен",
+    "pt": "Baixo",
+    "es": "Bajo",
+    "fr": "Faible",
+    "ar": "منخفض",
+    "zh": "低",
+    "ko": "낮음",
+    "ja": "低",
+    "de": "Niedrig",
+    "it": "Basso",
+    "tr": "Düşük",
+    "pl": "Niski",
+    "hi": "कम",
+    "vi": "Thấp",
+    "id": "Rendah"
+  },
+  "Средний": {
+    "en": "Medium",
+    "kk": "Орташа",
+    "pt": "Médio",
+    "es": "Medio",
+    "fr": "Moyen",
+    "ar": "متوسط",
+    "zh": "中",
+    "ko": "중간",
+    "ja": "中",
+    "de": "Mittel",
+    "it": "Medio",
+    "tr": "Orta",
+    "pl": "Średni",
+    "hi": "मध्यम",
+    "vi": "Trung bình",
+    "id": "Sedang"
+  },
+  "Высокий": {
+    "en": "High",
+    "kk": "Жоғары",
+    "pt": "Alto",
+    "es": "Alto",
+    "fr": "Élevé",
+    "ar": "مرتفع",
+    "zh": "高",
+    "ko": "높음",
+    "ja": "高",
+    "de": "Hoch",
+    "it": "Alto",
+    "tr": "Yüksek",
+    "pl": "Wysoki",
+    "hi": "उच्च",
+    "vi": "Cao",
+    "id": "Tinggi"
+  },
+  "Компактный": {
+    "en": "Compact",
+    "kk": "Ықшам",
+    "pt": "Compacto",
+    "es": "Compacto",
+    "fr": "Compact",
+    "ar": "مضغوط",
+    "zh": "紧凑",
+    "ko": "작게",
+    "ja": "コンパクト",
+    "de": "Kompakt",
+    "it": "Compatto",
+    "tr": "Kompakt",
+    "pl": "Kompaktowy",
+    "hi": "संक्षिप्त",
+    "vi": "Gọn",
+    "id": "Ringkas"
+  },
+  "Обычный": {
+    "en": "Normal",
+    "kk": "Қалыпты",
+    "pt": "Normal",
+    "es": "Normal",
+    "fr": "Normal",
+    "ar": "عادي",
+    "zh": "普通",
+    "ko": "보통",
+    "ja": "標準",
+    "de": "Normal",
+    "it": "Normale",
+    "tr": "Normal",
+    "pl": "Normalny",
+    "hi": "सामान्य",
+    "vi": "Bình thường",
+    "id": "Normal"
+  },
+  "Крупный": {
+    "en": "Large",
+    "kk": "Үлкен",
+    "pt": "Grande",
+    "es": "Grande",
+    "fr": "Grand",
+    "ar": "كبير",
+    "zh": "大",
+    "ko": "크게",
+    "ja": "大",
+    "de": "Groß",
+    "it": "Grande",
+    "tr": "Büyük",
+    "pl": "Duży",
+    "hi": "बड़ा",
+    "vi": "Lớn",
+    "id": "Besar"
+  },
+  "Переводчик": {
+    "en": "Translator",
+    "kk": "Аудармашы",
+    "pt": "Tradutor",
+    "es": "Traductor",
+    "fr": "Traducteur",
+    "ar": "مترجم",
+    "zh": "翻译器",
+    "ko": "번역기",
+    "ja": "翻訳",
+    "de": "Übersetzer",
+    "it": "Traduttore",
+    "tr": "Çevirmen",
+    "pl": "Tłumacz",
+    "hi": "अनुवादक",
+    "vi": "Trình dịch",
+    "id": "Penerjemah"
+  },
+  "Помощь с программированием": {
+    "en": "Programming help",
+    "kk": "Бағдарламалау көмегі",
+    "pt": "Ajuda de programação",
+    "es": "Ayuda con programación",
+    "fr": "Aide à la programmation",
+    "ar": "مساعدة في البرمجة",
+    "zh": "编程帮助",
+    "ko": "프로그래밍 도움",
+    "ja": "プログラミング支援",
+    "de": "Programmierhilfe",
+    "it": "Aiuto con la programmazione",
+    "tr": "Programlama yardımı",
+    "pl": "Pomoc w programowaniu",
+    "hi": "प्रोग्रामिंग सहायता",
+    "vi": "Hỗ trợ lập trình",
+    "id": "Bantuan pemrograman"
+  },
+  "Помощь с документами": {
+    "en": "Document writing help",
+    "kk": "Құжат дайындау көмегі",
+    "pt": "Ajuda com documentos",
+    "es": "Ayuda con documentos",
+    "fr": "Aide aux documents",
+    "ar": "مساعدة في المستندات",
+    "zh": "文档帮助",
+    "ko": "문서 작성 도움",
+    "ja": "文書作成支援",
+    "de": "Dokumentenhilfe",
+    "it": "Aiuto con i documenti",
+    "tr": "Belge yardımı",
+    "pl": "Pomoc z dokumentami",
+    "hi": "दस्तावेज़ सहायता",
+    "vi": "Hỗ trợ tài liệu",
+    "id": "Bantuan dokumen"
+  },
+  "Код": {
+    "en": "Code",
+    "kk": "Код",
+    "pt": "Código",
+    "es": "Código",
+    "fr": "Code",
+    "ar": "الكود",
+    "zh": "代码",
+    "ko": "코드",
+    "ja": "コード",
+    "de": "Code",
+    "it": "Codice",
+    "tr": "Kod",
+    "pl": "Kod",
+    "hi": "कोड",
+    "vi": "Mã",
+    "id": "Kode"
+  },
+  "Ответ ИИ сейчас недоступен. Попробуйте позже.": {
+    "en": "AI response is unavailable. Try again later.",
+    "kk": "ЖИ жауабы қазір қолжетімсіз. Кейінірек қайталаңыз.",
+    "pt": "A resposta da IA não está disponível. Tente mais tarde.",
+    "es": "La respuesta de IA no está disponible. Inténtalo más tarde.",
+    "fr": "La réponse IA est indisponible. Réessayez plus tard.",
+    "ar": "رد الذكاء الاصطناعي غير متاح الآن. حاول لاحقًا.",
+    "zh": "AI 回答暂不可用，请稍后重试。",
+    "ko": "AI 답변을 사용할 수 없습니다. 나중에 다시 시도하세요.",
+    "ja": "AI の回答は現在利用できません。後でもう一度お試しください。",
+    "de": "Die KI-Antwort ist derzeit nicht verfügbar. Versuchen Sie es später erneut.",
+    "it": "La risposta IA non è disponibile. Riprova più tardi.",
+    "tr": "Yapay zekâ yanıtı şu anda kullanılamıyor. Daha sonra tekrar deneyin.",
+    "pl": "Odpowiedź AI jest niedostępna. Spróbuj ponownie później.",
+    "hi": "AI उत्तर अभी उपलब्ध नहीं है। बाद में फिर प्रयास करें।",
+    "vi": "Câu trả lời AI hiện không khả dụng. Hãy thử lại sau.",
+    "id": "Jawaban AI tidak tersedia. Coba lagi nanti."
+  },
+  "Готовлю решение": {
+    "en": "Preparing a solution",
+    "kk": "Шешімді дайындап жатырмын",
+    "pt": "A preparar uma solução",
+    "es": "Preparando una solución",
+    "fr": "Préparation d’une solution",
+    "ar": "جارٍ إعداد الحل",
+    "zh": "正在准备解答",
+    "ko": "해결책 준비 중",
+    "ja": "解答を準備中",
+    "de": "Lösung wird vorbereitet",
+    "it": "Preparazione della soluzione",
+    "tr": "Çözüm hazırlanıyor",
+    "pl": "Przygotowywanie rozwiązania",
+    "hi": "समाधान तैयार हो रहा है",
+    "vi": "Đang chuẩn bị lời giải",
+    "id": "Menyiapkan solusi"
+  },
+  "Проверяю решение": {
+    "en": "Checking the solution",
+    "kk": "Шешімді тексеріп жатырмын",
+    "pt": "A verificar a solução",
+    "es": "Comprobando la solución",
+    "fr": "Vérification de la solution",
+    "ar": "جارٍ التحقق من الحل",
+    "zh": "正在检查解答",
+    "ko": "해결책 확인 중",
+    "ja": "解答を確認中",
+    "de": "Lösung wird geprüft",
+    "it": "Verifica della soluzione",
+    "tr": "Çözüm kontrol ediliyor",
+    "pl": "Sprawdzanie rozwiązania",
+    "hi": "समाधान की जाँच हो रही है",
+    "vi": "Đang kiểm tra lời giải",
+    "id": "Memeriksa solusi"
+  },
+  "ИИ отвечает": {
+    "en": "AI is responding",
+    "kk": "ЖИ жауап беріп жатыр",
+    "pt": "A IA está a responder",
+    "es": "La IA está respondiendo",
+    "fr": "L’IA répond",
+    "ar": "الذكاء الاصطناعي يرد",
+    "zh": "AI 正在回答",
+    "ko": "AI 응답 중",
+    "ja": "AI が回答中",
+    "de": "KI antwortet",
+    "it": "L’IA sta rispondendo",
+    "tr": "Yapay zekâ yanıtlıyor",
+    "pl": "AI odpowiada",
+    "hi": "AI उत्तर दे रहा है",
+    "vi": "AI đang trả lời",
+    "id": "AI sedang menjawab"
+  },
+  "Проверяю доказательство": {
+    "en": "Checking the proof",
+    "kk": "Дәлелді тексеріп жатырмын",
+    "pt": "A verificar a demonstração",
+    "es": "Comprobando la demostración",
+    "fr": "Vérification de la démonstration",
+    "ar": "جارٍ التحقق من البرهان",
+    "zh": "正在检查证明",
+    "ko": "증명 확인 중",
+    "ja": "証明を確認中",
+    "de": "Beweis wird geprüft",
+    "it": "Verifica della dimostrazione",
+    "tr": "İspat kontrol ediliyor",
+    "pl": "Sprawdzanie dowodu",
+    "hi": "प्रमाण की जाँच हो रही है",
+    "vi": "Đang kiểm tra chứng minh",
+    "id": "Memeriksa pembuktian"
+  },
+  "Готовлю решение и проверяю все этапы": {
+    "en": "Preparing a solution and checking all steps",
+    "kk": "Шешімді дайындап, барлық қадамды тексеріп жатырмын",
+    "pt": "A preparar a solução e a verificar todos os passos",
+    "es": "Preparando la solución y comprobando todos los pasos",
+    "fr": "Préparation de la solution et vérification de toutes les étapes",
+    "ar": "جارٍ إعداد الحل والتحقق من جميع الخطوات",
+    "zh": "正在准备解答并检查所有步骤",
+    "ko": "해결책을 준비하고 모든 단계 확인 중",
+    "ja": "解答を準備し、すべての手順を確認中",
+    "de": "Lösung wird vorbereitet und alle Schritte werden geprüft",
+    "it": "Preparazione della soluzione e verifica di tutti i passaggi",
+    "tr": "Çözüm hazırlanıyor ve tüm adımlar kontrol ediliyor",
+    "pl": "Przygotowywanie rozwiązania i sprawdzanie wszystkich kroków",
+    "hi": "समाधान तैयार हो रहा है और सभी चरणों की जाँच हो रही है",
+    "vi": "Đang chuẩn bị lời giải và kiểm tra mọi bước",
+    "id": "Menyiapkan solusi dan memeriksa semua langkah"
+  },
+  "Остановить ответ": {
+    "en": "Stop response",
+    "kk": "Жауапты тоқтату",
+    "pt": "Parar resposta",
+    "es": "Detener respuesta",
+    "fr": "Arrêter la réponse",
+    "ar": "إيقاف الرد",
+    "zh": "停止回答",
+    "ko": "응답 중지",
+    "ja": "回答を停止",
+    "de": "Antwort stoppen",
+    "it": "Interrompi risposta",
+    "tr": "Yanıtı durdur",
+    "pl": "Zatrzymaj odpowiedź",
+    "hi": "उत्तर रोकें",
+    "vi": "Dừng trả lời",
+    "id": "Hentikan jawaban"
+  },
+  "Попросить ответ заново": {
+    "en": "Ask for an answer again",
+    "kk": "Жауапты қайта сұрау",
+    "pt": "Gerar nova resposta",
+    "es": "Volver a generar respuesta",
+    "fr": "Régénérer la réponse",
+    "ar": "إعادة إنشاء الرد",
+    "zh": "重新生成回答",
+    "ko": "답변 다시 생성",
+    "ja": "回答を再生成",
+    "de": "Antwort neu generieren",
+    "it": "Rigenera risposta",
+    "tr": "Yanıtı yeniden oluştur",
+    "pl": "Wygeneruj odpowiedź ponownie",
+    "hi": "उत्तर फिर बनाएँ",
+    "vi": "Tạo lại câu trả lời",
+    "id": "Buat ulang jawaban"
+  }
+}))dictionary[key]={...dictionary[key],...values};
   const selectors=[
     ".primary-nav", ".sidebar-header", ".new-chat-button",".sidebar-footer",".sidebar-recent-header",
     "#view-about",
@@ -5912,7 +6240,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     if(!captured.has(node))captured.set(node,value);
     const original=captured.get(node);
     const key=original.trim();
-    const translated=language==="ru"?key:(dictionary[key]?.[language]||dictionary[key]?.en||key);
+    const translated=translateFor(language,key);
     const prefix=original.match(/^\s*/)?.[0]||"";
     const suffix=original.match(/\s*$/)?.[0]||"";
     const output=prefix+translated+suffix;
@@ -5986,8 +6314,22 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   }
   // Read-only translations for language-independent tool discovery.
   // Never change the selected language while indexing names.
-  const translateFor=(lang,value)=>
-    lang==="ru"?value:(dictionary[value]?.[lang]||dictionary[value]?.en||value);
+  const translateFor=(lang,value)=>{
+    if(lang==="ru")return value;
+    const exact=dictionary[value]?.[lang]||dictionary[value]?.en;
+    if(exact)return exact;
+    // The Worker emits only these known stages and an optional elapsed time.
+    // Preserve unknown strings and user text; never interpret arbitrary numbers.
+    const progress=typeof value==="string"&&/^(Готовлю решение и проверяю все этапы|Готовлю решение|Проверяю решение|Проверяю доказательство|ИИ отвечает)…(?: (\d{1,7}) с)?$/u.exec(value);
+    if(progress){
+      const stage=dictionary[progress[1]]?.[lang]||dictionary[progress[1]]?.en||progress[1];
+      if(progress[2]===undefined)return stage+"…";
+      let elapsed=progress[2]+" s";
+      try{elapsed=new Intl.NumberFormat(lang,{style:"unit",unit:"second",unitDisplay:"short",useGrouping:false}).format(Number(progress[2]))}catch{}
+      return stage+"… "+elapsed;
+    }
+    return value;
+  };
   window.KazI18n={set,refresh,translate:value=>translateFor(language,value),
     translateFor,get language(){return language}};
   window.addEventListener("DOMContentLoaded",()=>{

@@ -3760,3 +3760,47 @@ test('known JSON and SSE model errors use the same localized client status',asyn
     assert.equal(await page.evaluate(()=>window.KazSession.usageSnapshot().requestsFailed),1);assert.equal(calls,1);
   });
 });
+
+
+test('generic HTTP AI_UNAVAILABLE preserves the bounded server message and incident',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');let calls=0;
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!=='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      calls++;return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({code:'AI_UNAVAILABLE',message:calls===1?'Временный отказ сервера':{},incidentId:'a1b2c3d4e5f6'})});
+    });
+    await page.goto('https://kaz-ai.test/');await page.locator('#messageInput').fill('Question');await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&document.querySelector('#statusBanner').textContent.includes('Временный отказ сервера'));
+    assert.match(await page.locator('#statusBanner').innerText(),/a1b2c3d4e5f6/);
+    await page.locator('#sessionRetry').click();
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&document.querySelector('#statusBanner').textContent.includes('Ответ ИИ сейчас недоступен'));
+    assert.equal(await page.evaluate(()=>window.KazSession.usageSnapshot().requestsFailed),2);
+    assert.equal(await page.locator('.message-user').count(),1);
+  });
+});
+
+test('AI progress stages and elapsed time translate without changing unknown text',async()=>{
+  await withPage(async page=>{
+    const actual=await page.evaluate(()=>{
+      const t=window.KazI18n.translateFor;
+      return [t('de','Проверяю решение… 15 с'),t('ja','Готовлю решение и проверяю все этапы…'),t('ru','Проверяю решение… 15 с'),t('de','Unknown… 15 с'),t('de','Высокий'),t('ja','Крупный')];
+    });
+    assert.match(actual[0],/^Lösung wird geprüft… 15/);assert.equal(actual[1],'解答を準備し、すべての手順を確認中…');
+    assert.equal(actual[2],'Проверяю решение… 15 с');assert.equal(actual[3],'Unknown… 15 с');assert.equal(actual[4],'Hoch');assert.equal(actual[5],'大');
+  });
+});
+
+test('new supported source extensions download exact code without model-controlled filenames',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8'),ticks=String.fromCharCode(96).repeat(3);
+    const samples=[['tsx','const App = () => <div/>;'],['swift','print("Hello")'],['toml','name = "example"'],['../../bad','plain']];
+    const answer=samples.map(([language,code])=>ticks+language+'\n'+code+'\n'+ticks).join('\n\n');
+    await page.route('https://kaz-ai.test/**',route=>new URL(route.request().url()).pathname==='/api/chat'?route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:answer})}):route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.goto('https://kaz-ai.test/');await page.locator('#messageInput').fill('Code examples');await page.locator('#sendButton').click();
+    const controls=page.locator('#chatMessages .answer-code-download');await controls.first().waitFor();
+    for(let i=0;i<samples.length;i++){
+      const pending=page.waitForEvent('download');await controls.nth(i).click();const file=await pending;
+      assert.equal(file.suggestedFilename(),'Kaz-AI-code-'+(i+1)+'.'+(i===3?'txt':samples[i][0]));assert.equal(readFileSync(await file.path(),'utf8'),samples[i][1]);
+    }
+  });
+});

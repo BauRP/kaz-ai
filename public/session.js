@@ -74,7 +74,7 @@
   const resultFormat=history=>resolveHelperMode(history)||"normal";
   const resultOptions=kind=>({literal:kind==="translation",preserveLines:kind==="document"});
   function codeExtension(language){
-    const extensions={javascript:"js",js:"js",typescript:"ts",ts:"ts",python:"py",py:"py",java:"java",kotlin:"kt",kt:"kt",c:"c",cpp:"cpp","c++":"cpp",csharp:"cs","c#":"cs",cs:"cs",go:"go",rust:"rs",rs:"rs",sql:"sql",json:"json",yaml:"yaml",yml:"yaml",xml:"xml",html:"html",css:"css",bash:"sh",sh:"sh",shell:"sh",markdown:"md",md:"md",text:"txt",plaintext:"txt"};
+    const extensions={javascript:"js",js:"js",typescript:"ts",ts:"ts",python:"py",py:"py",java:"java",kotlin:"kt",kt:"kt",c:"c",cpp:"cpp","c++":"cpp",csharp:"cs","c#":"cs",cs:"cs",go:"go",rust:"rs",rs:"rs",sql:"sql",json:"json",yaml:"yaml",yml:"yaml",xml:"xml",html:"html",css:"css",bash:"sh",sh:"sh",shell:"sh",markdown:"md",md:"md",text:"txt",plaintext:"txt",jsx:"jsx",tsx:"tsx",mjs:"mjs",cjs:"cjs",swift:"swift",ruby:"rb",rb:"rb",php:"php",dart:"dart",lua:"lua",r:"r",racket:"rkt",scala:"scala",groovy:"groovy",gradle:"gradle",toml:"toml",ini:"ini",powershell:"ps1",ps1:"ps1",bat:"bat",batch:"bat",vue:"vue",svelte:"svelte",scss:"scss",sass:"sass",less:"less",dockerfile:"dockerfile",makefile:"mk",latex:"tex",tex:"tex",csv:"csv",tsv:"tsv",diff:"diff",patch:"patch"};
     const key=String(language||"").toLowerCase();
     return Object.hasOwn(extensions,key)?extensions[key]:"txt";
   }
@@ -1330,7 +1330,7 @@
             : chat.messages.at(-1)?.role==="user";
           showStatus("Серверный ИИ ещё не настроен. Повторите запрос после настройки сервера.",false,Boolean(mayRetry));
         }
-        else if(["AI_RESPONSE_INTERRUPTED","AI_PROVIDER_TIMEOUT","AI_STAGE_TIMEOUT","AI_PROVIDER_ABORTED","AI_CAPACITY_UNAVAILABLE","AI_PROVIDER_REQUEST_TOO_LARGE","AI_MODEL_ACCESS_DENIED","AI_MODEL_UNAVAILABLE","AI_MODEL_EMPTY","AI_EMPTY","AI_REVIEW_OUTPUT_LIMIT","AI_STREAM_FRAME_LIMIT","AI_UNAVAILABLE","AI_STREAM_INVALID","AI_OUTPUT_INCOMPLETE"].includes(data?.code)){
+        else if(["AI_RESPONSE_INTERRUPTED","AI_PROVIDER_TIMEOUT","AI_STAGE_TIMEOUT","AI_PROVIDER_ABORTED","AI_CAPACITY_UNAVAILABLE","AI_PROVIDER_REQUEST_TOO_LARGE","AI_MODEL_ACCESS_DENIED","AI_MODEL_UNAVAILABLE","AI_MODEL_EMPTY","AI_EMPTY","AI_REVIEW_OUTPUT_LIMIT","AI_STREAM_FRAME_LIMIT","AI_STREAM_INVALID","AI_OUTPUT_INCOMPLETE"].includes(data?.code)){
           const error=new Error("AI request failed");error.code=data.code;
           if(typeof data.incidentId==="string"&&/^[a-f0-9]{12}$/.test(data.incidentId))error.incidentId=data.incidentId;
           throw error;
@@ -1339,7 +1339,8 @@
           retryAnswerId=replaceId;
           const message=typeof data?.message==="string"&&data.message.trim()&&data.message.length<=2000
             ?data.message:"Ответ ИИ сейчас недоступен. Попробуйте позже.";
-          showStatus(message,false,true);
+          const incident=typeof data?.incidentId==="string"&&/^[a-f0-9]{12}$/.test(data.incidentId)?" Код ошибки: "+data.incidentId:"";
+          showStatus(message+incident,false,true);
         }
         window.KazInternalSettings?.notify("failed");
         return;
@@ -2187,7 +2188,7 @@
       });
       refreshDraftConflict();
       const picker=make("input","session-helper-file");picker.type="file";picker.hidden=true;
-      picker.accept="text/*,.txt,.md,.csv,.json,.xml,.html,.css,.js,.ts,.py,.java,.kt,.c,.cpp,.h,.hpp,.rs,.go,.sql,.sh,.yaml,.yml,.log";
+      picker.accept="text/*,.txt,.md,.csv,.json,.xml,.html,.css,.js,.ts,.py,.java,.kt,.c,.cpp,.h,.hpp,.rs,.go,.sql,.sh,.yaml,.yml,.log,.jsx,.tsx,.mjs,.cjs,.swift,.rb,.php,.dart,.lua,.r,.rkt,.scala,.groovy,.gradle,.toml,.ini,.ps1,.bat,.vue,.svelte,.scss,.sass,.less,.dockerfile,.mk,.tex,.tsv,.diff,.patch,.rst,.properties,.srt,.vtt";
       const importButton=make("button","session-button",uiText("Загрузить текстовый файл"));importButton.type="button";
       picker.setAttribute("aria-label",uiText("Загрузить текстовый файл"));
       importButton.title=uiText("Можно также перетащить текстовый файл в поле.");

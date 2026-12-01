@@ -1410,7 +1410,8 @@ test('internal settings shell exposes languages, appearance, account and payment
     assert.equal(await page.locator('[data-is-panel="general"] h3').innerText(),'General');
     assert.equal(await page.locator('html').getAttribute('lang'),'en');
     await page.locator('#innerLanguage').selectOption('ar');
-    assert.equal(await page.locator('html').getAttribute('dir'),'rtl');
+    assert.equal(await page.locator('html').getAttribute('dir'),'ltr');
+    assert.equal(await page.locator('#internalSettingsRoot').getAttribute('dir'),'ltr');
     await page.locator('#innerLanguage').selectOption('ru');
     assert.equal(await page.locator('html').getAttribute('dir'),'ltr');
   });
@@ -3401,5 +3402,46 @@ test('text-tool revisions after a failed answer preserve the draft and require a
     await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0].messages===4);
     assert.equal(requests.length,3);
     assert.equal(requests[2].messages.at(-2).content,'Complete translation');
+  });
+});
+
+test('automatic language is first and Arabic changes text without mirroring the interface',async()=>{
+  await withPage(async page=>{
+    await page.locator('.sidebar [data-screen="settings"]').click();
+    await page.locator('#innerLanguage').selectOption('ru');
+    const menuOrder=()=>page.locator('#languageMenu [data-language]').evaluateAll(nodes=>nodes.map(n=>n.dataset.language));
+    const selectOrder=()=>page.locator('#innerLanguage option').evaluateAll(nodes=>nodes.map(n=>n.value));
+    const expected=['auto','ru','kk','en','pt','es','fr','ar','zh','ko','ja','de','it','tr','pl','hi','vi','id'];
+    assert.deepEqual(await menuOrder(),expected);
+    assert.deepEqual(await selectOrder(),expected);
+    await page.locator('#settingsNavigation [data-is-tab="account"]').click();
+    const layout=()=>page.evaluate(()=>Object.fromEntries(['#sidebar','.main-area','.topbar-actions','.composer-region','#internalSettingsRoot'].map(selector=>{
+      const el=document.querySelector(selector),r=el.getBoundingClientRect();
+      return [selector,{left:Math.round(r.left),right:Math.round(r.right),direction:getComputedStyle(el).direction}];
+    })));
+    const before=await layout();
+    await page.locator('#languageToggle').click();
+    await page.locator('#languageMenu [data-language="ar"]').click();
+    assert.equal(await page.locator('html').getAttribute('lang'),'ar');
+    assert.equal(await page.locator('html').getAttribute('dir'),'ltr');
+    const after=await layout();
+    // Translated language names can change the width of the topbar controls.
+    // Their right edge and the major containers must stay in the same places.
+    for(const selector of ['#sidebar','.main-area','.composer-region','#internalSettingsRoot']){
+      assert.deepEqual(after[selector],before[selector],selector);
+    }
+    assert.equal(after['.topbar-actions'].right,before['.topbar-actions'].right);
+    assert.equal(await page.locator('#pageTitle').innerText(),'الإعدادات');
+    const name=page.locator('[data-is-panel="account"] .is-row strong').first();
+    assert.equal(await name.innerText(),'الاسم');
+    assert.equal(await name.evaluate(el=>getComputedStyle(el).unicodeBidi),'plaintext');
+    assert.equal(await page.locator('#messageInput').getAttribute('dir'),'auto');
+    assert.equal(await page.locator('#messageInput').getAttribute('placeholder'),'اكتب رسالة...');
+    await page.locator('#messageInput').fill('مرحبا Kaz AI 123');
+    await page.locator('#languageToggle').click();
+    await page.locator('#languageMenu [data-language="en"]').click();
+    assert.equal(await page.locator('#messageInput').inputValue(),'مرحبا Kaz AI 123');
+    assert.equal(await page.locator('html').getAttribute('dir'),'ltr');
+    assert.deepEqual(await menuOrder(),expected);
   });
 });

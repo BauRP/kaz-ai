@@ -578,8 +578,6 @@ body.light .session-jump-hit .session-search-hit{background:rgba(0,117,197,.24)}
 .is-plan{border:1px solid var(--line);border-radius:11px;padding:13px;margin-top:10px}
 .is-plan p{margin:5px 0;font-size:12px;color:var(--muted)}
 .is-plan span{font-size:11px;color:var(--accent)}
-.internal-settings-root[dir=rtl] .is-nav{border-right:0;border-left:1px solid var(--line)}
-.internal-settings-root[dir=rtl] .is-nav button{text-align:right}
 @media(max-width:760px){
   .is-workspace{display:block}
   .is-nav{flex-direction:row;overflow-x:auto;scrollbar-width:thin;border-right:0;border-bottom:1px solid var(--line);padding:10px;gap:5px}
@@ -622,13 +620,12 @@ body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .topbar,
 body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .composer{
   border-color:color-mix(in srgb,var(--accent) 35%,transparent);
 }
-html[dir="rtl"] .sidebar{border-right:0;border-left:1px solid var(--line)}
-html[dir="rtl"] .topbar,
-html[dir="rtl"] #view-settings,
-html[dir="rtl"] .sidebar{direction:rtl}
-@media(max-width:760px){
-  html[dir="rtl"] .sidebar{left:auto;right:0;transform:translateX(105%)}
-  html[dir="rtl"] .sidebar.open{transform:translateX(0)}
+/* Arabic changes the direction of text paragraphs only. Keep flex/grid,
+   scrollbars, navigation, buttons and the mobile drawer in their LTR positions.
+   Plaintext uses the Unicode first-strong direction, including mixed Latin text.
+   User messages, drafts and code retain their own existing dir="auto"/LTR. */
+html[lang="ar"] :is(h1,h2,h3,h4,h5,h6,p,span,strong,small,button,label,li,dt,dd,output):not(:is(pre *,code *,.rich-answer *)){
+  unicode-bidi:plaintext;
 }
 
 
@@ -770,7 +767,6 @@ html[dir="rtl"] .sidebar{direction:rtl}
 .font-large .is-row p,.font-large .is-meters span,.font-large .is-plan p,.font-large .is-plan span,.font-large .is-footnote{font-size:15px}
 .is-row>div:first-child,.is-meters>div,.is-plan{min-width:0;overflow-wrap:anywhere}
 @media(max-width:760px){
-  .internal-settings-root[dir=rtl] .is-nav{border-left:0}
   .is-row select,.is-row button{max-width:100%}
   .is-nav button{max-width:min(85vw,300px);white-space:normal}
 }
@@ -806,7 +802,6 @@ body.light .rich-answer pre code{color:var(--text)}
 .settings-navigation{margin-top:18px}
 .settings-navigation .nav-item .icon{flex:none}
 .settings-back .icon:first-child{transform:rotate(180deg)}
-html[dir="rtl"] .settings-back .icon:first-child{transform:none}
 .settings-back .button-tail{display:none}
 body.is-settings-screen .sidebar-recent{display:none!important}
 body.is-settings-screen .is-workspace{display:block;min-height:0}

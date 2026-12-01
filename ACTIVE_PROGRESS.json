@@ -1,42 +1,42 @@
 {
   "scope": "25 directions total: 17 active and 8 completed. Same-scope overall before/after; active averages reflect cohort changes.",
-  "basis": "2026-12-01: CI 1015 fully successful. Text revisions require latest complete answer except language-only change; draft preserved, manual retry available. History reading position restored after status, composition-safe switching, four notices localized to 17 languages. 16 targeted context checks passed; new CI pending.",
+  "basis": "2026-12-01: owner priority: Auto first in both language selectors; Arabic text-only bidi, stable LTR geometry; Arabic shell and internal settings translations. CI 1016 previous verified; new CI pending.",
   "branch": "main",
   "date": "2026-12-01",
-  "previous": 79.75117647058823,
-  "now": 80.02176470588238,
-  "delta": 0.27058823529414155,
+  "previous": 80.02176470588238,
+  "now": 80.0658823529412,
+  "delta": 0.04411764705882604,
   "groups": [
     {
       "name": "Чаты",
       "count": 5,
-      "previous": 93.69200000000001,
+      "previous": 93.932,
       "now": 93.932,
-      "delta": 0.23999999999999488,
+      "delta": 0,
       "previous_count": 5
     },
     {
       "name": "Интеллект",
       "count": 5,
-      "previous": 54.18599999999999,
+      "previous": 54.696000000000005,
       "now": 54.696000000000005,
-      "delta": 0.5100000000000122,
+      "delta": 0,
       "previous_count": 5
     },
     {
       "name": "Настройки",
       "count": 6,
-      "previous": 92.28000000000002,
-      "now": 92.38,
-      "delta": 0.0999999999999801,
+      "previous": 92.38,
+      "now": 92.505,
+      "delta": 0.125,
       "previous_count": 6
     },
     {
       "name": "Экран",
       "count": 1,
-      "previous": 62.7,
+      "previous": 62.95,
       "now": 62.95,
-      "delta": 0.25,
+      "delta": 0,
       "previous_count": 1
     }
   ],
@@ -45,9 +45,9 @@
       "id": 2,
       "name": "История чатов",
       "group": "Чаты",
-      "previous": 99.32,
+      "previous": 99.62,
       "now": 99.62,
-      "delta": 0.30000000000001137,
+      "delta": 0,
       "summary": "После восстановления статуса и кнопки повтора восстанавливается положение чтения при открытии сохранённого чата.",
       "status": "in_progress"
     },
@@ -55,9 +55,9 @@
       "id": 6,
       "name": "Закрепить чат",
       "group": "Чаты",
-      "previous": 97.8,
+      "previous": 98,
       "now": 98,
-      "delta": 0.20000000000000284,
+      "delta": 0,
       "summary": "Запрет закрепления временных чатов локализован на 17 языках.",
       "status": "in_progress"
     },
@@ -65,9 +65,9 @@
       "id": 9,
       "name": "Повторить ответ",
       "group": "Чаты",
-      "previous": 85.84,
+      "previous": 86.29,
       "now": 86.29,
-      "delta": 0.45000000000000284,
+      "delta": 0,
       "summary": "Уточнение без последнего полного результата не отправляется, черновик остаётся, ручной повтор доступен.",
       "status": "in_progress"
     },
@@ -85,9 +85,9 @@
       "id": 13,
       "name": "Оценка ответа",
       "group": "Чаты",
-      "previous": 95.95,
+      "previous": 96.2,
       "now": 96.2,
-      "delta": 0.25,
+      "delta": 0,
       "summary": "Подтверждение сохранения и снятия оценки локализовано на всех 17 языках.",
       "status": "in_progress"
     },
@@ -95,9 +95,9 @@
       "id": 15,
       "name": "Обычный чат с GPT-OSS",
       "group": "Интеллект",
-      "previous": 82.32,
+      "previous": 82.77,
       "now": 82.77,
-      "delta": 0.45000000000000284,
+      "delta": 0,
       "summary": "Проверка наличия последнего полного ответа до записи уточнения, сохранение черновика и предыдущей истории.",
       "status": "in_progress"
     },
@@ -115,9 +115,9 @@
       "id": 22,
       "name": "Переводчик с ИИ",
       "group": "Интеллект",
-      "previous": 43.15,
+      "previous": 43.85,
       "now": 43.85,
-      "delta": 0.7000000000000028,
+      "delta": 0,
       "summary": "Редактирование перевода требует непосредственно предыдущий завершённый результат, смена языка остаётся доступной из исходника.",
       "status": "in_progress"
     },
@@ -125,9 +125,9 @@
       "id": 23,
       "name": "Программирование с ИИ",
       "group": "Интеллект",
-      "previous": 41.05,
+      "previous": 41.75,
       "now": 41.75,
-      "delta": 0.7000000000000028,
+      "delta": 0,
       "summary": "Правка кода не использует более старый результат при неудачной последующей генерации.",
       "status": "in_progress"
     },
@@ -135,9 +135,9 @@
       "id": 24,
       "name": "Подготовка документов",
       "group": "Интеллект",
-      "previous": 40.15,
+      "previous": 40.85,
       "now": 40.85,
-      "delta": 0.7000000000000028,
+      "delta": 0,
       "summary": "Редактирование документа требует последнего полного результата и сохраняет уточнение при отказе.",
       "status": "in_progress"
     },
@@ -155,9 +155,9 @@
       "id": 41,
       "name": "Временный чат",
       "group": "Настройки",
-      "previous": 96.4,
+      "previous": 96.6,
       "now": 96.6,
-      "delta": 0.19999999999998863,
+      "delta": 0,
       "summary": "Переход к другой переписке блокируется во время незавершённого ввода, уведомление о закреплении локализовано.",
       "status": "in_progress"
     },
@@ -175,10 +175,10 @@
       "id": 43,
       "name": "Язык интерфейса",
       "group": "Настройки",
-      "previous": 94.08,
-      "now": 94.48,
-      "delta": 0.4000000000000057,
-      "summary": "Четыре сообщения (правка, временный чат, оценка и снятие оценки) поддерживают 17 языков.",
+      "previous": 94.48,
+      "now": 94.98,
+      "delta": 0.5,
+      "summary": "Автоматический язык стоит первым в обоих списках; арабская локализация не разворачивает интерфейс, добавлены переводы основных надписей и внутренних настроек.",
       "status": "in_progress"
     },
     {
@@ -196,18 +196,18 @@
       "name": "внутренности настроек",
       "group": "Настройки",
       "previous": 90.19,
-      "now": 90.19,
-      "delta": 0,
-      "summary": "Внутренний редактор инструкций показывает постоянную ошибку длины и исключает применение незавершённой композиции.",
+      "now": 90.44,
+      "delta": 0.25,
+      "summary": "Арабские внутренние настройки и диалоги сохраняют расположение элементов и переведённые подписи.",
       "status": "in_progress"
     },
     {
       "id": 48,
       "name": "Расширение экрана",
       "group": "Экран",
-      "previous": 62.7,
+      "previous": 62.95,
       "now": 62.95,
-      "delta": 0.25,
+      "delta": 0,
       "summary": "Положение чтения восстанавливается после появления статуса и Retry, включая переключение чатов.",
       "status": "in_progress"
     }
@@ -342,11 +342,11 @@
       }
     }
   ],
-  "overall_previous": 86.2308,
-  "overall_now": 86.41480000000001,
-  "overall_delta": 0.1840000000000117,
+  "overall_previous": 86.41480000000001,
+  "overall_now": 86.44480000000001,
+  "overall_delta": 0.030000000000001137,
   "previous_incomplete_count": 17,
-  "previous_scope_overall": 86.2308,
+  "previous_scope_overall": 86.41480000000001,
   "total_count": 25,
   "added_ids": []
 }

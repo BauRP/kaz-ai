@@ -604,8 +604,6 @@ body.light .session-jump-hit .session-search-hit{background:rgba(0,117,197,.24)}
 .is-plan{border:1px solid var(--line);border-radius:11px;padding:13px;margin-top:10px}
 .is-plan p{margin:5px 0;font-size:12px;color:var(--muted)}
 .is-plan span{font-size:11px;color:var(--accent)}
-.internal-settings-root[dir=rtl] .is-nav{border-right:0;border-left:1px solid var(--line)}
-.internal-settings-root[dir=rtl] .is-nav button{text-align:right}
 @media(max-width:760px){
   .is-workspace{display:block}
   .is-nav{flex-direction:row;overflow-x:auto;scrollbar-width:thin;border-right:0;border-bottom:1px solid var(--line);padding:10px;gap:5px}
@@ -648,13 +646,12 @@ body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .topbar,
 body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .composer{
   border-color:color-mix(in srgb,var(--accent) 35%,transparent);
 }
-html[dir="rtl"] .sidebar{border-right:0;border-left:1px solid var(--line)}
-html[dir="rtl"] .topbar,
-html[dir="rtl"] #view-settings,
-html[dir="rtl"] .sidebar{direction:rtl}
-@media(max-width:760px){
-  html[dir="rtl"] .sidebar{left:auto;right:0;transform:translateX(105%)}
-  html[dir="rtl"] .sidebar.open{transform:translateX(0)}
+/* Arabic changes the direction of text paragraphs only. Keep flex/grid,
+   scrollbars, navigation, buttons and the mobile drawer in their LTR positions.
+   Plaintext uses the Unicode first-strong direction, including mixed Latin text.
+   User messages, drafts and code retain their own existing dir="auto"/LTR. */
+html[lang="ar"] :is(h1,h2,h3,h4,h5,h6,p,span,strong,small,button,label,li,dt,dd,output):not(:is(pre *,code *,.rich-answer *)){
+  unicode-bidi:plaintext;
 }
 
 
@@ -796,7 +793,6 @@ html[dir="rtl"] .sidebar{direction:rtl}
 .font-large .is-row p,.font-large .is-meters span,.font-large .is-plan p,.font-large .is-plan span,.font-large .is-footnote{font-size:15px}
 .is-row>div:first-child,.is-meters>div,.is-plan{min-width:0;overflow-wrap:anywhere}
 @media(max-width:760px){
-  .internal-settings-root[dir=rtl] .is-nav{border-left:0}
   .is-row select,.is-row button{max-width:100%}
   .is-nav button{max-width:min(85vw,300px);white-space:normal}
 }
@@ -832,7 +828,6 @@ body.light .rich-answer pre code{color:var(--text)}
 .settings-navigation{margin-top:18px}
 .settings-navigation .nav-item .icon{flex:none}
 .settings-back .icon:first-child{transform:rotate(180deg)}
-html[dir="rtl"] .settings-back .icon:first-child{transform:none}
 .settings-back .button-tail{display:none}
 body.is-settings-screen .sidebar-recent{display:none!important}
 body.is-settings-screen .is-workspace{display:block;min-height:0}
@@ -1068,6 +1063,7 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
           <button type="button" class="language-pill" id="languageToggle" data-action="toggle-language" aria-label="Выбор языка интерфейса" aria-expanded="false" aria-controls="languageMenu"><svg class="icon"><use href="#ic-globe"/></svg><span class="language-current">Русский</span><svg class="icon tiny"><use href="#ic-chevron"/></svg></button>
           <div id="languageMenu" class="popover-menu language-menu" hidden>
                 <p class="popover-title">Язык интерфейса</p>
+                <button type="button" data-language="auto" class="language-option"><span class="language-code">A</span><span><strong>Автоматически</strong></span><svg class="icon language-check"><use href="#ic-check"/></svg></button>
                 <button type="button" data-language="ru" class="language-option selected"><span class="language-code">RU</span><span><strong>Русский</strong><small>Русский язык</small></span><svg class="icon language-check"><use href="#ic-check"/></svg></button>
                 <button type="button" data-language="kk" class="language-option"><span class="language-code">KZ</span><span><strong>Қазақша</strong><small>Қазақ тілі</small></span><svg class="icon language-check"><use href="#ic-check"/></svg></button>
                 <button type="button" data-language="en" class="language-option"><span class="language-code">EN</span><span><strong>English</strong><small>English language</small></span><svg class="icon language-check"><use href="#ic-check"/></svg></button>
@@ -1490,7 +1486,7 @@ function selectLanguage(value,quiet=false){
   if(window.KazSession?.refreshLocale)window.KazSession.refreshLocale();
   else renderHistory();
   renderTools($("#toolsSearch").value);
-  const notification={ru:"Язык интерфейса: ",en:"Interface language: ",kk:"Интерфейс тілі: "};
+  const notification={ru:"Язык интерфейса: ",en:"Interface language: ",kk:"Интерфейс тілі: ",ar:"لغة الواجهة: "};
   if(!quiet)notify((notification[value]||notification.en)+languages[value]);
 }
 function selectFont(value,quiet=false){
@@ -5275,6 +5271,38 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     "Свернуть меню":{en:"Collapse sidebar",kk:"Мәзірді жинау",pt:"Recolher menu",es:"Contraer menú",fr:"Réduire le menu",ar:"طي القائمة",zh:"收起侧栏",ko:"사이드바 접기",ja:"サイドバーを折りたたむ",de:"Menü einklappen",it:"Comprimi menu",tr:"Menüyü daralt",pl:"Zwiń menu",hi:"मेनू समेटें",vi:"Thu gọn menu",id:"Ciutkan menu"},
     "Развернуть меню":{en:"Expand sidebar",kk:"Мәзірді ашу",pt:"Expandir menu",es:"Expandir menú",fr:"Développer le menu",ar:"توسيع القائمة",zh:"展开侧栏",ko:"사이드바 펼치기",ja:"サイドバーを展開",de:"Menü ausklappen",it:"Espandi menu",tr:"Menüyü genişlet",pl:"Rozwiń menu",hi:"मेनू फैलाएँ",vi:"Mở rộng menu",id:"Perluas menu"}
   });
+  // Arabic shell labels retain their original control locations.
+  for(const [key,ar] of Object.entries({
+  "Настройки": "الإعدادات",
+  "Основные параметры вашего будущего Kaz AI.": "خصص تجربة استخدام Kaz AI.",
+  "Напишите сообщение...": "اكتب رسالة...",
+  "Средний": "متوسط",
+  "Низкий": "منخفض",
+  "Высокий": "مرتفع",
+  "Войти через Google": "تسجيل الدخول عبر Google",
+  "Язык интерфейса": "لغة الواجهة",
+  "Выбор языка интерфейса": "اختيار لغة الواجهة",
+  "Переведены основные элементы сайта. Остальные тексты добавляются поэтапно.": "تُرجمت عناصر الموقع الأساسية وتُضاف بقية النصوص تدريجيًا.",
+  "Главная Kaz AI": "الصفحة الرئيسية لـ Kaz AI",
+  "Переключить тему": "تبديل السمة",
+  "История временная. GPT-OSS 120B доступен при наличии лимита Cloudflare.": "السجل مؤقت. يتوفر GPT-OSS 120B ضمن حصة Cloudflare.",
+  "История временная. Настоящие ответы ИИ требуют настройки защищённого Cloudflare.": "سجل المحادثات مؤقت. تتطلب الردود الفعلية إعداد Cloudflare الآمن.",
+  "Чаты": "المحادثات",
+  "Переписка": "المحادثة",
+  "Проекты": "المشاريع",
+  "Инструменты": "الأدوات",
+  "О проекте": "حول المشروع",
+  "Текстовый ИИ": "ذكاء اصطناعي نصي",
+  "Боковое меню": "القائمة الجانبية",
+  "Автоматически": "تلقائي",
+  "Новый чат": "محادثة جديدة",
+  "Отправить": "إرسال",
+  "Прикрепить файл": "إرفاق ملف",
+  "Голосовой ввод": "الإدخال الصوتي",
+  "Уровень рассуждения": "مستوى الاستدلال",
+  "Остановить": "إيقاف",
+  "Повторить запрос": "إعادة المحاولة"
+}))dictionary[key]={...dictionary[key],ar};
   const selectors=[
     ".primary-nav", ".sidebar-header", ".new-chat-button",".sidebar-footer",".sidebar-recent-header",
     "#view-about",
@@ -5336,7 +5364,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     }
     const labels={ru:{welcome:"Kaz AI",chat:"Переписка",history:"Чаты",projects:"Проекты",tools:"Инструменты",settings:"Настройки",about:"О проекте"},
       en:{welcome:"Kaz AI",chat:"Conversation",history:"Chats",projects:"Projects",tools:"Tools",settings:"Settings",about:"About"},
-      kk:{welcome:"Kaz AI",chat:"Әңгіме",history:"Чаттар",projects:"Жобалар",tools:"Құралдар",settings:"Баптаулар",about:"Жоба туралы"}};
+      kk:{welcome:"Kaz AI",chat:"Әңгіме",history:"Чаттар",projects:"Жобалар",tools:"Құралдар",settings:"Баптаулар",about:"Жоба туралы"},
+      ar:{welcome:"Kaz AI",chat:"المحادثة",history:"المحادثات",projects:"المشاريع",tools:"الأدوات",settings:"الإعدادات",about:"حول المشروع"}};
     const title=document.querySelector("#pageTitle");
     if(title&&typeof state!=="undefined"&&state.screen){const next=(labels[language]||labels.en)[state.screen]||"Kaz AI";if(title.textContent!==next)title.textContent=next}
     // These region labels are outside the translated controls. Update only
@@ -5399,7 +5428,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   const qs=(s,root=document)=>root.querySelector(s);
   const qa=(s,root=document)=>Array.from(root.querySelectorAll(s));
   const languages=[
-    ["en","English"],["ru","Русский"],["kk","Қазақ тілі"],["pt","Português"],
+    ["ru","Русский"],["kk","Қазақ тілі"],["en","English"],["pt","Português"],
     ["es","Español"],["fr","Français"],["ar","العربية"],["zh","中文"],
     ["ko","한국어"],["ja","日本語"],["de","Deutsch"],["it","Italiano"],
     ["tr","Türkçe"],["pl","Polski"],["hi","हिन्दी"],["vi","Tiếng Việt"],
@@ -5433,7 +5462,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     "Параметры интерфейса работают в этом браузере. Аккаунт, платежи и безопасность подключим позже.":["Interface preferences work in this browser. Accounts, payments and security will be connected later.","Интерфейс баптаулары осы браузерде жұмыс істейді. Аккаунт, төлемдер және қауіпсіздік кейін қосылады."],
     "Язык интерфейса":["Interface language","Интерфейс тілі"],
     "Автоматически по языку браузера или выбранный вручную. Полный перевод остальных экранов добавляется постепенно.":["Use your browser language or choose manually. Other screens are being translated gradually.","Браузер тілін автоматты түрде пайдаланыңыз немесе қолмен таңдаңыз. Қалған экрандар біртіндеп аударылады."],
-    "Арабский язык включает направление справа налево. Для остальных экранов пока используется английский перевод там, где нет перевода выбранного языка.":["Arabic enables right-to-left layout. Other screens use English where a translation is not yet available.","Араб тілі оңнан солға қарай көрсетіледі. Аударма жоқ экрандарда ағылшын тілі пайдаланылады."],
+    "Арабский текст читается справа налево. Расположение элементов сайта не меняется. Если перевод ещё не добавлен, используется английский.":["Arabic text reads right to left without moving the interface. English is used where a translation is not yet available.","Араб мәтіні оңнан солға оқылады, интерфейс элементтері орнында қалады. Аударма жоқ жерде ағылшын тілі қолданылады."],
     "Google-вход пока не подключён. Не показываем личные данные со скриншотов как данные действующего аккаунта.":["Google sign-in is not connected. No account information is being simulated.","Google арқылы кіру әлі қосылмаған. Аккаунттың жеке деректері ойдан көрсетілмейді."],
     "Имя":["Name","Аты"],
     "Имя владельца аккаунта":["Account holder's name","Аккаунт иесінің аты"],
@@ -5526,12 +5555,111 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     "Закрыть":["Close","Жабу"],
     "Закрыть окно":["Close dialog","Терезені жабу"]
   };
+  const arabicCopy={
+  "Параметры интерфейса работают в этом браузере. Аккаунт, платежи и безопасность подключим позже.": "تعمل تفضيلات الواجهة في هذا المتصفح. ستُربط الحسابات والمدفوعات والأمان لاحقًا.",
+  "Язык интерфейса": "لغة الواجهة",
+  "Автоматически по языку браузера или выбранный вручную. Полный перевод остальных экранов добавляется постепенно.": "اختر لغة المتصفح تلقائيًا أو حدد اللغة يدويًا. تُضاف ترجمات بقية الشاشات تدريجيًا.",
+  "Арабский текст читается справа налево. Расположение элементов сайта не меняется. Если перевод ещё не добавлен, используется английский.": "يُقرأ النص العربي من اليمين إلى اليسار دون تغيير مواضع عناصر الموقع. تُستخدم الإنجليزية عند عدم توفر الترجمة.",
+  "Google-вход пока не подключён. Не показываем личные данные со скриншотов как данные действующего аккаунта.": "لم يُفعّل تسجيل الدخول عبر Google بعد. لا نعرض بيانات شخصية من لقطات الشاشة على أنها بيانات حساب فعلي.",
+  "Имя": "الاسم",
+  "Имя владельца аккаунта": "اسم صاحب الحساب",
+  "Имя пользователя": "اسم المستخدم",
+  "Уникальное имя в Kaz AI": "اسم فريد في Kaz AI",
+  "Электронная почта": "البريد الإلكتروني",
+  "Адрес подтверждённого аккаунта": "عنوان البريد الإلكتروني للحساب المؤكد",
+  "План": "الخطة",
+  "Действующий тариф": "خطة الاشتراك الحالية",
+  "Возраст": "العمر",
+  "Возрастная категория после регистрации": "الفئة العمرية بعد التسجيل",
+  "Профиль создателя GPT": "ملف منشئ GPT",
+  "Будущая функция аккаунта": "ميزة مستقبلية للحساب",
+  "Удалить учётную запись": "حذف الحساب",
+  "Появится после подключения аккаунтов": "متاح بعد تفعيل الحسابات",
+  "Удалить": "حذف",
+  "Не подключено": "غير متصل",
+  "Без подписки": "بلا اشتراك",
+  "Не указано": "غير محدد",
+  "Данные о входах и устройствах будут доступны только после настоящей авторизации.": "ستتوفر بيانات تسجيل الدخول والأجهزة بعد تفعيل المصادقة الفعلية.",
+  "Пароль": "كلمة المرور",
+  "Управление паролем аккаунта": "إدارة كلمة مرور الحساب",
+  "Управлять": "إدارة",
+  "Активные сеансы": "الجلسات النشطة",
+  "Устройства, на которых открыт аккаунт": "الأجهزة المسجل فيها الدخول إلى الحساب",
+  "Просмотреть": "عرض",
+  "История безопасности": "سجل الأمان",
+  "Входы и выходы с датой и временем": "عمليات الدخول والخروج مع التاريخ والوقت",
+  "Открыть": "فتح",
+  "Текущий план": "الخطة الحالية",
+  "Бесплатная версия, платные тарифы пока не действуют": "الإصدار مجاني، والخطط المدفوعة غير متاحة بعد.",
+  "Подключить тариф": "اختيار خطة",
+  "Использовано токенов": "الرموز المستخدمة",
+  "Осталось токенов": "الرموز المتبقية",
+  "Запросов за период": "الطلبات خلال الفترة",
+  "Попыток запросов ИИ в этой вкладке": "محاولات طلبات الذكاء الاصطناعي في هذه التبويبة",
+  "Успешных ответов": "الردود المكتملة",
+  "Ошибок запросов": "الطلبات الفاشلة",
+  "Остановлено": "المتوقفة",
+  "Статистика относится только к этой вкладке и сбрасывается после обновления страницы.": "تخص هذه الإحصاءات التبويبة الحالية فقط وتُصفّر عند تحديث الصفحة.",
+  "Точная статистика появится после подключения серверного учёта. Сейчас показаны прочерки, а не выдуманные цифры.": "ستتوفر إحصاءات دقيقة بعد تفعيل القياس على الخادم. تُعرض الآن شرطات بدلًا من أرقام مختلقة.",
+  "Оплата и подписки отключены. Никакие деньги не списываются через эти настройки.": "المدفوعات والاشتراكات غير مفعّلة. لا تُخصم أي أموال عبر هذه الإعدادات.",
+  "История транзакций": "سجل المعاملات",
+  "Платежи и возвраты": "المدفوعات والمبالغ المستردة",
+  "Информация для выставления счетов": "معلومات الفوترة",
+  "Платёжные реквизиты": "بيانات الدفع",
+  "Подключённая карта": "البطاقة المرتبطة",
+  "Последние 4 цифры будут показаны только для настоящей карты": "تُعرض الأرقام الأربعة الأخيرة فقط لبطاقة حقيقية مرتبطة.",
+  "Отменить подписку": "إلغاء الاشتراك",
+  "Доступно только при активной подписке": "متاح فقط مع اشتراك نشط",
+  "Режим": "الوضع",
+  "Системный, светлый или тёмный": "حسب النظام أو فاتح أو داكن",
+  "Авто": "تلقائي",
+  "Светлый": "فاتح",
+  "Тёмный": "داكن",
+  "Тема": "السمة",
+  "10 вариантов цветов и стиля": "10 خيارات للألوان والأسلوب",
+  "Акцентный цвет": "لون التمييز",
+  "Фон": "الخلفية",
+  "Цвет переднего плана": "لون النص الأمامي",
+  "Сбросить оформление": "إعادة ضبط المظهر",
+  "О выполненных задачах ИИ": "مهام الذكاء الاصطناعي المكتملة",
+  "О завершении ответа в открытой вкладке": "عند اكتمال الرد في التبويبة المفتوحة",
+  "Об ошибках ИИ": "أخطاء الذكاء الاصطناعي",
+  "Уведомления о неудачных запросах": "إشعارات الطلبات الفاشلة",
+  "О новых возможностях": "الميزات الجديدة",
+  "Будущие обновления Kaz AI": "تحديثات Kaz AI المستقبلية",
+  "О событиях безопасности": "أحداث الأمان",
+  "После подключения аккаунтов": "بعد تفعيل الحسابات",
+  "Параметры сохраняются только в этом браузере. Push и электронные письма не подключены.": "تُحفظ التفضيلات في هذا المتصفح فقط. إشعارات الدفع والبريد الإلكتروني غير مفعّلة.",
+  "Тарифы Kaz AI": "خطط Kaz AI",
+  "Тарифы показаны для ознакомления. Цены не установлены, оформление и оплата отключены.": "تُعرض الخطط للاطلاع فقط. الأسعار غير محددة وإتمام الاشتراك والدفع غير مفعّلين.",
+  "Бесплатный": "مجاني",
+  "Расширенный": "موسّع",
+  "Максимальный": "أقصى",
+  "Текущий доступ к сайту, в пределах лимитов провайдера ИИ": "الوصول الحالي إلى الموقع ضمن حدود مزود الذكاء الاصطناعي",
+  "Будущий тариф. Цена и условия пока не утверждены": "خطة مستقبلية. لم تُعتمد الأسعار والشروط بعد.",
+  "Бесплатно": "مجانًا",
+  "Недоступно": "غير متاح",
+  "Если вход выполняется через Google, пароль меняется только в настройках Google. Kaz AI не получает и не хранит пароль. Отдельный пароль появится только при создании собственной системы аккаунтов.": "تُدار كلمة مرور Google في إعدادات Google فقط. لا يحصل Kaz AI عليها ولا يخزنها. تتطلب كلمة مرور مستقلة نظام حسابات خاصًا.",
+  "Список устройств и активных входов появится после подключения авторизации. Сейчас нет достоверной истории сеансов.": "ستتوفر قائمة الأجهزة والجلسات النشطة بعد تفعيل تسجيل الدخول. لا يوجد حاليًا سجل جلسات موثوق.",
+  "После подключения аккаунтов здесь будут даты, время и устройства входов и выходов. Пока записи недоступны.": "ستظهر هنا تواريخ وأوقات وأجهزة تسجيل الدخول والخروج بعد تفعيل الحسابات. السجلات غير متاحة الآن.",
+  "Платёжная система не подключена. Достоверной истории платежей нет.": "نظام الدفع غير مفعّل. لا يوجد سجل مدفوعات فعلي.",
+  "Платёжные данные появятся после подключения настоящего платёжного сервиса. Сейчас ввод данных отключён.": "ستظهر بيانات الفوترة بعد ربط خدمة دفع فعلية. إدخال بيانات الدفع معطّل حاليًا.",
+  "Активной подписки Kaz AI нет. Кнопка подготовлена для будущей системы оплаты, отменять пока нечего.": "لا يوجد اشتراك نشط في Kaz AI. زر الإلغاء مخصص لنظام الدفع المستقبلي.",
+  "Сервис аккаунтов ещё не подключён. Поэтому удалять нечего. Мы не выдаём демонстрацию за настоящее удаление.": "خدمة الحسابات غير مفعّلة بعد. هذه معاينة فقط وليست حذفًا فعليًا للحساب.",
+  "Ответ ИИ готов.": "رد الذكاء الاصطناعي جاهز.",
+  "Не удалось выполнить запрос ИИ.": "تعذر تنفيذ طلب الذكاء الاصطناعي.",
+  "Оформление сброшено": "تمت إعادة ضبط المظهر.",
+  "Закрыть": "إغلاق",
+  "Закрыть окно": "إغلاق النافذة"
+};
   const authoredText=new WeakMap();
   const t=value=>{
     const entry=copy[value];
     if(!entry)return window.KazI18n?.translate?.(value)||value;
-    if(resolveLanguage()==="ru")return value;
-    return entry[resolveLanguage()==="kk"?1:0];
+    const lang=resolveLanguage();
+    if(lang==="ru")return value;
+    if(lang==="ar"&&Object.hasOwn(arabicCopy,value))return arabicCopy[value];
+    return entry[lang==="kk"?1:0];
   };
   function refreshBodyCopy(){
     const root=qs("#internalSettingsRoot");
@@ -5625,7 +5753,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
             <div><strong>Язык интерфейса</strong><p>Автоматически по языку браузера или выбранный вручную. Полный перевод остальных экранов добавляется постепенно.</p></div>
             <div class="language-select-shell"><select id="innerLanguage" aria-label="Язык интерфейса"></select><span class="language-select-arrow" aria-hidden="true"><svg class="icon"><use href="#ic-chevron"/></svg></span></div>
           </div>
-          <p class="is-footnote">Арабский язык включает направление справа налево. Для остальных экранов пока используется английский перевод там, где нет перевода выбранного языка.</p>
+          <p class="is-footnote">Арабский текст читается справа налево. Расположение элементов сайта не меняется. Если перевод ещё не добавлен, используется английский.</p>
         </section>
         <section data-is-panel="account" hidden>
           <h3>Учётная запись</h3><p class="is-notice">Google-вход пока не подключён. Не показываем личные данные со скриншотов как данные действующего аккаунта.</p>
@@ -5747,8 +5875,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const selected=choice.dataset.language===prefs.language;
       choice.classList.toggle("selected",selected);choice.setAttribute("aria-pressed",String(selected));
     }
-    document.documentElement.dir=lang==="ar"?"rtl":"ltr";
-    qs("#internalSettingsRoot").dir=lang==="ar"?"rtl":"ltr";
+    // Locale changes text, never the layout or navigation geometry.
+    document.documentElement.dir="ltr";
+    qs("#internalSettingsRoot").dir="ltr";
     refreshBodyCopy();
   };
   const chooseLanguage=(v,quiet=false)=>{

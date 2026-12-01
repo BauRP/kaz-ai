@@ -236,7 +236,7 @@ function selectLanguage(value,quiet=false){
   if(window.KazSession?.refreshLocale)window.KazSession.refreshLocale();
   else renderHistory();
   renderTools($("#toolsSearch").value);
-  const notification={ru:"Язык интерфейса: ",en:"Interface language: ",kk:"Интерфейс тілі: "};
+  const notification={ru:"Язык интерфейса: ",en:"Interface language: ",kk:"Интерфейс тілі: ",ar:"لغة الواجهة: "};
   if(!quiet)notify((notification[value]||notification.en)+languages[value]);
 }
 function selectFont(value,quiet=false){

@@ -705,6 +705,38 @@
     "Свернуть меню":{en:"Collapse sidebar",kk:"Мәзірді жинау",pt:"Recolher menu",es:"Contraer menú",fr:"Réduire le menu",ar:"طي القائمة",zh:"收起侧栏",ko:"사이드바 접기",ja:"サイドバーを折りたたむ",de:"Menü einklappen",it:"Comprimi menu",tr:"Menüyü daralt",pl:"Zwiń menu",hi:"मेनू समेटें",vi:"Thu gọn menu",id:"Ciutkan menu"},
     "Развернуть меню":{en:"Expand sidebar",kk:"Мәзірді ашу",pt:"Expandir menu",es:"Expandir menú",fr:"Développer le menu",ar:"توسيع القائمة",zh:"展开侧栏",ko:"사이드바 펼치기",ja:"サイドバーを展開",de:"Menü ausklappen",it:"Espandi menu",tr:"Menüyü genişlet",pl:"Rozwiń menu",hi:"मेनू फैलाएँ",vi:"Mở rộng menu",id:"Perluas menu"}
   });
+  // Arabic shell labels retain their original control locations.
+  for(const [key,ar] of Object.entries({
+  "Настройки": "الإعدادات",
+  "Основные параметры вашего будущего Kaz AI.": "خصص تجربة استخدام Kaz AI.",
+  "Напишите сообщение...": "اكتب رسالة...",
+  "Средний": "متوسط",
+  "Низкий": "منخفض",
+  "Высокий": "مرتفع",
+  "Войти через Google": "تسجيل الدخول عبر Google",
+  "Язык интерфейса": "لغة الواجهة",
+  "Выбор языка интерфейса": "اختيار لغة الواجهة",
+  "Переведены основные элементы сайта. Остальные тексты добавляются поэтапно.": "تُرجمت عناصر الموقع الأساسية وتُضاف بقية النصوص تدريجيًا.",
+  "Главная Kaz AI": "الصفحة الرئيسية لـ Kaz AI",
+  "Переключить тему": "تبديل السمة",
+  "История временная. GPT-OSS 120B доступен при наличии лимита Cloudflare.": "السجل مؤقت. يتوفر GPT-OSS 120B ضمن حصة Cloudflare.",
+  "История временная. Настоящие ответы ИИ требуют настройки защищённого Cloudflare.": "سجل المحادثات مؤقت. تتطلب الردود الفعلية إعداد Cloudflare الآمن.",
+  "Чаты": "المحادثات",
+  "Переписка": "المحادثة",
+  "Проекты": "المشاريع",
+  "Инструменты": "الأدوات",
+  "О проекте": "حول المشروع",
+  "Текстовый ИИ": "ذكاء اصطناعي نصي",
+  "Боковое меню": "القائمة الجانبية",
+  "Автоматически": "تلقائي",
+  "Новый чат": "محادثة جديدة",
+  "Отправить": "إرسال",
+  "Прикрепить файл": "إرفاق ملف",
+  "Голосовой ввод": "الإدخال الصوتي",
+  "Уровень рассуждения": "مستوى الاستدلال",
+  "Остановить": "إيقاف",
+  "Повторить запрос": "إعادة المحاولة"
+}))dictionary[key]={...dictionary[key],ar};
   const selectors=[
     ".primary-nav", ".sidebar-header", ".new-chat-button",".sidebar-footer",".sidebar-recent-header",
     "#view-about",
@@ -766,7 +798,8 @@
     }
     const labels={ru:{welcome:"Kaz AI",chat:"Переписка",history:"Чаты",projects:"Проекты",tools:"Инструменты",settings:"Настройки",about:"О проекте"},
       en:{welcome:"Kaz AI",chat:"Conversation",history:"Chats",projects:"Projects",tools:"Tools",settings:"Settings",about:"About"},
-      kk:{welcome:"Kaz AI",chat:"Әңгіме",history:"Чаттар",projects:"Жобалар",tools:"Құралдар",settings:"Баптаулар",about:"Жоба туралы"}};
+      kk:{welcome:"Kaz AI",chat:"Әңгіме",history:"Чаттар",projects:"Жобалар",tools:"Құралдар",settings:"Баптаулар",about:"Жоба туралы"},
+      ar:{welcome:"Kaz AI",chat:"المحادثة",history:"المحادثات",projects:"المشاريع",tools:"الأدوات",settings:"الإعدادات",about:"حول المشروع"}};
     const title=document.querySelector("#pageTitle");
     if(title&&typeof state!=="undefined"&&state.screen){const next=(labels[language]||labels.en)[state.screen]||"Kaz AI";if(title.textContent!==next)title.textContent=next}
     // These region labels are outside the translated controls. Update only

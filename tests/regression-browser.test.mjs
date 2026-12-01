@@ -4023,3 +4023,17 @@ test('all supported locales recognize referential edits identically in browser a
       assert.equal(classify(edit+' unrelated task',kind),false,edit);
     }
 });
+
+test('native language aliases keep code and document language edits tied to a complete prior answer',()=>{
+  const client=readFileSync('public/session.js','utf8'),server=readFileSync('src/index.js','utf8');
+  const get=(src,end)=>new Function(src.slice(src.indexOf('function isProgrammingHelper(question)'),src.indexOf(end))+'\nreturn {isHelperRevision,missingHelperResult};')();
+  const headers={"translation":"Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.","document":"Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:","programming":"Help with programming. Ask for missing details. Explain simply and format code clearly. Task:"},cases=[["translation","traduce el texto al japonés"],["translation","traduis le texte en chinois"],["translation","übersetze den text auf vietnamesisch"],["translation","traduz o texto para o árabe"],["translation","traduci il testo in portoghese"],["translation","metni japonca diline çevir"],["translation","przetłumacz tekst na japoński"],["translation","把原文翻译成意大利语"],["translation","原文をポーランド語に翻訳して"],["translation","원문을 독일어로 번역해 줘"],["translation","मूल पाठ का जापानी में अनुवाद करो"],["translation","dịch văn bản sang tiếng đức"],["translation","terjemahkan teks ke bahasa jepang"],["document","reescribe el documento en coreano"],["document","réécris le document en turc"],["document","schreibe das dokument auf arabisch"],["document","napisz dokument po japońsku"],["document","用葡萄牙语重写文档"],["document","文書をベトナム語で書き直して"],["document","문서를 중국어로 다시 써 줘"],["programming","explica el código en portugués"],["programming","explique le code en italien"],["programming","erkläre den code auf polnisch"],["programming","wyjaśnij kod po niemiecku"],["programming","用日语解释代码"],["programming","コードをインドネシア語で説明して"],["programming","코드를 아랍어로 설명해 줘"],["programming","कोड को जर्मन में समझाओ"],["programming","giải thích mã bằng tiếng nhật"],["programming","jelaskan kode dalam bahasa turki"]];
+  for(const lib of [get(client,'function buildRequestHistory(messages'),get(server,'function auditKind(input)')])
+    for(const [kind,edit] of cases){
+      const task={role:'user',content:headers[kind]+'\n\nOriginal source'},revision={role:'user',content:edit},answer={role:'assistant',content:'Exact previous result'};
+      assert.equal(lib.isHelperRevision(edit,kind),true,edit);
+      assert.equal(lib.isHelperRevision(edit+' unrelated task',kind),false,edit);
+      assert.equal(lib.missingHelperResult([task,revision]),kind!=='translation',edit);
+      assert.equal(lib.missingHelperResult([task,answer,revision]),false,edit);
+    }
+});

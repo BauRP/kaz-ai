@@ -1913,3 +1913,21 @@ test('referential edits across interface locales preserve the active text tool a
     assert.match(calls[0][1].input[0].content,new RegExp(mode));
   }
 });
+
+test('language-only document and code edits require a completed result while translation can reuse the source',async()=>{
+  const cases=[["translation","traduce el texto al japonés"],["translation","traduis le texte en chinois"],["translation","übersetze den text auf vietnamesisch"],["translation","traduz o texto para o árabe"],["translation","traduci il testo in portoghese"],["translation","metni japonca diline çevir"],["translation","przetłumacz tekst na japoński"],["translation","把原文翻译成意大利语"],["translation","原文をポーランド語に翻訳して"],["translation","원문을 독일어로 번역해 줘"],["translation","मूल पाठ का जापानी में अनुवाद करो"],["translation","dịch văn bản sang tiếng đức"],["translation","terjemahkan teks ke bahasa jepang"],["document","reescribe el documento en coreano"],["document","réécris le document en turc"],["document","schreibe das dokument auf arabisch"],["document","napisz dokument po japońsku"],["document","用葡萄牙语重写文档"],["document","文書をベトナム語で書き直して"],["document","문서를 중국어로 다시 써 줘"],["programming","explica el código en portugués"],["programming","explique le code en italien"],["programming","erkläre den code auf polnisch"],["programming","wyjaśnij kod po niemiecku"],["programming","用日语解释代码"],["programming","コードをインドネシア語で説明して"],["programming","코드를 아랍어로 설명해 줘"],["programming","कोड को जर्मन में समझाओ"],["programming","giải thích mã bằng tiếng nhật"],["programming","jelaskan kode dalam bahasa turki"]];
+  const headers={"translation":"Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.","document":"Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:","programming":"Help with programming. Ask for missing details. Explain simply and format code clearly. Task:"};
+  for(const [kind,edit] of cases){
+    const {env,calls}=envWithAI(async()=>({output_text:'Updated result'}));
+    const task={role:'user',content:headers[kind]+'\n\nOriginal source'},revision={role:'user',content:edit};
+    const answer={role:'assistant',content:'Exact previous result'};
+    if(kind!=='translation'){
+      const rejected=await worker.fetch(post({...good,messages:[task,revision]}),env);
+      assert.equal(rejected.status,400,edit);assert.equal(calls.length,0);
+    }
+    const messages=kind==='translation'?[task,revision]:[task,answer,revision];
+    assert.equal((await worker.fetch(post({...good,messages}),env)).status,200,edit);
+    assert.match(calls[0][1].input[0].content,/УТОЧНЕНИЕ ТЕКУЩЕЙ ЗАДАЧИ/);
+    assert.deepEqual(calls[0][1].input.slice(1),messages);
+  }
+});

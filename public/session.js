@@ -1067,6 +1067,8 @@
     "ағылшын","орыс","қазақ","португал","испан","француз","араб","қытай","корей","жапон","неміс","итальян","түрік","поляк","хинди","вьетнам","индонезия",
     "español","français","deutsch","português","italiano","türkçe","polski","العربية","عربي","الإنجليزية","الروسية","الكازاخية","الفرنسية","الإسبانية","الألمانية","الصينية","اليابانية","الكورية","البرتغالية","الإيطالية","التركية","البولندية","الهندية","الفيتنامية","الإندونيسية","中文","日本語","한국어","हिन्दी","tiếng việt","bahasa indonesia","қазақ тілі","қазақша","inglês","russo","cazaque","espanhol","francês","alemão","inglés","ruso","kazajo","francés","alemán","anglais","russe","kazakh","espagnol","allemand","englisch","russisch","kasachisch","spanisch","französisch","inglese","kazako","spagnolo","francese","tedesco","ingilizce","rusça","kazakça","almanca","angielski","rosyjski","kazachski","angielsku","rosyjsku","kazachsku","polsku","英语","俄语","哈萨克语","法语","西班牙语","英語","ロシア語","カザフ語","フランス語","영어","러시아어","카자흐어","프랑스어","अंग्रेज़ी","अंग्रेजी","रूसी","कज़ाख","tiếng anh","tiếng nga","tiếng pháp","inggris","rusia","kazakh","indonesia"
   ]);
+  // Native names of supported target languages.
+  for(const name of ["chinês","japonês","coreano","turco","polonês","árabe","vietnamita","indonésio","portugués","chino","japonés","polaco","indonesio","portugais","chinois","japonais","coréen","italien","turc","polonais","arabe","vietnamien","indonésien","portugiesisch","chinesisch","japanisch","koreanisch","italienisch","türkisch","polnisch","arabisch","vietnamesisch","indonesisch","portoghese","cinese","giapponese","arabo","polacco","indonesiano","portekizce","ispanyolca","fransızca","arapça","çince","korece","japonca","italyanca","lehçe","hintçe","vietnamca","endonezce","portugalski","hiszpański","francuski","arabski","chiński","koreański","japoński","niemiecki","włoski","turecki","wietnamski","indonezyjski","portugalsku","hiszpańsku","francusku","arabsku","chińsku","koreańsku","japońsku","niemiecku","włosku","turecku","wietnamsku","indonezyjsku","葡萄牙语","阿拉伯语","汉语","韩语","朝鲜语","日语","德语","意大利语","土耳其语","波兰语","印地语","越南语","印度尼西亚语","印尼语","ポルトガル語","スペイン語","アラビア語","中国語","韓国語","ドイツ語","イタリア語","トルコ語","ポーランド語","ヒンディー語","ベトナム語","インドネシア語","포르투갈어","스페인어","아랍어","중국어","일본어","독일어","이탈리아어","튀르키예어","터키어","폴란드어","힌디어","베트남어","인도네시아어","पुर्तगाली","स्पेनिश","स्पेनी","फ़्रेंच","फ्रेंच","अरबी","चीनी","कोरियाई","जापानी","जर्मन","इतालवी","तुर्की","पोलिश","हिंदी","वियतनामी","इंडोनेशियाई","tiếng bồ đào nha","tiếng tây ban nha","tiếng ả rập","tiếng trung","tiếng hàn","tiếng nhật","tiếng đức","tiếng ý","tiếng thổ nhĩ kỳ","tiếng ba lan","tiếng hindi","tiếng indonesia","tiếng kazakh","portugis","spanyol","prancis","arab","mandarin","tionghoa","korea","jepang","jerman","italia","turki","polandia","vietnam","bahasa kazakh"])revisionLanguages.add(name);
   function helperLanguageRevision(q,kind){
     const patterns={
       translation:[/^(?:translate (?:it|the (?:original )?text) into|translate into) (.+?)(?: instead)?$/u,/^(?:теперь )?переведи (?:(?:его|это|исходный текст) )?на (.+?)(?: язык)?$/u,/^(?:енді )?(.+?) тіліне аудар$/u,/^(?:ترجم النص|ترجم هذا النص|ترجمه|ترجم) إلى (.+)$/u,/^(?:traduce el texto|tradúcelo|traduce) al (.+)$/u,/^(?:traduis le texte|traduis-le|traduis) en (.+)$/u,/^(?:übersetze den text|übersetze ihn|übersetze) (?:ins|auf) (.+)$/u,/^(?:traduz|traduza) (?:o texto|isto) (?:para o |para )(.+)$/u,/^traduci (?:il testo|questo) in (.+)$/u,/^metni (.+?) diline çevir$/u,/^przetłumacz (?:tekst|to) na (.+)$/u,/^把(?:原文|这段文字)翻译成\s*(.+)$/u,/^(?:原文|この文章)を\s*(.+?)に翻訳して$/u,/^(?:원문|이 글)을\s*(.+?)(?:으)?로 번역해(?: 줘| 주세요)?$/u,/^(?:मूल पाठ|इस पाठ) का (.+?) में अनुवाद करो$/u,/^dịch (?:văn bản|đoạn văn) sang (.+)$/u,/^terjemahkan (?:teks|teks asli) ke (?:bahasa )?(.+)$/u],
@@ -1115,10 +1117,10 @@
     const mode=resolveHelperMode(messages);
     if(!mode)return false;
     const normalized=latest.content.normalize("NFC").trim().replace(/\s+/gu," ").replace(/[.!?。؟！।]+$/u,"").toLowerCase();
-    // A language-only revision can be generated from the original source.
-    // Other edits need the immediately preceding completed answer, not an
-    // older answer from before an unsuccessful revision.
-    return !helperLanguageRevision(normalized,mode)&&messages.at(-2)?.role!=="assistant";
+    // Only a translation language change can be generated from the original source.
+    // Document rewrites and code explanations need the exact completed result.
+    const fromSource=mode==="translation"&&helperLanguageRevision(normalized,mode);
+    return !fromSource&&messages.at(-2)?.role!=="assistant";
   }
   function buildRequestHistory(messages,effort,instructions){
     if(missingHelperResult(messages))return null;
@@ -1205,7 +1207,7 @@
   function packHelperHistory(messages,effort,instructions,mode){
     const latest=messages.at(-1);
     const normalized=latest.content.normalize("NFC").trim().replace(/\s+/gu," ").replace(/[.!?。؟！।]+$/u,"").toLowerCase();
-    const requiredAnswer=!helperKind(latest.content)&&!helperLanguageRevision(normalized,mode);
+    const requiredAnswer=!helperKind(latest.content)&&!(mode==="translation"&&helperLanguageRevision(normalized,mode));
     const lastAnswerIndex=messages.length-2;
     if(requiredAnswer&&messages[lastAnswerIndex]?.role!=="assistant")return null;
     const chosen=new Set();

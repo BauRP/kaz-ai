@@ -3717,3 +3717,37 @@ test('composer blocks sending during IME composition even through the session AP
     assert.equal((await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages)),1);
   }finally{await browser.close()}
 });
+
+test('malformed JSON completion cannot replace a saved answer and retry remains manual',async()=>{
+  const chromePath=['/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium'].find(existsSync);
+  const browser=await chromium.launch({...chromePath?{executablePath:chromePath}:{channel:'chrome'},headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+  try{
+    const page=await browser.newPage({locale:'ru-RU',viewport:{width:1200,height:820}});
+    const html=readFileSync('public/preview.html','utf8');
+    let count=0;
+    await page.route('https://kaz-ai.test/**',async route=>{
+      if(new URL(route.request().url()).pathname!=='/api/chat')
+        return route.fulfill({status:200,contentType:'text/html',body:html});
+      count++;
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(
+        count===1?{text:'Исходный ответ',effort:'medium',incomplete:false}:
+        count===2?{text:'Не подтверждённый ответ',effort:'medium',incomplete:'false'}:
+        {text:'Новый полный ответ',effort:'medium',incomplete:false})});
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('Проверка завершения');
+    await page.locator('#sendButton').click();
+    const retryAnswer=page.locator('#chatMessages [data-session="retry-answer"]');
+    await retryAnswer.waitFor({state:'visible'});
+    await retryAnswer.click();
+    await page.locator('#sessionRetry').waitFor({state:'visible'});
+    assert.match(await page.locator('#chatMessages').innerText(),/Исходный ответ/);
+    assert.doesNotMatch(await page.locator('#chatMessages').innerText(),/Не подтверждённый ответ/);
+    assert.equal((await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages)),2);
+    assert.equal(count,2);
+    await page.locator('#sessionRetry').click();
+    await page.waitForFunction(()=>document.querySelector('#chatMessages')?.textContent.includes('Новый полный ответ'));
+    assert.equal((await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages)),2);
+    assert.equal(count,3);
+  }finally{await browser.close()}
+});

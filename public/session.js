@@ -138,7 +138,7 @@
   function restoreReadingPosition(){
     const chat=selected(),area=$("#mainContent");
     const position=chat&&readingPositions.get(chat);
-    if(position)area.scrollTop=position.following?area.scrollHeight:position.top;
+    if(chat)area.scrollTop=!position||position.following?area.scrollHeight:position.top;
   }
   const displayThread=c=>{
     const next=c?.id||null;
@@ -944,7 +944,8 @@
           try{packet=JSON.parse(data)}
           catch{const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
           if(event==="progress"){
-            onText(preview||output,packet?.message||"Проверяю доказательство…");
+            const message=typeof packet?.message==="string"?packet.message:"";
+            onText(preview||output,message||"Проверяю доказательство…");
             continue;
           }
           if(event==="preview"){
@@ -954,7 +955,7 @@
             if(typeof packet?.text==="string"&&packet.text.trim()){
               if(packet.text.length>500000){const error=new Error("STREAM_TOO_LONG");error.code="STREAM_TOO_LONG";throw error}
               preview=packet.text;
-              onText(preview,packet?.message||"Проверяю решение…");
+              onText(preview,typeof packet?.message==="string"&&packet.message?packet.message:"Проверяю решение…");
             }
             continue;
           }
@@ -1291,7 +1292,10 @@
       }
       if(abort!==controller||controller.signal.aborted||!threads.includes(chat))return;
       if(!data||typeof data.text!=="string"||!data.text.trim())throw new Error("EMPTY_RESPONSE");
-      if(data.effort!==undefined&&data.effort!==effort){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
+      if((data.effort!==undefined&&data.effort!==effort)
+        ||(data.incomplete!==undefined&&typeof data.incomplete!=="boolean")){
+        const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error;
+      }
       if(data.text.length>500000){const error=new Error("STREAM_TOO_LONG");error.code="STREAM_TOO_LONG";throw error}
       // A nonempty, validated replacement can now supersede the old preview.
       clearIncomplete(chat);
@@ -1384,6 +1388,8 @@
     const controller=abort;
     if(!controller)return;
     const chat=selected(),replaceId=pendingReplaceId;
+    const viewport=$("#mainContent"),previousTop=viewport.scrollTop;
+    const preservePosition=state.screen==="chat"&&viewport.scrollHeight-previousTop-viewport.clientHeight>140;
     const canRetry=Boolean(chat&&chat.id===pending&&(
       replaceId ? chat.messages.at(-1)?.id===replaceId
         : chat.messages.at(-1)?.role==="user"
@@ -1403,8 +1409,9 @@
     resizeInput();
     // Only an explicit manual Stop action changes focus.
     if(reason==="manual"){
-      if(canRetry&&!$("#sessionRetry").hidden)$("#sessionRetry").focus();
-      else $("#messageInput").focus();
+      if(canRetry&&!$("#sessionRetry").hidden)$("#sessionRetry").focus({preventScroll:preservePosition});
+      else $("#messageInput").focus({preventScroll:preservePosition});
+      if(preservePosition)viewport.scrollTop=previousTop;
     }
   }
   // This fixed family surprise never calls a model or changes real account limits.
@@ -1631,8 +1638,8 @@
     }
     if(action==="pin-chat"&&chat){
       if(chat.temporary){notify("Временные чаты нельзя закреплять в истории.");return}
-      const focused=document.activeElement?.dataset.session==="pin-chat"
-        &&document.activeElement.dataset.id===chat.id;
+      const focused=(document.activeElement?.dataset.session==="pin-chat"
+        &&document.activeElement.dataset.id===chat.id)||details.trigger?.dataset.session==="pin-chat";
       chat.pinned=!chat.pinned;renderHistory();renderSessionProjects();
       // Reordering rebuilds the history list. Restore focus to the same action.
       if(focused){
@@ -1789,6 +1796,7 @@
       const m=c.messages[index];
       if(action==="retry-answer"){
         if(m.localGreeting)return;
+        if(composerComposing){$("#messageInput").focus();return}
         if(abort){notify("Дождитесь завершения предыдущего запроса.");return}
         if(m.role!=="assistant"||index!==c.messages.length-1){notify("Повторить можно только последний ответ.");return}
         if(c.messages[index-1]?.role==="user")runAI(c,m.id);
@@ -1813,6 +1821,7 @@
     }
     if(action==="stop"){stopActiveRequest();return}
     if(action==="retry-request"){
+      if(composerComposing){$("#messageInput").focus();return}
       if(abort){notify("Дождитесь завершения текущего запроса.");return}
       const fromRetryButton=document.activeElement?.id==="sessionRetry";
       const c=selected(),last=c?.messages.at(-1);
@@ -2273,6 +2282,7 @@
     document.addEventListener("keydown",event=>{
       // Shortcuts must not interrupt conversion in a language input method.
       if(event.isComposing||event.keyCode===229)return;
+      if(composerComposing)return;
       if((event.ctrlKey||event.metaKey)&&!event.altKey&&event.key.toLowerCase()==="k"
          &&$("#sessionOverlay").hidden&&$("#modalOverlay").hidden&&$("#googleOverlay").hidden){
         event.preventDefault();showScreen("history");
@@ -2357,6 +2367,7 @@
         }
         if(number===9){
           showScreen("chat");
+          if(composerComposing){$("#messageInput").focus();return}
           if(abort){
             notify(uiText("Дождитесь завершения текущего запроса."));
             $("#sessionStop").focus();
@@ -2428,6 +2439,9 @@
     const viewport=$("#mainContent");
     if(state.screen==="history"||state.screen==="projects")listPositions.set(state.screen,viewport.scrollTop);
     baseShowScreen(name);
+    // The composer may have been measured while hidden in settings/tools.
+    // Restore the actual visible dimensions, then the conversation position.
+    if(name==="chat"||name==="welcome"){resizeInput();measureLongPrompts()}
     if(name==="chat")restoreReadingPosition();
     // Status and Retry belong to the current conversation, not Settings or Projects.
     const banner=$("#statusBanner"),retry=$("#sessionRetry");

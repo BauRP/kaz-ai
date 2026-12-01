@@ -977,6 +977,10 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
   .session-overlay[data-dialog="instructions"] .session-textarea{height:clamp(120px,40dvh,224px);min-height:120px}
 }
 
+/* Keep name validation attached to its input in both themes. */
+.session-name-error{overflow-wrap:anywhere;color:var(--text);border-inline-start:2px solid var(--accent);padding-inline-start:8px}
+.session-input[aria-invalid="true"]{border-color:var(--accent);outline:1px solid var(--accent)}
+
 </style>
   
   
@@ -2762,12 +2766,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const viewport=$("#mainContent"),transcript=$("#chatMessages");
     const chat=selected(),sameThread=chat&&transcript.dataset.renderedThread===chat.id;
     const distance=viewport.scrollHeight-viewport.scrollTop-viewport.clientHeight;
-    const preserveScroll=state.screen==="chat"&&sameThread&&distance>140;
+    // The transcript is also updated while History, Projects or Settings is
+    // open. Its base renderer must not scroll the currently visible screen.
+    const preserveScroll=state.screen!=="chat"||Boolean(sameThread&&distance>140);
     const previousTop=viewport.scrollTop;
     const restoreFocus=sameThread?captureTranscriptFocus(transcript):()=>{};
     baseRenderChat();
     transcript.dataset.renderedThread=chat?.id||"";
-    if(!chat)return;
+    if(!chat){if(preserveScroll)viewport.scrollTop=previousTop;return}
     const bubbles=Array.from(transcript.children);
     chat.messages.forEach((message,i)=>{
       const bubble=bubbles[i];if(!bubble)return;
@@ -3349,7 +3355,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         if(threads.includes(chat))chat.messages.push({id:nextId(),role:"assistant",content:data.text,effort,resultFormat:kind});
       }
       if(activeStreamingBubble===streamingBubble)activeStreamingBubble=null;
-      if(current===chat.id){touchChat(chat);displayThread(chat);renderChat();renderHistory()}
+      if(current===chat.id){
+        touchChat(chat);displayThread(chat);renderChat();renderHistory();
+        // Activity order must also stay current in the already-open project list.
+        if(state.screen==="projects")renderSessionProjects();
+      }
       showStatus("");
       finishAttempt(controller,"success");
       window.KazInternalSettings?.notify("completed");
@@ -3474,33 +3484,47 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   // A single-line input normalizes newlines in auto-generated names. Saving
   // without an actual edit must retain the original title, not its display form.
   function editedName(value,initial,edited){return initial===edited?value:edited.trim()}
+  function nameError(original,initial,edited,limit){
+    if(edited.length>limit&&edited!==initial)return "Название не должно превышать 100 символов.";
+    if(!hasVisibleName(editedName(original,initial,edited)))return "Введите название.";
+    return "";
+  }
   function textDialog(title,label,value,onSave){
     openDialog(title,"",body=>{
       const field=make("input","session-input");field.type="text";field.dir="auto";field.maxLength=100;
-      field.value=value;const initial=field.value;field.setAttribute("aria-label",label);
+      field.value=value;const initial=field.value;field.setAttribute("aria-label",uiText(label));
       body.append(field);appendLengthCounter(body,field);
-      const save=button("Сохранить","dialog-save",null,"session-primary");
+      const error=make("p","session-help session-name-error");error.id="sessionNameError";error.setAttribute("role","alert");error.hidden=true;
+      field.setAttribute("aria-describedby",error.id);
+      body.append(error);
+      const save=button(uiText("Сохранить"),"dialog-save",null,"session-primary");
+      const cancel=button(uiText("Отменить"),"dialog-close",null,"session-button");
+      let errorKey="";
+      const showError=key=>{
+        errorKey=key;error.textContent=key?uiText(key):"";error.hidden=!key;
+        if(key)field.setAttribute("aria-invalid","true");else field.removeAttribute("aria-invalid");
+      };
       save.addEventListener("click",()=>{
         if(!field.isConnected)return;
-        const next=editedName(value,initial,field.value);
-        // A pasted/programmatically inserted value still has to satisfy the
-        // actual limit; never silently cut off an existing Unicode title.
-        if(field.value.length>field.maxLength&&field.value!==initial){
-          field.setAttribute("aria-invalid","true");
-          notify("Название не должно превышать 100 символов.");field.focus();return;
-        }
-        if(!hasVisibleName(next)){field.setAttribute("aria-invalid","true");notify("Введите название.");field.focus();return}
-        if(onSave(next)===false)return;
+        const key=nameError(value,initial,field.value,field.maxLength);
+        if(key){showError(key);field.focus();return}
+        if(onSave(editedName(value,initial,field.value))===false)return;
         closeDialog();
       });
-      field.addEventListener("input",()=>field.removeAttribute("aria-invalid"));
+      field.addEventListener("input",()=>{if(errorKey)showError(nameError(value,initial,field.value,field.maxLength))});
+      refreshSessionDialog=()=>{
+        if(!field.isConnected)return;
+        field.setAttribute("aria-label",uiText(label));
+        save.textContent=uiText("Сохранить");cancel.textContent=uiText("Отменить");
+        if(errorKey)showError(errorKey);
+      };
       // IME confirmation must not save a half-composed Kazakh or other name.
       field.addEventListener("keydown",e=>{
         if(e.key==="Enter"&&!e.isComposing&&e.keyCode!==229){
           e.preventDefault();save.click();
         }
       });
-      body.append(save);
+      body.append(save,cancel);
     });
   }
   function confirmDialog(title,explanation,onYes){
@@ -5007,7 +5031,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   "Чаты не удалятся, они перейдут в раздел «Без проекта».": {"en":"Chats will be moved to No project, not deleted.","kk":"Чаттар жойылмайды, «Жобасыз» бөліміне көшіріледі."},
   "Название проекта": {"en":"Project name","kk":"Жоба атауы"},
   "Проект с таким названием уже существует.": {"en":"A project with this name already exists.","kk":"Мұндай атауы бар жоба бұрыннан бар."},
-  "Введите название.": {"en":"Enter a name.","kk":"Атау енгізіңіз."},
+  "Введите название.": {"en":"Enter a name.","kk":"Атау енгізіңіз.","pt":"Introduza um nome.","es":"Introduce un nombre.","fr":"Saisissez un nom.","ar":"أدخل اسمًا.","zh":"请输入名称。","ko":"이름을 입력하세요.","ja":"名前を入力してください。","de":"Gib einen Namen ein.","it":"Inserisci un nome.","tr":"Bir ad girin.","pl":"Wpisz nazwę.","hi":"नाम दर्ज करें।","vi":"Nhập tên.","id":"Masukkan nama."},
   "Восстановить применённые инструкции": {"en":"Restore applied instructions","kk":"Қолданылған нұсқауларды қалпына келтіру"},
   "Личные инструкции не должны превышать 2000 символов.": {"en":"Personal instructions must not exceed 2000 characters.","kk":"Жеке нұсқаулар 2000 таңбадан аспауы керек."},
   "Инструкции применены на текущий сеанс.": {"en":"Instructions applied for this session.","kk":"Нұсқаулар осы сеансқа қолданылды."},
@@ -5017,7 +5041,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   "Доступ к GPT-OSS 120B": {"en":"GPT-OSS 120B access","kk":"GPT-OSS 120B-ке қол жеткізу"},
   "Защитный ключ задаётся владельцем в Cloudflare. Он действует только в этой открытой вкладке и не сохраняется на устройстве.": {"en":"The owner sets the access key in Cloudflare. It works only in this tab and is not stored on the device.","kk":"Қорғау кілтін иесі Cloudflare-де орнатады. Ол тек осы қойындыда жұмыс істейді және құрылғыда сақталмайды."},
   "Можно выбрать чат без проекта или перенести из другого проекта.": {"en":"Choose an ungrouped chat or move one from another project.","kk":"Жобасыз чатты таңдаңыз немесе оны басқа жобадан ауыстырыңыз."},
-  "Название не должно превышать 100 символов.": {"en":"The name must not exceed 100 characters.","kk":"Атау 100 таңбадан аспауы керек."},
+  "Название не должно превышать 100 символов.": {"en":"The name must not exceed 100 characters.","kk":"Атау 100 таңбадан аспауы керек.","pt":"O nome não pode exceder 100 caracteres.","es":"El nombre no debe superar los 100 caracteres.","fr":"Le nom ne doit pas dépasser 100 caractères.","ar":"يجب ألا يتجاوز الاسم 100 حرف.","zh":"名称不能超过100个字符。","ko":"이름은 100자를 초과할 수 없습니다.","ja":"名前は100文字以内にしてください。","de":"Der Name darf höchstens 100 Zeichen lang sein.","it":"Il nome non può superare 100 caratteri.","tr":"Ad 100 karakteri geçmemelidir.","pl":"Nazwa nie może przekraczać 100 znaków.","hi":"नाम 100 वर्णों से अधिक नहीं होना चाहिए।","vi":"Tên không được vượt quá 100 ký tự.","id":"Nama tidak boleh melebihi 100 karakter."},
   "Пока нет ответа ИИ для оценки.": {"en":"There is no AI response to rate yet.","kk":"Әзірге бағалайтын ЖИ жауабы жоқ."},
   "Оценка сохранена в текущей вкладке.": {"en":"Rating saved in this tab.","kk":"Баға осы қойындыда сақталды."},
   "Оценка снята.": {"en":"Rating removed.","kk":"Баға алынды."},

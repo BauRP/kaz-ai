@@ -713,12 +713,14 @@
     const viewport=$("#mainContent"),transcript=$("#chatMessages");
     const chat=selected(),sameThread=chat&&transcript.dataset.renderedThread===chat.id;
     const distance=viewport.scrollHeight-viewport.scrollTop-viewport.clientHeight;
-    const preserveScroll=state.screen==="chat"&&sameThread&&distance>140;
+    // The transcript is also updated while History, Projects or Settings is
+    // open. Its base renderer must not scroll the currently visible screen.
+    const preserveScroll=state.screen!=="chat"||Boolean(sameThread&&distance>140);
     const previousTop=viewport.scrollTop;
     const restoreFocus=sameThread?captureTranscriptFocus(transcript):()=>{};
     baseRenderChat();
     transcript.dataset.renderedThread=chat?.id||"";
-    if(!chat)return;
+    if(!chat){if(preserveScroll)viewport.scrollTop=previousTop;return}
     const bubbles=Array.from(transcript.children);
     chat.messages.forEach((message,i)=>{
       const bubble=bubbles[i];if(!bubble)return;
@@ -1300,7 +1302,11 @@
         if(threads.includes(chat))chat.messages.push({id:nextId(),role:"assistant",content:data.text,effort,resultFormat:kind});
       }
       if(activeStreamingBubble===streamingBubble)activeStreamingBubble=null;
-      if(current===chat.id){touchChat(chat);displayThread(chat);renderChat();renderHistory()}
+      if(current===chat.id){
+        touchChat(chat);displayThread(chat);renderChat();renderHistory();
+        // Activity order must also stay current in the already-open project list.
+        if(state.screen==="projects")renderSessionProjects();
+      }
       showStatus("");
       finishAttempt(controller,"success");
       window.KazInternalSettings?.notify("completed");
@@ -1425,33 +1431,47 @@
   // A single-line input normalizes newlines in auto-generated names. Saving
   // without an actual edit must retain the original title, not its display form.
   function editedName(value,initial,edited){return initial===edited?value:edited.trim()}
+  function nameError(original,initial,edited,limit){
+    if(edited.length>limit&&edited!==initial)return "Название не должно превышать 100 символов.";
+    if(!hasVisibleName(editedName(original,initial,edited)))return "Введите название.";
+    return "";
+  }
   function textDialog(title,label,value,onSave){
     openDialog(title,"",body=>{
       const field=make("input","session-input");field.type="text";field.dir="auto";field.maxLength=100;
-      field.value=value;const initial=field.value;field.setAttribute("aria-label",label);
+      field.value=value;const initial=field.value;field.setAttribute("aria-label",uiText(label));
       body.append(field);appendLengthCounter(body,field);
-      const save=button("Сохранить","dialog-save",null,"session-primary");
+      const error=make("p","session-help session-name-error");error.id="sessionNameError";error.setAttribute("role","alert");error.hidden=true;
+      field.setAttribute("aria-describedby",error.id);
+      body.append(error);
+      const save=button(uiText("Сохранить"),"dialog-save",null,"session-primary");
+      const cancel=button(uiText("Отменить"),"dialog-close",null,"session-button");
+      let errorKey="";
+      const showError=key=>{
+        errorKey=key;error.textContent=key?uiText(key):"";error.hidden=!key;
+        if(key)field.setAttribute("aria-invalid","true");else field.removeAttribute("aria-invalid");
+      };
       save.addEventListener("click",()=>{
         if(!field.isConnected)return;
-        const next=editedName(value,initial,field.value);
-        // A pasted/programmatically inserted value still has to satisfy the
-        // actual limit; never silently cut off an existing Unicode title.
-        if(field.value.length>field.maxLength&&field.value!==initial){
-          field.setAttribute("aria-invalid","true");
-          notify("Название не должно превышать 100 символов.");field.focus();return;
-        }
-        if(!hasVisibleName(next)){field.setAttribute("aria-invalid","true");notify("Введите название.");field.focus();return}
-        if(onSave(next)===false)return;
+        const key=nameError(value,initial,field.value,field.maxLength);
+        if(key){showError(key);field.focus();return}
+        if(onSave(editedName(value,initial,field.value))===false)return;
         closeDialog();
       });
-      field.addEventListener("input",()=>field.removeAttribute("aria-invalid"));
+      field.addEventListener("input",()=>{if(errorKey)showError(nameError(value,initial,field.value,field.maxLength))});
+      refreshSessionDialog=()=>{
+        if(!field.isConnected)return;
+        field.setAttribute("aria-label",uiText(label));
+        save.textContent=uiText("Сохранить");cancel.textContent=uiText("Отменить");
+        if(errorKey)showError(errorKey);
+      };
       // IME confirmation must not save a half-composed Kazakh or other name.
       field.addEventListener("keydown",e=>{
         if(e.key==="Enter"&&!e.isComposing&&e.keyCode!==229){
           e.preventDefault();save.click();
         }
       });
-      body.append(save);
+      body.append(save,cancel);
     });
   }
   function confirmDialog(title,explanation,onYes){

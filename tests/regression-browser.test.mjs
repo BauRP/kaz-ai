@@ -3249,3 +3249,65 @@ test('personal instructions use a spacious editor and keep other session dialogs
     assert.notEqual(await overlay.getAttribute('data-dialog'),'instructions');
   });
 });
+
+test('chat name errors remain visible, localize and can be cancelled without changing the name',async()=>{
+  await withPage(async page=>{
+    await page.locator('#messageInput').fill('Original chat');await page.locator('#sendButton').click();
+    await page.locator('#mainNavigation [data-screen="history"]').click();
+    const rename=page.locator('#historyList [data-session="rename-chat"]');
+    await rename.click();
+    const field=page.locator('#sessionBody input'),error=page.locator('#sessionNameError'),save=page.locator('#sessionBody [data-session="dialog-save"]');
+    await field.fill('\u200b   ');await save.click();
+    assert.equal(await error.innerText(),'Введите название.');
+    assert.equal(await field.getAttribute('aria-invalid'),'true');
+    await page.evaluate(()=>selectLanguage('de',true));
+    assert.equal(await error.innerText(),'Gib einen Namen ein.');
+    await field.fill('New title');
+    assert.equal(await error.isHidden(),true);
+    await page.locator('#sessionBody [data-session="dialog-close"]').click();
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].title),'Original chat');
+    assert.equal(await rename.evaluate(el=>el===document.activeElement),true);
+    await rename.click();
+    await field.evaluate(el=>{el.value='x'.repeat(101);el.dispatchEvent(new Event('input',{bubbles:true}))});
+    await save.click();
+    assert.equal(await error.innerText(),'Der Name darf höchstens 100 Zeichen lang sein.');
+    await field.fill('New title');await field.press('Enter');
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].title),'New title');
+  });
+});
+test('background AI completion does not jump the history scroll or interrupt a rename draft',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    await page.route('https://kaz-ai.test/**',route=>route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.addInitScript(()=>{
+      const original=window.fetch.bind(window);let calls=0;
+      window.fetch=(url,options)=>{
+        if(!String(url).endsWith('/api/chat'))return original(url,options);
+        if(++calls<9)return Promise.resolve(new Response(JSON.stringify({text:'Answer'}),{headers:{'content-type':'application/json'}}));
+        return new Promise(resolve=>{window.finishHistoryRequest=()=>resolve(new Response(JSON.stringify({text:'Final answer'}),{headers:{'content-type':'application/json'}}))});
+      };
+    });
+    await page.goto('https://kaz-ai.test/');
+    for(let n=1;n<=9;n++){
+      if(n>1)await page.locator('#sidebarPrimary').click();
+      await page.locator('#messageInput').fill('Conversation '+n);
+      await page.locator('#sendButton').click();
+      if(n<9)await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&document.querySelector('#chatMessages .rich-answer'));
+    }
+    await page.waitForFunction(()=>typeof window.finishHistoryRequest==='function');
+    await page.locator('#mainNavigation [data-screen="history"]').click();
+    const rows=page.locator('#historyList .session-chat-row');
+    await rows.nth(4).locator('[data-session="rename-chat"]').click();
+    const field=page.locator('#sessionBody input');
+    await field.fill('Unsent name');
+    const before=await page.locator('#mainContent').evaluate(el=>{el.scrollTop=180;return el.scrollTop});
+    assert.ok(before>0);
+    await page.evaluate(()=>window.finishHistoryRequest());
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+    assert.equal(await field.inputValue(),'Unsent name');
+    assert.equal(await field.evaluate(el=>document.activeElement===el),true);
+    assert.ok(Math.abs(await page.locator('#mainContent').evaluate(el=>el.scrollTop)-before)<=2);
+    await page.locator('#sessionBody [data-session="dialog-save"]').click();
+    assert.ok(await page.locator('#historyList .session-chat-name').filter({hasText:'Unsent name'}).isVisible());
+  });
+});

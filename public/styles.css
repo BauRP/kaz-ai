@@ -950,3 +950,7 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
   .session-overlay[data-dialog="instructions"] .session-dialog{max-height:calc(100dvh - 16px);padding:clamp(12px,3vh,22px);overscroll-behavior:contain}
   .session-overlay[data-dialog="instructions"] .session-textarea{height:clamp(120px,40dvh,224px);min-height:120px}
 }
+
+/* Keep name validation attached to its input in both themes. */
+.session-name-error{overflow-wrap:anywhere;color:var(--text);border-inline-start:2px solid var(--accent);padding-inline-start:8px}
+.session-input[aria-invalid="true"]{border-color:var(--accent);outline:1px solid var(--accent)}

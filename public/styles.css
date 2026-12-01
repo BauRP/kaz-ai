@@ -620,13 +620,22 @@ body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .topbar,
 body[data-kaz-theme]:not([data-kaz-theme="kaz"]) .composer{
   border-color:color-mix(in srgb,var(--accent) 35%,transparent);
 }
-/* Arabic changes the direction of text paragraphs only. Keep flex/grid,
-   scrollbars, navigation, buttons and the mobile drawer in their LTR positions.
-   Plaintext uses the Unicode first-strong direction, including mixed Latin text.
-   User messages, drafts and code retain their own existing dir="auto"/LTR. */
+/* Keep the original physical alignment of interface text. The default
+   text-align:start follows the first-strong paragraph direction under
+   unicode-bidi:plaintext, even in an LTR document, and pushes Arabic headings
+   and descriptions to the opposite side. Inherit physical left instead.
+   Existing explicit center/right rules retain precedence. */
+html[lang="ar"] body{ text-align:left }
 html[lang="ar"] :is(h1,h2,h3,h4,h5,h6,p,span,strong,small,button,label,li,dt,dd,output):not(:is(pre *,code *,.rich-answer *)){
   unicode-bidi:plaintext;
 }
+/* Resolve the two logical UI alignments exactly as in the LTR layout.
+   Do not change the position of their containing controls. */
+html[lang="ar"] .sidebar-footer .sidebar-profile{text-align:left}
+html[lang="ar"] .session-length-count{text-align:right}
+/* Text authored by the visitor or AI retains its own natural alignment.
+   Zero specificity keeps explicit existing styles (history rows, etc.). */
+:where(html[lang="ar"] [dir="auto"]){text-align:start}
 
 
 /* Direction 48: Расширение экрана. Use available CSS viewport size and zoom,

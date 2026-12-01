@@ -3445,3 +3445,54 @@ test('automatic language is first and Arabic changes text without mirroring the 
     assert.deepEqual(await menuOrder(),expected);
   });
 });
+
+test('Arabic settings text stays at the original physical alignment without moving controls',async()=>{
+  await withPage(async page=>{
+    await page.locator('.sidebar [data-screen="settings"]').click();
+    await page.locator('#innerLanguage').selectOption('ru');
+    const read=()=>page.evaluate(()=>{
+      const anchors=['#settingsHeading','#view-settings .panel-heading p','[data-is-panel="general"] h3','[data-is-panel="general"] .is-row p','[data-is-panel="general"] .is-footnote'];
+      const controls=['#sidebar','.main-area','#innerLanguage','#languageToggle','#sendButton','#internalSettingsRoot'];
+      const rect=el=>el.getBoundingClientRect();
+      return {
+        texts:anchors.map(selector=>{
+          const el=document.querySelector(selector),range=document.createRange();
+          range.selectNodeContents(el);
+          return {selector,offset:range.getBoundingClientRect().left-rect(el).left};
+        }),
+        controls:controls.map(selector=>{
+          const el=document.querySelector(selector),r=rect(el);
+          return {selector,right:r.right,direction:getComputedStyle(el).direction};
+        }),
+        noteAlign:getComputedStyle(document.querySelector('#composerNote')).textAlign
+      };
+    });
+    const before=await read();
+    await page.locator('#innerLanguage').selectOption('ar');
+    const after=await read();
+    assert.equal(await page.locator('html').getAttribute('dir'),'ltr');
+    for(let k=0;k<before.texts.length;k++){
+      assert.ok(Math.abs(before.texts[k].offset)<2,before.texts[k].selector+' Russian baseline');
+      assert.ok(Math.abs(after.texts[k].offset)<2,after.texts[k].selector+' Arabic text moved');
+    }
+    for(let k=0;k<before.controls.length;k++){
+      assert.ok(Math.abs(before.controls[k].right-after.controls[k].right)<2,before.controls[k].selector+' moved');
+      assert.equal(after.controls[k].direction,'ltr',after.controls[k].selector);
+    }
+    assert.equal(after.noteAlign,before.noteAlign);
+    assert.equal(await page.locator('#settingsHeading').innerText(),'الإعدادات');
+    assert.equal(await page.locator('#view-settings .eyebrow').innerText(),'مساحتك الشخصية');
+    assert.match(await page.locator('[data-is-panel="general"]').innerText(),/محادثة مؤقتة/);
+    assert.match(await page.locator('#composerNote').innerText(),/السجل مؤقت/);
+    await page.locator('#settingsNavigation [data-is-tab="account"]').click();
+    const name=page.locator('[data-is-panel="account"] .is-row p').first();
+    assert.ok(await name.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);return Math.abs(r.getBoundingClientRect().left-el.getBoundingClientRect().left)<2}));
+    await page.locator('#messageInput').fill('مرحبا Kaz AI 123');
+    assert.equal(await page.locator('#messageInput').getAttribute('dir'),'auto');
+    assert.equal(await page.locator('#messageInput').inputValue(),'مرحبا Kaz AI 123');
+    await page.locator('#languageToggle').click();
+    await page.locator('#languageMenu [data-language="ru"]').click();
+    assert.equal(await page.locator('#settingsHeading').innerText(),'Настройки');
+    assert.equal(await page.locator('#messageInput').inputValue(),'مرحبا Kaz AI 123');
+  });
+});

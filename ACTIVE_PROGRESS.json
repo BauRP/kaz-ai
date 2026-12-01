@@ -1,42 +1,42 @@
 {
   "scope": "25 directions total: 15 active and 10 completed. Same-scope overall before/after; active averages reflect cohort changes.",
-  "basis": "2026-12-01: CI 1018 and 1019 passed; pinning complete in agreed session scope. Retry disabled during composition, error message type checked, focus returns without disturbing reading. Six new revision intents RU/EN/KK. 36 targeted context checks passed; new CI pending.",
+  "basis": "2026-12-01: CI 1019 successful; CI 1020 syntax/preview and unit/API passed, browser pending at inspection. Retry controls enabled before focus, transient stream cleared on navigation/finalization, stale rating actions rejected, new regression scenario added; new CI pending.",
   "branch": "main",
   "date": "2026-12-01",
-  "previous": 79.09687500000001,
-  "now": 78.07000000000001,
-  "delta": -1.026875000000004,
+  "previous": 78.07000000000001,
+  "now": 78.17333333333335,
+  "delta": 0.10333333333333883,
   "groups": [
     {
       "name": "Чаты",
       "count": 3,
-      "previous": 92.5975,
-      "now": 91.06333333333333,
-      "delta": -1.534166666666664,
-      "previous_count": 4
+      "previous": 91.06333333333333,
+      "now": 91.33,
+      "delta": 0.2666666666666657,
+      "previous_count": 3
     },
     {
       "name": "Интеллект",
       "count": 5,
-      "previous": 55.315999999999995,
-      "now": 55.766,
-      "delta": 0.45000000000000284,
+      "previous": 55.766,
+      "now": 55.806,
+      "delta": 0.03999999999999915,
       "previous_count": 5
     },
     {
       "name": "Настройки",
       "count": 6,
-      "previous": 92.605,
-      "now": 92.64666666666666,
-      "delta": 0.04166666666665719,
+      "previous": 92.64666666666666,
+      "now": 92.72166666666668,
+      "delta": 0.07500000000001705,
       "previous_count": 6
     },
     {
       "name": "Экран",
       "count": 1,
-      "previous": 62.95,
-      "now": 63.15,
-      "delta": 0.19999999999999574,
+      "previous": 63.15,
+      "now": 63.25,
+      "delta": 0.10000000000000142,
       "previous_count": 1
     }
   ],
@@ -45,20 +45,20 @@
       "id": 9,
       "name": "Повторить ответ",
       "group": "Чаты",
-      "previous": 86.64,
-      "now": 87.14,
-      "delta": 0.5,
-      "summary": "Кнопка ручного повтора блокируется во время композиции и активного запроса; восстановление фокуса учитывает реальный инициатор.",
+      "previous": 87.14,
+      "now": 87.49,
+      "delta": 0.3499999999999943,
+      "summary": "Повтор снова доступен до переноса фокуса с Stop после ошибки; блокировка при композиции сохраняется и при перерисовке.",
       "status": "in_progress"
     },
     {
       "id": 10,
       "name": "Остановить ответ",
       "group": "Чаты",
-      "previous": 89.55,
-      "now": 89.85,
-      "delta": 0.29999999999999716,
-      "summary": "При завершении или ошибке фокус Stop возвращается без смещения позиции чтения.",
+      "previous": 89.85,
+      "now": 90.1,
+      "delta": 0.25,
+      "summary": "После завершения и остановки фокус не направляется к недоступной кнопке повтора.",
       "status": "in_progress"
     },
     {
@@ -66,19 +66,19 @@
       "name": "Оценка ответа",
       "group": "Чаты",
       "previous": 96.2,
-      "now": 96.2,
-      "delta": 0,
-      "summary": "Подтверждение сохранения и снятия оценки локализовано на всех 17 языках.",
+      "now": 96.4,
+      "delta": 0.20000000000000284,
+      "summary": "Действия устаревших отсоединённых кнопок оценки отклоняются; добавлен сценарий сохранения оценки при неудачной регенерации и сброса при успешной.",
       "status": "in_progress"
     },
     {
       "id": 15,
       "name": "Обычный чат с GPT-OSS",
       "group": "Интеллект",
-      "previous": 83.17,
-      "now": 83.47,
-      "delta": 0.29999999999999716,
-      "summary": "Некорректное сообщение об ошибке API заменяется безопасным строковым сообщением; повтор остаётся ручным.",
+      "previous": 83.47,
+      "now": 83.67,
+      "delta": 0.20000000000000284,
+      "summary": "Временный буфер потока очищается после завершения и при переходах; состояние повтора восстанавливается до фокуса.",
       "status": "in_progress"
     },
     {
@@ -95,9 +95,9 @@
       "id": 22,
       "name": "Переводчик с ИИ",
       "group": "Интеллект",
-      "previous": 44.7,
+      "previous": 45.35,
       "now": 45.35,
-      "delta": 0.6499999999999986,
+      "delta": 0,
       "summary": "Явные уточнения сохранения исходных чисел и URL поддерживаются на RU/EN/KK.",
       "status": "in_progress"
     },
@@ -105,9 +105,9 @@
       "id": 23,
       "name": "Программирование с ИИ",
       "group": "Интеллект",
-      "previous": 42.6,
+      "previous": 43.25,
       "now": 43.25,
-      "delta": 0.6499999999999986,
+      "delta": 0,
       "summary": "Уточнения проверки входных данных и упрощения кода без изменения поведения поддерживаются на RU/EN/KK.",
       "status": "in_progress"
     },
@@ -115,9 +115,9 @@
       "id": 24,
       "name": "Подготовка документов",
       "group": "Интеллект",
-      "previous": 41.7,
+      "previous": 42.35,
       "now": 42.35,
-      "delta": 0.6499999999999986,
+      "delta": 0,
       "summary": "Уточнения добавления оглавления и удаления вступления поддерживаются на RU/EN/KK.",
       "status": "in_progress"
     },
@@ -135,10 +135,10 @@
       "id": 41,
       "name": "Временный чат",
       "group": "Настройки",
-      "previous": 96.9,
-      "now": 97.05,
-      "delta": 0.14999999999999147,
-      "summary": "Кнопка повтора неактивна во время композиции также в приватном чате.",
+      "previous": 97.05,
+      "now": 97.5,
+      "delta": 0.45000000000000284,
+      "summary": "Остаточный буфер ответа очищается при выходе из временной переписки и при новом чате; явное удаление сбрасывает незавершённую композицию.",
       "status": "in_progress"
     },
     {
@@ -155,9 +155,9 @@
       "id": 43,
       "name": "Язык интерфейса",
       "group": "Настройки",
-      "previous": 95.08,
+      "previous": 95.18,
       "now": 95.18,
-      "delta": 0.10000000000000853,
+      "delta": 0,
       "summary": "Шесть новых типов уточнений на RU/EN/KK, арабское расположение не изменялось.",
       "status": "in_progress"
     },
@@ -185,10 +185,10 @@
       "id": 48,
       "name": "Расширение экрана",
       "group": "Экран",
-      "previous": 62.95,
-      "now": 63.15,
-      "delta": 0.19999999999999574,
-      "summary": "Возврат фокуса при завершении запроса сохраняет положение чтения.",
+      "previous": 63.15,
+      "now": 63.25,
+      "delta": 0.10000000000000142,
+      "summary": "Фокус после окончания запроса возвращается к доступному действию с сохранением позиции чтения.",
       "status": "in_progress"
     }
   ],
@@ -286,9 +286,9 @@
       "id": 6,
       "name": "Закрепить чат",
       "group": "Чаты",
-      "previous": 98,
+      "previous": 100,
       "now": 100,
-      "delta": 2,
+      "delta": 0,
       "summary": "Закрепление завершено в согласованном сессионном объёме: история, проекты, инструменты, сортировка, открепление, фокус, фильтры, запрет временных чатов подтверждены CI №1019.",
       "status": "completed",
       "completion_evidence": {
@@ -354,11 +354,11 @@
       }
     }
   ],
-  "overall_previous": 86.62200000000001,
-  "overall_now": 86.84200000000001,
-  "overall_delta": 0.21999999999999886,
-  "previous_incomplete_count": 16,
-  "previous_scope_overall": 86.62200000000001,
+  "overall_previous": 86.84200000000001,
+  "overall_now": 86.90400000000001,
+  "overall_delta": 0.06199999999999761,
+  "previous_incomplete_count": 15,
+  "previous_scope_overall": 86.84200000000001,
   "total_count": 25,
   "added_ids": []
 }

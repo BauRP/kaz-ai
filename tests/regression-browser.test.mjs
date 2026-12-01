@@ -3528,3 +3528,35 @@ test('malformed API error messages cannot corrupt status and retry is disabled d
     assert.equal(await input.inputValue(),'مرحبا Kaz AI');
   });
 });
+
+test('failed regeneration preserves a rating, re-enables Retry before focus, and successful replacement clears it',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    let calls=0;
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!=='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      calls++;
+      return route.fulfill(calls===2?{status:503,contentType:'application/json',body:JSON.stringify({code:'AI_UNAVAILABLE',message:'Try again'})}
+        :{status:200,contentType:'application/json',body:JSON.stringify({text:calls===1?'First answer':'Replacement answer'})});
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('Rate this answer');
+    await page.locator('#sendButton').click();
+    const up=page.locator('#chatMessages [data-session="rate-up"]'),retryAnswer=page.locator('#chatMessages [data-session="retry-answer"]');
+    await up.click();
+    await retryAnswer.focus();
+    await retryAnswer.press('Enter');
+    const retry=page.locator('#sessionRetry');
+    await retry.waitFor({state:'visible'});
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+    assert.equal(await retry.isEnabled(),true);
+    assert.equal(await retry.evaluate(el=>el===document.activeElement),true);
+    assert.equal(await up.getAttribute('aria-pressed'),'true');
+    assert.match(await page.locator('#chatMessages').innerText(),/First answer/);
+    await retry.click();
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&document.querySelector('#chatMessages')?.textContent.includes('Replacement answer'));
+    assert.equal(await up.getAttribute('aria-pressed'),'false');
+    assert.equal(await page.locator('#chatMessages [data-session="rate-down"]').getAttribute('aria-pressed'),'false');
+    assert.equal(calls,3);
+  });
+});

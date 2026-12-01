@@ -385,8 +385,9 @@
     rememberNavigationRetry();
     cancelAttempt(abort,"navigation");
     abort=null;pending=null;pendingReplaceId=null;
-    activeStreamingBubble?.remove();activeStreamingBubble=null;
+    activeStreamingBubble?.remove();activeStreamingBubble=null;activeStreamText="";
     incompleteBubble?.remove();incompleteBubble=null;
+    if(allowDiscard)composerComposing=false;
     $("#sessionStop").hidden=true;
     for(let i=threads.length-1;i>=0;i--)if(threads[i].temporary)removeSessionThread(threads[i]);
     if(current&&threads.some(thread=>thread.id===current)){
@@ -811,7 +812,7 @@
         // Older answers cannot be regenerated without discarding later turns.
         const canRetry=i===chat.messages.length-1&&chat.messages[i-1]?.role==="user";
         retry.dataset.retryEligible=String(canRetry);
-        retry.disabled=!canRetry||Boolean(abort);
+        retry.disabled=!canRetry||Boolean(abort)||composerComposing;
         if(!canRetry)retry.title=uiText("Повторить можно только последний ответ.");
         else if(abort)retry.title=uiText("Дождитесь завершения текущего запроса.");
         actions.append(retry);
@@ -1211,8 +1212,8 @@
     if(!history){
       retryAnswerId=replaceId;
       showStatus("Уточнение не помещается вместе с исходной задачей. Сократите текст или подготовьте новый запрос.",false,true);
-      abort=null;pending=null;pendingReplaceId=null;
-      focusAfterRequest(stop,chat);stop.hidden=true;resizeInput();
+      abort=null;pending=null;pendingReplaceId=null;activeStreamText="";
+      resizeInput();focusAfterRequest(stop,chat);stop.hidden=true;
       return;
     }
     const kind=resultFormat(history);
@@ -1403,7 +1404,11 @@
       if(!keepIncomplete&&incompleteByThread.get(chat)!==streamingBubble)streamingBubble?.remove();
       if(activeStreamingBubble===streamingBubble)activeStreamingBubble=null;
       if(activeAttempts.has(controller))finishAttempt(controller,controller.signal.aborted?"stopped":"failed");
-      if(abort===controller){abort=null;pending=null;pendingReplaceId=null;focusAfterRequest(stop,chat);stop.hidden=true;resizeInput()}
+      if(abort===controller){
+        abort=null;pending=null;pendingReplaceId=null;activeStreamText="";
+        // Enable Retry before moving focus away from Stop.
+        resizeInput();focusAfterRequest(stop,chat);stop.hidden=true;
+      }
     }
   }
   function stopActiveRequest(reason="manual"){
@@ -1431,7 +1436,7 @@
     resizeInput();
     // Only an explicit manual Stop action changes focus.
     if(reason==="manual"){
-      if(canRetry&&!$("#sessionRetry").hidden)$("#sessionRetry").focus({preventScroll:preservePosition});
+      if(canRetry&&!$("#sessionRetry").hidden&&!$("#sessionRetry").disabled)$("#sessionRetry").focus({preventScroll:preservePosition});
       else $("#messageInput").focus({preventScroll:preservePosition});
       if(preservePosition)viewport.scrollTop=previousTop;
     }
@@ -1577,7 +1582,7 @@
         rememberNavigationRetry();
         cancelAttempt(abort,"navigation");
         abort=null;pending=null;pendingReplaceId=null;$("#sessionStop").hidden=true;
-        activeStreamingBubble?.remove();activeStreamingBubble=null;
+        activeStreamingBubble?.remove();activeStreamingBubble=null;activeStreamText="";
         incompleteBubble?.remove();incompleteBubble=null;
         showStatus("",false,false,false);
         if(privateWelcome){welcomeDraft="";welcomeHelperDrafts.clear();$("#messageInput").value=""}
@@ -1819,6 +1824,8 @@
     }
     if(action==="rate-up"||action==="rate-down"||action==="retry-answer"){
       const c=selected(),index=c?.messages.findIndex(m=>m.id===id)??-1;
+      // A stale detached control must not act on a rebuilt transcript.
+      if(details.trigger&&!$("#chatMessages").contains(details.trigger))return;
       if(index<0)return;
       const m=c.messages[index];
       if(action==="retry-answer"){

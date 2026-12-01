@@ -2852,7 +2852,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           const kind=message.resultFormat||"normal";
           const options=resultOptions(kind);
           if(!message.localGreeting)options.downloadCode=(language,value,index)=>{
-            if(selected()!==chat||!chat.messages.includes(message)||!bubble.isConnected)return;
+            if(state.screen!=="chat"||selected()!==chat||!chat.messages.includes(message)||!bubble.isConnected)return;
             if(download("Kaz-AI-code-"+index+"."+codeExtension(language),value,"application/octet-stream"))
               notify(uiText("Файл кода подготовлен."));
           };
@@ -4312,6 +4312,12 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         importButton.title=uiText("Можно перетащить или вставить текстовый файл из буфера обмена.");
       };
       let revision=0,importSequence=0;
+      // An invalid newer file operation must also supersede an earlier pending read.
+      const rejectFileSelection=()=>{
+        if(!stillOwnsDraft()||composing)return;
+        ++importSequence;importButton.disabled=false;
+        showImportError("Выберите один текстовый файл.");notify("Выберите один текстовый файл.");
+      };
       field.addEventListener("input",()=>revision++);
       languageSelect?.addEventListener("change",()=>revision++);
       importButton.addEventListener("click",()=>{
@@ -4352,7 +4358,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         if(!clipboard?.files?.length||clipboard.getData("text/plain"))return;
         event.preventDefault();
         if(!stillOwnsDraft()||composing)return;
-        if(clipboard.files.length!==1){showImportError("Выберите один текстовый файл.");notify("Выберите один текстовый файл.");return}
+        if(clipboard.files.length!==1){rejectFileSelection();return}
         void importFile(clipboard.files[0]);
       });
       field.addEventListener("dragover",event=>{
@@ -4364,7 +4370,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         const transfer=event.dataTransfer;
         if(!transfer||!Array.from(transfer.types||[]).includes("Files"))return;
         event.preventDefault();event.stopPropagation();
-        if(transfer.files.length!==1){showImportError("Выберите один текстовый файл.");notify("Выберите один текстовый файл.");return}
+        if(transfer.files.length!==1){rejectFileSelection();return}
         void importFile(transfer.files[0]);
       });
       // Ctrl/Cmd+Enter prepares text without sending it to GPT-OSS.
@@ -6770,6 +6776,285 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     "hi": "पिछला अनुरोध पूरा होने तक प्रतीक्षा करें।",
     "vi": "Hãy đợi yêu cầu trước hoàn tất.",
     "id": "Tunggu hingga permintaan sebelumnya selesai."
+  }
+}))dictionary[key]={...dictionary[key],...values};
+  // Complete high-priority chat, reasoning and accessibility labels without replacing existing translations.
+  for(const [key,values] of Object.entries({
+  "Не удалось подготовить файл для скачивания. Попробуйте ещё раз.": {
+    "pt": "Não foi possível preparar o arquivo para download. Tente novamente.",
+    "es": "No se pudo preparar el archivo para descargar. Inténtalo de nuevo.",
+    "fr": "Impossible de préparer le fichier à télécharger. Réessayez.",
+    "ar": "تعذر تجهيز الملف للتنزيل. حاول مرة أخرى.",
+    "zh": "无法准备下载文件。请重试。",
+    "ko": "다운로드할 파일을 준비하지 못했습니다. 다시 시도하세요.",
+    "ja": "ダウンロード用のファイルを準備できませんでした。もう一度お試しください。",
+    "de": "Die Datei konnte nicht zum Download vorbereitet werden. Versuche es erneut.",
+    "it": "Impossibile preparare il file per il download. Riprova.",
+    "tr": "Dosya indirilmeye hazırlanamadı. Tekrar deneyin.",
+    "pl": "Nie udało się przygotować pliku do pobrania. Spróbuj ponownie.",
+    "hi": "डाउनलोड के लिए फ़ाइल तैयार नहीं हो सकी। फिर कोशिश करें।",
+    "vi": "Không thể chuẩn bị tệp tải xuống. Hãy thử lại.",
+    "id": "File tidak dapat disiapkan untuk diunduh. Coba lagi."
+  },
+  "Уровень рассуждения": {
+    "pt": "Nível de raciocínio",
+    "es": "Nivel de razonamiento",
+    "fr": "Niveau de raisonnement",
+    "zh": "推理级别",
+    "ko": "추론 수준",
+    "ja": "推論レベル",
+    "de": "Schlussfolgerungsstufe",
+    "it": "Livello di ragionamento",
+    "tr": "Akıl yürütme düzeyi",
+    "pl": "Poziom rozumowania",
+    "hi": "तर्क का स्तर",
+    "vi": "Mức độ suy luận",
+    "id": "Tingkat penalaran"
+  },
+  "Усилие рассуждения": {
+    "pt": "Esforço de raciocínio",
+    "es": "Esfuerzo de razonamiento",
+    "fr": "Effort de raisonnement",
+    "ar": "جهد الاستدلال",
+    "zh": "推理强度",
+    "ko": "추론 노력",
+    "ja": "推論の強度",
+    "de": "Schlussfolgerungsaufwand",
+    "it": "Impegno di ragionamento",
+    "tr": "Akıl yürütme çabası",
+    "pl": "Nakład rozumowania",
+    "hi": "तर्क का प्रयास",
+    "vi": "Mức nỗ lực suy luận",
+    "id": "Upaya penalaran"
+  },
+  "Быстрые ответы": {
+    "pt": "Respostas rápidas",
+    "es": "Respuestas rápidas",
+    "fr": "Réponses rapides",
+    "ar": "إجابات سريعة",
+    "zh": "快速回答",
+    "ko": "빠른 답변",
+    "ja": "すばやい回答",
+    "de": "Schnelle Antworten",
+    "it": "Risposte rapide",
+    "tr": "Hızlı yanıtlar",
+    "pl": "Szybkie odpowiedzi",
+    "hi": "त्वरित उत्तर",
+    "vi": "Trả lời nhanh",
+    "id": "Jawaban cepat"
+  },
+  "Баланс скорости и анализа": {
+    "pt": "Equilíbrio entre velocidade e análise",
+    "es": "Equilibrio entre velocidad y análisis",
+    "fr": "Équilibre entre rapidité et analyse",
+    "ar": "توازن السرعة والتحليل",
+    "zh": "平衡速度与分析",
+    "ko": "속도와 분석의 균형",
+    "ja": "速度と分析のバランス",
+    "de": "Ausgewogenheit von Tempo und Analyse",
+    "it": "Equilibrio tra velocità e analisi",
+    "tr": "Hız ve analiz dengesi",
+    "pl": "Równowaga szybkości i analizy",
+    "hi": "गति और विश्लेषण का संतुलन",
+    "vi": "Cân bằng tốc độ và phân tích",
+    "id": "Keseimbangan kecepatan dan analisis"
+  },
+  "Подробные рассуждения": {
+    "pt": "Raciocínio detalhado",
+    "es": "Razonamiento detallado",
+    "fr": "Raisonnement détaillé",
+    "ar": "استدلال مفصل",
+    "zh": "详细推理",
+    "ko": "상세한 추론",
+    "ja": "詳細な推論",
+    "de": "Ausführliche Schlussfolgerungen",
+    "it": "Ragionamento dettagliato",
+    "tr": "Ayrıntılı akıl yürütme",
+    "pl": "Szczegółowe rozumowanie",
+    "hi": "विस्तृत तर्क",
+    "vi": "Suy luận chi tiết",
+    "id": "Penalaran terperinci"
+  },
+  "Cloudflare превысил время обработки ответа. Можно повторить запрос.": {
+    "pt": "O tempo de processamento da resposta no Cloudflare expirou. Você pode repetir a solicitação.",
+    "ar": "انتهت مهلة معالجة الرد في Cloudflare. يمكنك إعادة الطلب.",
+    "zh": "Cloudflare 处理响应超时。可以重试请求。",
+    "ko": "Cloudflare 응답 처리 시간이 초과되었습니다. 요청을 다시 시도할 수 있습니다.",
+    "ja": "Cloudflare の応答処理がタイムアウトしました。リクエストを再試行できます。",
+    "it": "Il tempo di elaborazione della risposta su Cloudflare è scaduto. Puoi ripetere la richiesta.",
+    "tr": "Cloudflare yanıt işleme zaman aşımına uğradı. İsteği yeniden deneyebilirsiniz.",
+    "pl": "Upłynął limit czasu przetwarzania odpowiedzi przez Cloudflare. Możesz ponowić żądanie.",
+    "hi": "Cloudflare में उत्तर संसाधित करने का समय समाप्त हो गया। आप अनुरोध फिर भेज सकते हैं।",
+    "vi": "Cloudflare đã hết thời gian xử lý phản hồi. Bạn có thể gửi lại yêu cầu.",
+    "id": "Waktu pemrosesan respons Cloudflare habis. Anda dapat mengulangi permintaan."
+  },
+  "Получены повреждённые данные ответа. Часть текста могла не дойти.": {
+    "pt": "Foram recebidos dados de resposta corrompidos. Parte do texto pode não ter chegado.",
+    "ar": "تم استلام بيانات رد تالفة. ربما لم يصل جزء من النص.",
+    "zh": "收到损坏的响应数据。部分文本可能未送达。",
+    "ko": "손상된 응답 데이터를 받았습니다. 일부 텍스트가 누락되었을 수 있습니다.",
+    "ja": "破損した応答データを受信しました。一部のテキストが届いていない可能性があります。",
+    "it": "Sono stati ricevuti dati di risposta danneggiati. Parte del testo potrebbe mancare.",
+    "tr": "Bozuk yanıt verileri alındı. Metnin bir kısmı ulaşmamış olabilir.",
+    "pl": "Odebrano uszkodzone dane odpowiedzi. Część tekstu mogła nie dotrzeć.",
+    "hi": "उत्तर का क्षतिग्रस्त डेटा मिला। कुछ पाठ छूट गया हो सकता है।",
+    "vi": "Đã nhận dữ liệu phản hồi bị lỗi. Một phần văn bản có thể chưa đến.",
+    "id": "Data respons yang rusak diterima. Sebagian teks mungkin belum sampai."
+  },
+  "Нейросеть не вернула текст решения.": {
+    "pt": "A IA não retornou o texto da solução.",
+    "ar": "لم يُرجع الذكاء الاصطناعي نص الحل.",
+    "zh": "AI 未返回解答文本。",
+    "ko": "AI가 해결 결과 텍스트를 반환하지 않았습니다.",
+    "ja": "AI が解答テキストを返しませんでした。",
+    "it": "L’IA non ha restituito il testo della soluzione.",
+    "tr": "Yapay zekâ çözüm metnini döndürmedi.",
+    "pl": "AI nie zwróciła tekstu rozwiązania.",
+    "hi": "एआई ने समाधान का पाठ नहीं लौटाया।",
+    "vi": "AI không trả về văn bản lời giải.",
+    "id": "AI tidak mengembalikan teks solusi."
+  },
+  "Не найден вопрос для повторной отправки.": {
+    "pt": "Não foi encontrada uma pergunta para reenviar.",
+    "es": "No se encontró una pregunta para reenviar.",
+    "fr": "Aucune question à renvoyer n’a été trouvée.",
+    "ar": "لم يتم العثور على سؤال لإعادة إرساله.",
+    "zh": "未找到可重新发送的问题。",
+    "ko": "다시 보낼 질문을 찾지 못했습니다.",
+    "ja": "再送信する質問が見つかりませんでした。",
+    "de": "Keine Frage zum erneuten Senden gefunden.",
+    "it": "Nessuna domanda da inviare di nuovo.",
+    "tr": "Yeniden gönderilecek soru bulunamadı.",
+    "pl": "Nie znaleziono pytania do ponownego wysłania.",
+    "hi": "दोबारा भेजने के लिए कोई प्रश्न नहीं मिला।",
+    "vi": "Không tìm thấy câu hỏi để gửi lại.",
+    "id": "Tidak ditemukan pertanyaan untuk dikirim ulang."
+  },
+  "Сначала напишите сообщение.": {
+    "pt": "Escreva uma mensagem primeiro.",
+    "es": "Escribe primero un mensaje.",
+    "fr": "Écrivez d’abord un message.",
+    "ar": "اكتب رسالة أولًا.",
+    "zh": "请先输入消息。",
+    "ko": "먼저 메시지를 작성하세요.",
+    "ja": "先にメッセージを入力してください。",
+    "de": "Schreibe zuerst eine Nachricht.",
+    "it": "Scrivi prima un messaggio.",
+    "tr": "Önce bir mesaj yazın.",
+    "pl": "Najpierw napisz wiadomość.",
+    "hi": "पहले एक संदेश लिखें।",
+    "vi": "Hãy viết tin nhắn trước.",
+    "id": "Tulis pesan terlebih dahulu."
+  },
+  "Завершите предыдущий запрос.": {
+    "pt": "Conclua a solicitação anterior.",
+    "es": "Finaliza la solicitud anterior.",
+    "fr": "Terminez la requête précédente.",
+    "ar": "أكمل الطلب السابق.",
+    "zh": "请先完成上一个请求。",
+    "ko": "이전 요청을 완료하세요.",
+    "ja": "前のリクエストを完了してください。",
+    "de": "Schließe die vorherige Anfrage ab.",
+    "it": "Completa la richiesta precedente.",
+    "tr": "Önceki isteği tamamlayın.",
+    "pl": "Zakończ poprzednie żądanie.",
+    "hi": "पिछला अनुरोध पूरा करें।",
+    "vi": "Hoàn tất yêu cầu trước.",
+    "id": "Selesaikan permintaan sebelumnya."
+  },
+  "Отправить сообщение": {
+    "pt": "Enviar mensagem",
+    "es": "Enviar mensaje",
+    "fr": "Envoyer un message",
+    "ar": "إرسال رسالة",
+    "zh": "发送消息",
+    "ko": "메시지 보내기",
+    "ja": "メッセージを送信",
+    "de": "Nachricht senden",
+    "it": "Invia messaggio",
+    "tr": "Mesaj gönder",
+    "pl": "Wyślij wiadomość",
+    "hi": "संदेश भेजें",
+    "vi": "Gửi tin nhắn",
+    "id": "Kirim pesan"
+  },
+  "Переключить тему": {
+    "pt": "Alternar tema",
+    "es": "Cambiar tema",
+    "fr": "Changer de thème",
+    "zh": "切换主题",
+    "ko": "테마 전환",
+    "ja": "テーマを切り替える",
+    "de": "Design wechseln",
+    "it": "Cambia tema",
+    "tr": "Temayı değiştir",
+    "pl": "Przełącz motyw",
+    "hi": "थीम बदलें",
+    "vi": "Chuyển giao diện",
+    "id": "Ganti tema"
+  },
+  "Удобное чтение на любом экране": {
+    "pt": "Leitura confortável em qualquer tela",
+    "es": "Lectura cómoda en cualquier pantalla",
+    "fr": "Lecture confortable sur tous les écrans",
+    "ar": "قراءة مريحة على أي شاشة",
+    "zh": "在任何屏幕上舒适阅读",
+    "ko": "모든 화면에서 편안하게 읽기",
+    "ja": "どの画面でも快適に読める",
+    "de": "Angenehmes Lesen auf jedem Bildschirm",
+    "it": "Lettura comoda su qualsiasi schermo",
+    "tr": "Her ekranda rahat okuma",
+    "pl": "Wygodne czytanie na każdym ekranie",
+    "hi": "हर स्क्रीन पर आरामदायक पढ़ना",
+    "vi": "Đọc thoải mái trên mọi màn hình",
+    "id": "Nyaman dibaca di layar apa pun"
+  },
+  "Выбор языка интерфейса": {
+    "pt": "Selecionar idioma da interface",
+    "es": "Seleccionar idioma de la interfaz",
+    "fr": "Choisir la langue de l’interface",
+    "zh": "选择界面语言",
+    "ko": "인터페이스 언어 선택",
+    "ja": "インターフェース言語の選択",
+    "de": "Oberflächensprache auswählen",
+    "it": "Seleziona la lingua dell’interfaccia",
+    "tr": "Arayüz dilini seç",
+    "pl": "Wybierz język interfejsu",
+    "hi": "इंटरफ़ेस की भाषा चुनें",
+    "vi": "Chọn ngôn ngữ giao diện",
+    "id": "Pilih bahasa antarmuka"
+  },
+  "Уровни рассуждения": {
+    "pt": "Níveis de raciocínio",
+    "es": "Niveles de razonamiento",
+    "fr": "Niveaux de raisonnement",
+    "ar": "مستويات الاستدلال",
+    "zh": "推理级别",
+    "ko": "추론 수준",
+    "ja": "推論レベル",
+    "de": "Schlussfolgerungsstufen",
+    "it": "Livelli di ragionamento",
+    "tr": "Akıl yürütme düzeyleri",
+    "pl": "Poziomy rozumowania",
+    "hi": "तर्क के स्तर",
+    "vi": "Các mức suy luận",
+    "id": "Tingkat penalaran"
+  },
+  "Подготовка текстов и документов": {
+    "pt": "Preparação de textos e documentos",
+    "es": "Preparación de textos y documentos",
+    "fr": "Préparation de textes et de documents",
+    "ar": "إعداد النصوص والمستندات",
+    "zh": "准备文本和文档",
+    "ko": "텍스트 및 문서 작성",
+    "ja": "テキストと文書の作成",
+    "de": "Texte und Dokumente erstellen",
+    "it": "Preparazione di testi e documenti",
+    "tr": "Metin ve belge hazırlama",
+    "pl": "Przygotowywanie tekstów i dokumentów",
+    "hi": "पाठ और दस्तावेज़ तैयार करना",
+    "vi": "Soạn thảo văn bản và tài liệu",
+    "id": "Menyiapkan teks dan dokumen"
   }
 }))dictionary[key]={...dictionary[key],...values};
   const selectors=[

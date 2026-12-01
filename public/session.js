@@ -787,7 +787,7 @@
           const kind=message.resultFormat||"normal";
           const options=resultOptions(kind);
           if(!message.localGreeting)options.downloadCode=(language,value,index)=>{
-            if(selected()!==chat||!chat.messages.includes(message)||!bubble.isConnected)return;
+            if(state.screen!=="chat"||selected()!==chat||!chat.messages.includes(message)||!bubble.isConnected)return;
             if(download("Kaz-AI-code-"+index+"."+codeExtension(language),value,"application/octet-stream"))
               notify(uiText("Файл кода подготовлен."));
           };
@@ -2247,6 +2247,12 @@
         importButton.title=uiText("Можно перетащить или вставить текстовый файл из буфера обмена.");
       };
       let revision=0,importSequence=0;
+      // An invalid newer file operation must also supersede an earlier pending read.
+      const rejectFileSelection=()=>{
+        if(!stillOwnsDraft()||composing)return;
+        ++importSequence;importButton.disabled=false;
+        showImportError("Выберите один текстовый файл.");notify("Выберите один текстовый файл.");
+      };
       field.addEventListener("input",()=>revision++);
       languageSelect?.addEventListener("change",()=>revision++);
       importButton.addEventListener("click",()=>{
@@ -2287,7 +2293,7 @@
         if(!clipboard?.files?.length||clipboard.getData("text/plain"))return;
         event.preventDefault();
         if(!stillOwnsDraft()||composing)return;
-        if(clipboard.files.length!==1){showImportError("Выберите один текстовый файл.");notify("Выберите один текстовый файл.");return}
+        if(clipboard.files.length!==1){rejectFileSelection();return}
         void importFile(clipboard.files[0]);
       });
       field.addEventListener("dragover",event=>{
@@ -2299,7 +2305,7 @@
         const transfer=event.dataTransfer;
         if(!transfer||!Array.from(transfer.types||[]).includes("Files"))return;
         event.preventDefault();event.stopPropagation();
-        if(transfer.files.length!==1){showImportError("Выберите один текстовый файл.");notify("Выберите один текстовый файл.");return}
+        if(transfer.files.length!==1){rejectFileSelection();return}
         void importFile(transfer.files[0]);
       });
       // Ctrl/Cmd+Enter prepares text without sending it to GPT-OSS.

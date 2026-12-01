@@ -3908,3 +3908,39 @@ test('long text tool revisions retain every user constraint and the exact latest
     assert.equal(last.messages.at(-2).content,'Result '+(prompts.length-1));
   });
 });
+
+
+test('a newer invalid file drop cancels an earlier pending text tool import',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    for(const id of [22,23,24]){
+      await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click();
+      const field=page.locator('#sessionBody textarea');
+      const outcome=await field.evaluate(async el=>{
+        const original=File.prototype.arrayBuffer;let release;
+        File.prototype.arrayBuffer=function(){return new Promise(resolve=>{release=()=>resolve(new TextEncoder().encode('Old import').buffer)})};
+        const drop=(files)=>{const dataTransfer=new DataTransfer();for(const file of files)dataTransfer.items.add(file);el.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer}))};
+        try{
+          drop([new File(['Old import'],'old.txt',{type:'text/plain'})]);
+          if(!release)throw new Error('Read did not start');
+          drop([new File(['A'],'a.txt'),new File(['B'],'b.txt')]);
+          release();await new Promise(resolve=>setTimeout(resolve,0));
+          return {value:el.value,error:document.querySelector('#sessionHelperImportError').textContent,hidden:document.querySelector('#sessionHelperImportError').hidden};
+        }finally{File.prototype.arrayBuffer=original}
+      });
+      assert.deepEqual(outcome,{value:'',error:'Выберите один текстовый файл.',hidden:false});
+      await field.press('Escape');
+    }
+  });
+});
+
+test('high-priority chat and reasoning labels have explicit translations in every supported locale',async()=>{
+  await withPage(async page=>{
+    const keys=["Не удалось подготовить файл для скачивания. Попробуйте ещё раз.","Уровень рассуждения","Усилие рассуждения","Быстрые ответы","Баланс скорости и анализа","Подробные рассуждения","Cloudflare превысил время обработки ответа. Можно повторить запрос.","Получены повреждённые данные ответа. Часть текста могла не дойти.","Нейросеть не вернула текст решения.","Не найден вопрос для повторной отправки.","Сначала напишите сообщение.","Завершите предыдущий запрос.","Отправить сообщение","Переключить тему","Удобное чтение на любом экране","Выбор языка интерфейса","Уровни рассуждения","Подготовка текстов и документов"];
+    const values=await page.evaluate(keys=>keys.map(key=>['en','kk','pt','es','fr','ar','zh','ko','ja','de','it','tr','pl','hi','vi','id'].map(lang=>window.KazI18n.translateFor(lang,key))),keys);
+    for(const [index,translations] of values.entries()){
+      assert.ok(translations.every(v=>typeof v==='string'&&v.length&&v!==keys[index]));
+      assert.ok(new Set(translations).size>=10);
+    }
+  });
+});

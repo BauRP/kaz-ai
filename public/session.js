@@ -1084,6 +1084,7 @@
   function isHelperRevision(question,kind){
     const q=String(question||"").normalize("NFC").trim().replace(/\s+/gu," ").replace(/[.!?。؟！।]+$/u,"").toLowerCase();
     if(/^(?:make (?:it|the answer) (?:shorter|longer|clearer)|shorten it|rewrite it|revise it|сделай (?:его |это |ответ )?(?:короче|длиннее|понятнее)|сократи (?:его|ответ|текст)|перепиши (?:его|это|ответ)|қысқарт|қысқаша жаз|қайта жаз)$/u.test(q))return true;
+    if(/^(?:make it more concise|make it easier to understand|make it more detailed|сделай его лаконичнее|объясни его проще|сделай его подробнее|оны қысқаша жаз|оны түсініктірек жаз|оны толығырақ жаз|torne-o mais conciso|torne-o mais claro|torne-o mais detalhado|hazlo más breve|hazlo más claro|hazlo más detallado|rends-le plus court|rends-le plus clair|rends-le plus détaillé|اجعله أقصر|اجعله أوضح|اجعله أكثر تفصيلا|把它写得更简洁|把它写得更清楚|把它写得更详细|더 짧게 써 줘|더 명확하게 써 줘|더 자세히 써 줘|もっと短くして|もっとわかりやすくして|もっと詳しくして|mach es kürzer|mach es verständlicher|mach es ausführlicher|rendilo più breve|rendilo più chiaro|rendilo più dettagliato|onu daha kısa yap|onu daha anlaşılır yap|onu daha ayrıntılı yap|skróć to|napisz to jaśniej|opisz to dokładniej|इसे छोटा करो|इसे स्पष्ट करो|इसे विस्तार से लिखो|viết nó ngắn hơn|viết nó rõ hơn|viết nó chi tiết hơn|buat itu lebih singkat|buat itu lebih jelas|buat itu lebih terperinci)$/u.test(q))return true;
     if(helperLanguageRevision(q,kind))return true;
     // Presentation changes must not be mistaken for a new source to translate.
     if(kind==="document"&&/^(?:(?:make it|make the document|rewrite it in|limit it to) (?:about |at most |exactly )?[1-9]\d{0,3} words|(?:сделай|сократи|перепиши) (?:его |текст |документ )?(?:до |на |примерно )?[1-9]\d{0,3} (?:слов|слова|слово)|[1-9]\d{0,3} сөзге (?:қысқарт|дейін қысқарт)|make it more formal|make it less formal|use bullet points|remove the headings|сделай официальнее|сделай менее официальным|оформи списком|убери заголовки|ресми түрде жаз|тізім түрінде жаз|add a signature field|remove the signature field|correct spelling in the document|make the document more concise|добавь поле для подписи|убери поле для подписи|исправь орфографию в документе|сделай документ лаконичнее|қол қою орнын қос|қол қою орнын алып таста|құжаттағы емле қателерін түзет|keep the headings|remove duplicate sentences|сохрани заголовки|убери повторяющиеся предложения|тақырыптарды сақта|қайталанатын сөйлемдерді алып таста|add a table of contents|remove the introduction|добавь оглавление|убери вступление|мазмұнын қос|кіріспені алып таста|add a subject line to the document|add a date field to the document|replace unknown details with placeholders|convert the document to numbered sections|добавь тему документа|добавь поле для даты в документ|замени неизвестные данные заполнителями|раздели документ на нумерованные разделы|құжаттың тақырыбын қос|құжатқа күн өрісін қос|белгісіз деректерді толтырғыштармен ауыстыр|құжатты нөмірленген бөлімдерге бөл|ajoute un champ de date au document|añade un campo de fecha al documento|füge dem dokument ein datumsfeld hinzu|adicione um campo de data ao documento|أضف حقل التاريخ إلى المستند|رقم أقسام المستند|给文档添加日期字段|为文档章节编号|文書に日付欄を追加して|文書の節に番号を付けて|문서에 날짜 필드를 추가해|문서의 섹션에 번호를 매겨|aggiungi un campo data al documento|numera le sezioni del documento|belgeye tarih alanı ekle|belge bölümlerini numaralandır|dodaj pole daty do dokumentu|ponumeruj sekcje dokumentu|दस्तावेज़ में तारीख का स्थान जोड़ो|दस्तावेज़ के अनुभागों को क्रमांकित करो|thêm trường ngày vào tài liệu|đánh số các phần của tài liệu|tambahkan kolom tanggal pada dokumen|beri nomor bagian dokumen)$/u.test(q))return true;
@@ -1118,33 +1119,6 @@
     // Other edits need the immediately preceding completed answer, not an
     // older answer from before an unsuccessful revision.
     return !helperLanguageRevision(normalized,mode)&&messages.at(-2)?.role!=="assistant";
-  }
-  // For an active text tool, every explicit user revision is a constraint.
-  // Evict optional model answers before user requirements; never truncate a result.
-  function packHelperHistory(messages,effort,instructions,mode){
-    const latest=messages.at(-1);
-    const normalized=latest.content.normalize("NFC").trim().replace(/\s+/gu," ").replace(/[.!?。؟！।]+$/u,"").toLowerCase();
-    const requiredAnswer=!helperKind(latest.content)&&!helperLanguageRevision(normalized,mode);
-    const lastAnswerIndex=messages.length-2;
-    if(requiredAnswer&&messages[lastAnswerIndex]?.role!=="assistant")return null;
-    const chosen=new Set();
-    for(let i=0;i<messages.length;i++){
-      if(messages[i].role==="user"||(requiredAnswer&&i===lastAnswerIndex)){
-        if(messages[i].content.length>20000)return null;
-        chosen.add(i);
-      }
-    }
-    const materialize=()=>messages.filter((_,i)=>chosen.has(i)).map(m=>({role:m.role,content:m.content}));
-    const fits=()=>chosen.size<=16&&requestBytes({messages:materialize(),effort,instructions})<=50000;
-    if(!fits())return null;
-    for(let i=messages.length-2;i>=0&&chosen.size<16;i--){
-      if(chosen.has(i)||messages[i].role!=="assistant"||messages[i].content.length>20000)continue;
-      chosen.add(i);
-      if(!fits())chosen.delete(i);
-    }
-    const packed=materialize();
-    if(resolveHelperMode(packed)!==mode||missingHelperResult(packed))return null;
-    return packed;
   }
   function buildRequestHistory(messages,effort,instructions){
     if(missingHelperResult(messages))return null;
@@ -1224,6 +1198,34 @@
     }
     if(missingHelperResult(history))return null;
     return history;
+  }
+
+  // For an active text tool, every explicit user revision is a constraint.
+  // Evict optional model answers before user requirements; never truncate a result.
+  function packHelperHistory(messages,effort,instructions,mode){
+    const latest=messages.at(-1);
+    const normalized=latest.content.normalize("NFC").trim().replace(/\s+/gu," ").replace(/[.!?。؟！।]+$/u,"").toLowerCase();
+    const requiredAnswer=!helperKind(latest.content)&&!helperLanguageRevision(normalized,mode);
+    const lastAnswerIndex=messages.length-2;
+    if(requiredAnswer&&messages[lastAnswerIndex]?.role!=="assistant")return null;
+    const chosen=new Set();
+    for(let i=0;i<messages.length;i++){
+      if(messages[i].role==="user"||(requiredAnswer&&i===lastAnswerIndex)){
+        if(messages[i].content.length>20000)return null;
+        chosen.add(i);
+      }
+    }
+    const materialize=()=>messages.filter((_,i)=>chosen.has(i)).map(m=>({role:m.role,content:m.content}));
+    const fits=()=>chosen.size<=16&&requestBytes({messages:materialize(),effort,instructions})<=50000;
+    if(!fits())return null;
+    for(let i=messages.length-2;i>=0&&chosen.size<16;i--){
+      if(chosen.has(i)||messages[i].role!=="assistant"||messages[i].content.length>20000)continue;
+      chosen.add(i);
+      if(!fits())chosen.delete(i);
+    }
+    const packed=materialize();
+    if(resolveHelperMode(packed)!==mode||missingHelperResult(packed))return null;
+    return packed;
   }
 
   // Use the same history projection before committing a question and on retry.

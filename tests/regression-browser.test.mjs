@@ -4012,3 +4012,14 @@ test('oversized clipboard paste cancels a pending file read for every text tool'
     }
   });
 });
+
+test('all supported locales recognize referential edits identically in browser and Worker',()=>{
+  const client=readFileSync('public/session.js','utf8'),server=readFileSync('src/index.js','utf8');
+  const get=(src,end)=>new Function(src.slice(src.indexOf('function isProgrammingHelper(question)'),src.indexOf(end))+'\\nreturn isHelperRevision;'.replace('\\n','\n'))();
+  const edits=["make it more concise","make it easier to understand","make it more detailed","сделай его лаконичнее","объясни его проще","сделай его подробнее","оны қысқаша жаз","оны түсініктірек жаз","оны толығырақ жаз","torne-o mais conciso","torne-o mais claro","torne-o mais detalhado","hazlo más breve","hazlo más claro","hazlo más detallado","rends-le plus court","rends-le plus clair","rends-le plus détaillé","اجعله أقصر","اجعله أوضح","اجعله أكثر تفصيلا","把它写得更简洁","把它写得更清楚","把它写得更详细","더 짧게 써 줘","더 명확하게 써 줘","더 자세히 써 줘","もっと短くして","もっとわかりやすくして","もっと詳しくして","mach es kürzer","mach es verständlicher","mach es ausführlicher","rendilo più breve","rendilo più chiaro","rendilo più dettagliato","onu daha kısa yap","onu daha anlaşılır yap","onu daha ayrıntılı yap","skróć to","napisz to jaśniej","opisz to dokładniej","इसे छोटा करो","इसे स्पष्ट करो","इसे विस्तार से लिखो","viết nó ngắn hơn","viết nó rõ hơn","viết nó chi tiết hơn","buat itu lebih singkat","buat itu lebih jelas","buat itu lebih terperinci"];
+  for(const classify of [get(client,'function buildRequestHistory(messages'),get(server,'function auditKind(input)')])
+    for(const kind of ['translation','programming','document'])for(const edit of edits){
+      assert.equal(classify(edit,kind),true,edit);
+      assert.equal(classify(edit+' unrelated task',kind),false,edit);
+    }
+});

@@ -1896,3 +1896,20 @@ test('valid JSON with invalid upstream packet shapes cannot complete a partial m
     assert.match(body,/"code":"AI_STREAM_INVALID"/);assert.doesNotMatch(body,/event: done/);
   }
 });
+
+test('referential edits across interface locales preserve the active text tool and require its latest result',async()=>{
+  const edits=["make it more concise","make it easier to understand","make it more detailed","сделай его лаконичнее","объясни его проще","сделай его подробнее","оны қысқаша жаз","оны түсініктірек жаз","оны толығырақ жаз","torne-o mais conciso","torne-o mais claro","torne-o mais detalhado","hazlo más breve","hazlo más claro","hazlo más detallado","rends-le plus court","rends-le plus clair","rends-le plus détaillé","اجعله أقصر","اجعله أوضح","اجعله أكثر تفصيلا","把它写得更简洁","把它写得更清楚","把它写得更详细","더 짧게 써 줘","더 명확하게 써 줘","더 자세히 써 줘","もっと短くして","もっとわかりやすくして","もっと詳しくして","mach es kürzer","mach es verständlicher","mach es ausführlicher","rendilo più breve","rendilo più chiaro","rendilo più dettagliato","onu daha kısa yap","onu daha anlaşılır yap","onu daha ayrıntılı yap","skróć to","napisz to jaśniej","opisz to dokładniej","इसे छोटा करो","इसे स्पष्ट करो","इसे विस्तार से लिखो","viết nó ngắn hơn","viết nó rõ hơn","viết nó chi tiết hơn","buat itu lebih singkat","buat itu lebih jelas","buat itu lebih terperinci"];
+  const headers=[
+    ['Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.','РЕЖИМ ПЕРЕВОДА'],
+    ['Help with programming. Ask for missing details. Explain simply and format code clearly. Task:','РЕЖИМ ПРОГРАММИРОВАНИЯ'],
+    ['Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:','РЕЖИМ ДОКУМЕНТА']
+  ];
+  for(const [header,mode] of headers)for(const edit of edits){
+    const {env,calls}=envWithAI(async()=>({output_text:'Updated result'}));
+    const task={role:'user',content:header+'\n\nOriginal source'},revision={role:'user',content:edit};
+    assert.equal((await worker.fetch(post({...good,messages:[task,revision]}),env)).status,400,edit);
+    assert.equal(calls.length,0);
+    assert.equal((await worker.fetch(post({...good,messages:[task,{role:'assistant',content:'Previous result'},revision]}),env)).status,200,edit);
+    assert.match(calls[0][1].input[0].content,new RegExp(mode));
+  }
+});

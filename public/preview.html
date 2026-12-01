@@ -1786,7 +1786,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const refreshCopy=()=>{button.textContent=copyLabels()[copyState];button.setAttribute("aria-label",copyLabels()[copyState])};
     button.refreshCopyLabel=refreshCopy;
     refreshCopy();
-    const canCopy=()=>section.isConnected&&(typeof options.canCopy!=="function"||options.canCopy());
+    const canCopy=()=>button.isConnected&&section.contains(button)&&(typeof options.canCopy!=="function"||options.canCopy());
     button.addEventListener("click",async()=>{
       if(copyPending||!canCopy())return;
       if(!navigator.clipboard?.writeText){copyState=2;refreshCopy();return}
@@ -1801,7 +1801,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       save.type="button";save.dataset.formatLabel="Скачать код";
       save.textContent=window.KazI18n?.translate?.("Скачать код")||"Скачать код";
       const index=++options.codeIndex;
-      save.addEventListener("click",()=>options.downloadCode(lang,value,index));
+      save.addEventListener("click",()=>{if(save.isConnected&&section.contains(save)&&(typeof options.canCopy!=="function"||options.canCopy()))options.downloadCode(lang,value,index)});
       bar.append(save);
     }
     section.append(bar);
@@ -3150,6 +3150,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   function isHelperRevision(question,kind){
     const q=String(question||"").normalize("NFC").trim().replace(/\s+/gu," ").replace(/[.!?。؟！।]+$/u,"").toLowerCase();
     if(/^(?:make (?:it|the answer) (?:shorter|longer|clearer)|shorten it|rewrite it|revise it|сделай (?:его |это |ответ )?(?:короче|длиннее|понятнее)|сократи (?:его|ответ|текст)|перепиши (?:его|это|ответ)|қысқарт|қысқаша жаз|қайта жаз)$/u.test(q))return true;
+    if(/^(?:make it more concise|make it easier to understand|make it more detailed|сделай его лаконичнее|объясни его проще|сделай его подробнее|оны қысқаша жаз|оны түсініктірек жаз|оны толығырақ жаз|torne-o mais conciso|torne-o mais claro|torne-o mais detalhado|hazlo más breve|hazlo más claro|hazlo más detallado|rends-le plus court|rends-le plus clair|rends-le plus détaillé|اجعله أقصر|اجعله أوضح|اجعله أكثر تفصيلا|把它写得更简洁|把它写得更清楚|把它写得更详细|더 짧게 써 줘|더 명확하게 써 줘|더 자세히 써 줘|もっと短くして|もっとわかりやすくして|もっと詳しくして|mach es kürzer|mach es verständlicher|mach es ausführlicher|rendilo più breve|rendilo più chiaro|rendilo più dettagliato|onu daha kısa yap|onu daha anlaşılır yap|onu daha ayrıntılı yap|skróć to|napisz to jaśniej|opisz to dokładniej|इसे छोटा करो|इसे स्पष्ट करो|इसे विस्तार से लिखो|viết nó ngắn hơn|viết nó rõ hơn|viết nó chi tiết hơn|buat itu lebih singkat|buat itu lebih jelas|buat itu lebih terperinci)$/u.test(q))return true;
     if(helperLanguageRevision(q,kind))return true;
     // Presentation changes must not be mistaken for a new source to translate.
     if(kind==="document"&&/^(?:(?:make it|make the document|rewrite it in|limit it to) (?:about |at most |exactly )?[1-9]\d{0,3} words|(?:сделай|сократи|перепиши) (?:его |текст |документ )?(?:до |на |примерно )?[1-9]\d{0,3} (?:слов|слова|слово)|[1-9]\d{0,3} сөзге (?:қысқарт|дейін қысқарт)|make it more formal|make it less formal|use bullet points|remove the headings|сделай официальнее|сделай менее официальным|оформи списком|убери заголовки|ресми түрде жаз|тізім түрінде жаз|add a signature field|remove the signature field|correct spelling in the document|make the document more concise|добавь поле для подписи|убери поле для подписи|исправь орфографию в документе|сделай документ лаконичнее|қол қою орнын қос|қол қою орнын алып таста|құжаттағы емле қателерін түзет|keep the headings|remove duplicate sentences|сохрани заголовки|убери повторяющиеся предложения|тақырыптарды сақта|қайталанатын сөйлемдерді алып таста|add a table of contents|remove the introduction|добавь оглавление|убери вступление|мазмұнын қос|кіріспені алып таста|add a subject line to the document|add a date field to the document|replace unknown details with placeholders|convert the document to numbered sections|добавь тему документа|добавь поле для даты в документ|замени неизвестные данные заполнителями|раздели документ на нумерованные разделы|құжаттың тақырыбын қос|құжатқа күн өрісін қос|белгісіз деректерді толтырғыштармен ауыстыр|құжатты нөмірленген бөлімдерге бөл|ajoute un champ de date au document|añade un campo de fecha al documento|füge dem dokument ein datumsfeld hinzu|adicione um campo de data ao documento|أضف حقل التاريخ إلى المستند|رقم أقسام المستند|给文档添加日期字段|为文档章节编号|文書に日付欄を追加して|文書の節に番号を付けて|문서에 날짜 필드를 추가해|문서의 섹션에 번호를 매겨|aggiungi un campo data al documento|numera le sezioni del documento|belgeye tarih alanı ekle|belge bölümlerini numaralandır|dodaj pole daty do dokumentu|ponumeruj sekcje dokumentu|दस्तावेज़ में तारीख का स्थान जोड़ो|दस्तावेज़ के अनुभागों को क्रमांकित करो|thêm trường ngày vào tài liệu|đánh số các phần của tài liệu|tambahkan kolom tanggal pada dokumen|beri nomor bagian dokumen)$/u.test(q))return true;
@@ -3184,33 +3185,6 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     // Other edits need the immediately preceding completed answer, not an
     // older answer from before an unsuccessful revision.
     return !helperLanguageRevision(normalized,mode)&&messages.at(-2)?.role!=="assistant";
-  }
-  // For an active text tool, every explicit user revision is a constraint.
-  // Evict optional model answers before user requirements; never truncate a result.
-  function packHelperHistory(messages,effort,instructions,mode){
-    const latest=messages.at(-1);
-    const normalized=latest.content.normalize("NFC").trim().replace(/\s+/gu," ").replace(/[.!?。؟！।]+$/u,"").toLowerCase();
-    const requiredAnswer=!helperKind(latest.content)&&!helperLanguageRevision(normalized,mode);
-    const lastAnswerIndex=messages.length-2;
-    if(requiredAnswer&&messages[lastAnswerIndex]?.role!=="assistant")return null;
-    const chosen=new Set();
-    for(let i=0;i<messages.length;i++){
-      if(messages[i].role==="user"||(requiredAnswer&&i===lastAnswerIndex)){
-        if(messages[i].content.length>20000)return null;
-        chosen.add(i);
-      }
-    }
-    const materialize=()=>messages.filter((_,i)=>chosen.has(i)).map(m=>({role:m.role,content:m.content}));
-    const fits=()=>chosen.size<=16&&requestBytes({messages:materialize(),effort,instructions})<=50000;
-    if(!fits())return null;
-    for(let i=messages.length-2;i>=0&&chosen.size<16;i--){
-      if(chosen.has(i)||messages[i].role!=="assistant"||messages[i].content.length>20000)continue;
-      chosen.add(i);
-      if(!fits())chosen.delete(i);
-    }
-    const packed=materialize();
-    if(resolveHelperMode(packed)!==mode||missingHelperResult(packed))return null;
-    return packed;
   }
   function buildRequestHistory(messages,effort,instructions){
     if(missingHelperResult(messages))return null;
@@ -3290,6 +3264,34 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     }
     if(missingHelperResult(history))return null;
     return history;
+  }
+
+  // For an active text tool, every explicit user revision is a constraint.
+  // Evict optional model answers before user requirements; never truncate a result.
+  function packHelperHistory(messages,effort,instructions,mode){
+    const latest=messages.at(-1);
+    const normalized=latest.content.normalize("NFC").trim().replace(/\s+/gu," ").replace(/[.!?。؟！।]+$/u,"").toLowerCase();
+    const requiredAnswer=!helperKind(latest.content)&&!helperLanguageRevision(normalized,mode);
+    const lastAnswerIndex=messages.length-2;
+    if(requiredAnswer&&messages[lastAnswerIndex]?.role!=="assistant")return null;
+    const chosen=new Set();
+    for(let i=0;i<messages.length;i++){
+      if(messages[i].role==="user"||(requiredAnswer&&i===lastAnswerIndex)){
+        if(messages[i].content.length>20000)return null;
+        chosen.add(i);
+      }
+    }
+    const materialize=()=>messages.filter((_,i)=>chosen.has(i)).map(m=>({role:m.role,content:m.content}));
+    const fits=()=>chosen.size<=16&&requestBytes({messages:materialize(),effort,instructions})<=50000;
+    if(!fits())return null;
+    for(let i=messages.length-2;i>=0&&chosen.size<16;i--){
+      if(chosen.has(i)||messages[i].role!=="assistant"||messages[i].content.length>20000)continue;
+      chosen.add(i);
+      if(!fits())chosen.delete(i);
+    }
+    const packed=materialize();
+    if(resolveHelperMode(packed)!==mode||missingHelperResult(packed))return null;
+    return packed;
   }
 
   // Use the same history projection before committing a question and on retry.
@@ -7461,6 +7463,296 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     "hi": "भाषा चुनी गई",
     "vi": "Đã chọn ngôn ngữ",
     "id": "Bahasa dipilih"
+  }
+}))dictionary[key]={...dictionary[key],...values};
+  // Release-facing availability, settings and tool discovery labels.
+  for(const [key,values] of Object.entries({
+  "Дневной лимит ИИ исчерпан. Попробуйте после его обновления.": {
+    "pt": "O limite diário de IA foi atingido. Tente novamente após a renovação.",
+    "es": "Se agotó el límite diario de IA. Inténtalo después de que se restablezca.",
+    "fr": "La limite quotidienne de l’IA est atteinte. Réessayez après sa réinitialisation.",
+    "ar": "تم بلوغ الحد اليومي للذكاء الاصطناعي. حاول مجددًا بعد تجديده.",
+    "zh": "AI 每日额度已用完。请在额度重置后重试。",
+    "ko": "AI 일일 한도에 도달했습니다. 한도가 갱신된 후 다시 시도하세요.",
+    "ja": "AI の1日の上限に達しました。更新後に再試行してください。",
+    "de": "Das tägliche KI-Limit ist erreicht. Versuche es nach der Erneuerung erneut.",
+    "it": "Il limite giornaliero dell’IA è esaurito. Riprova dopo il ripristino.",
+    "tr": "Günlük yapay zekâ sınırına ulaşıldı. Yenilendikten sonra tekrar deneyin.",
+    "pl": "Dzienny limit AI został wyczerpany. Spróbuj ponownie po jego odnowieniu.",
+    "hi": "एआई की दैनिक सीमा समाप्त हो गई है। रीसेट होने के बाद फिर प्रयास करें।",
+    "vi": "Đã hết hạn mức AI hằng ngày. Hãy thử lại sau khi hạn mức được làm mới.",
+    "id": "Batas harian AI telah habis. Coba lagi setelah batas diperbarui."
+  },
+  "Предпросмотр: настоящий GPT-OSS 120B ещё не подключён. Сообщения никуда не отправляются.": {
+    "pt": "Prévia: o GPT-OSS 120B real ainda não está conectado. As mensagens não são enviadas.",
+    "es": "Vista previa: GPT-OSS 120B aún no está conectado. No se envía ningún mensaje.",
+    "fr": "Aperçu : GPT-OSS 120B n’est pas encore connecté. Aucun message n’est envoyé.",
+    "ar": "معاينة: لم يُربط GPT-OSS 120B الحقيقي بعد. لا تُرسل الرسائل.",
+    "zh": "预览：尚未连接实际的 GPT-OSS 120B。消息不会发送。",
+    "ko": "미리 보기: 실제 GPT-OSS 120B가 아직 연결되지 않았습니다. 메시지는 전송되지 않습니다.",
+    "ja": "プレビュー：実際の GPT-OSS 120B は未接続です。メッセージは送信されません。",
+    "de": "Vorschau: Das echte GPT-OSS 120B ist noch nicht verbunden. Nachrichten werden nicht gesendet.",
+    "it": "Anteprima: GPT-OSS 120B non è ancora collegato. I messaggi non vengono inviati.",
+    "tr": "Önizleme: Gerçek GPT-OSS 120B henüz bağlı değil. Mesajlar gönderilmez.",
+    "pl": "Podgląd: GPT-OSS 120B nie jest jeszcze połączony. Wiadomości nie są wysyłane.",
+    "hi": "पूर्वावलोकन: वास्तविक GPT-OSS 120B अभी जुड़ा नहीं है। संदेश कहीं नहीं भेजे जाते।",
+    "vi": "Bản xem trước: GPT-OSS 120B thực chưa được kết nối. Tin nhắn không được gửi đi.",
+    "id": "Pratinjau: GPT-OSS 120B yang sebenarnya belum terhubung. Pesan tidak dikirim."
+  },
+  "GPT-OSS 120B доступен при наличии лимита Cloudflare.": {
+    "pt": "GPT-OSS 120B está disponível enquanto houver cota da Cloudflare.",
+    "es": "GPT-OSS 120B está disponible mientras quede cuota de Cloudflare.",
+    "fr": "GPT-OSS 120B est disponible tant que le quota Cloudflare le permet.",
+    "ar": "يتوفر GPT-OSS 120B ما دامت حصة Cloudflare متاحة.",
+    "zh": "Cloudflare 额度充足时可使用 GPT-OSS 120B。",
+    "ko": "Cloudflare 할당량이 남아 있으면 GPT-OSS 120B를 사용할 수 있습니다.",
+    "ja": "Cloudflare の利用枠が残っている間は GPT-OSS 120B を利用できます。",
+    "de": "GPT-OSS 120B ist verfügbar, solange Cloudflare-Kontingent vorhanden ist.",
+    "it": "GPT-OSS 120B è disponibile finché resta quota Cloudflare.",
+    "tr": "Cloudflare kotası olduğu sürece GPT-OSS 120B kullanılabilir.",
+    "pl": "GPT-OSS 120B jest dostępny, dopóki pozostaje limit Cloudflare.",
+    "hi": "Cloudflare का कोटा उपलब्ध होने तक GPT-OSS 120B उपलब्ध है।",
+    "vi": "GPT-OSS 120B khả dụng khi còn hạn mức Cloudflare.",
+    "id": "GPT-OSS 120B tersedia selama kuota Cloudflare masih ada."
+  },
+  "Светлая или тёмная тема": {
+    "pt": "Tema claro ou escuro",
+    "es": "Tema claro u oscuro",
+    "fr": "Thème clair ou sombre",
+    "ar": "مظهر فاتح أو داكن",
+    "zh": "浅色或深色主题",
+    "ko": "밝은 또는 어두운 테마",
+    "ja": "ライトまたはダークテーマ",
+    "de": "Helles oder dunkles Design",
+    "it": "Tema chiaro o scuro",
+    "tr": "Açık veya koyu tema",
+    "pl": "Jasny lub ciemny motyw",
+    "hi": "हल्की या गहरी थीम",
+    "vi": "Giao diện sáng hoặc tối",
+    "id": "Tema terang atau gelap"
+  },
+  "Как ИИ должен отвечать именно вам": {
+    "pt": "Como a IA deve responder a você",
+    "es": "Cómo debe responderte la IA",
+    "fr": "Comment l’IA doit vous répondre",
+    "ar": "كيف يجب أن يجيبك الذكاء الاصطناعي",
+    "zh": "AI 应如何回复您",
+    "ko": "AI가 나에게 응답하는 방식",
+    "ja": "AI にどのように答えてほしいか",
+    "de": "Wie die KI dir antworten soll",
+    "it": "Come deve risponderti l’IA",
+    "tr": "Yapay zekâ size nasıl yanıt vermeli",
+    "pl": "Jak AI ma ci odpowiadać",
+    "hi": "एआई आपको कैसे जवाब दे",
+    "vi": "AI nên trả lời bạn như thế nào",
+    "id": "Bagaimana AI seharusnya menjawab Anda"
+  },
+  "Текстовый ИИ": {
+    "pt": "IA de texto",
+    "es": "IA de texto",
+    "fr": "IA textuelle",
+    "zh": "文本 AI",
+    "ko": "텍스트 AI",
+    "ja": "テキスト AI",
+    "de": "Text-KI",
+    "it": "IA testuale",
+    "tr": "Metin yapay zekâsı",
+    "pl": "Tekstowa AI",
+    "hi": "पाठ एआई",
+    "vi": "AI văn bản",
+    "id": "AI teks"
+  },
+  "Ничего не найдено": {
+    "pt": "Nenhum resultado encontrado",
+    "es": "No se encontró nada",
+    "fr": "Aucun résultat",
+    "ar": "لم يُعثر على نتائج",
+    "zh": "未找到结果",
+    "ko": "검색 결과가 없습니다",
+    "ja": "見つかりませんでした",
+    "de": "Keine Ergebnisse gefunden",
+    "it": "Nessun risultato trovato",
+    "tr": "Sonuç bulunamadı",
+    "pl": "Nie znaleziono wyników",
+    "hi": "कुछ नहीं मिला",
+    "vi": "Không tìm thấy kết quả",
+    "id": "Tidak ada hasil"
+  },
+  "Совпадений не найдено": {
+    "pt": "Nenhuma correspondência",
+    "es": "No se encontraron coincidencias",
+    "fr": "Aucune correspondance",
+    "ar": "لم يُعثر على تطابق",
+    "zh": "未找到匹配项",
+    "ko": "일치하는 결과가 없습니다",
+    "ja": "一致する結果はありません",
+    "de": "Keine Übereinstimmungen",
+    "it": "Nessuna corrispondenza",
+    "tr": "Eşleşme bulunamadı",
+    "pl": "Nie znaleziono dopasowań",
+    "hi": "कोई मिलान नहीं मिला",
+    "vi": "Không tìm thấy kết quả phù hợp",
+    "id": "Tidak ditemukan kecocokan"
+  },
+  "Настройки и дополнительные возможности": {
+    "pt": "Configurações e recursos adicionais",
+    "es": "Ajustes y funciones adicionales",
+    "fr": "Paramètres et fonctionnalités supplémentaires",
+    "ar": "الإعدادات والميزات الإضافية",
+    "zh": "设置和其他功能",
+    "ko": "설정 및 추가 기능",
+    "ja": "設定と追加機能",
+    "de": "Einstellungen und Zusatzfunktionen",
+    "it": "Impostazioni e funzionalità aggiuntive",
+    "tr": "Ayarlar ve ek özellikler",
+    "pl": "Ustawienia i dodatkowe funkcje",
+    "hi": "सेटिंग्स और अतिरिक्त सुविधाएँ",
+    "vi": "Cài đặt và tính năng bổ sung",
+    "id": "Pengaturan dan fitur tambahan"
+  },
+  "Интеллектуальные возможности": {
+    "pt": "Recursos de IA",
+    "es": "Funciones de IA",
+    "fr": "Fonctionnalités d’IA",
+    "ar": "ميزات الذكاء الاصطناعي",
+    "zh": "AI 功能",
+    "ko": "AI 기능",
+    "ja": "AI 機能",
+    "de": "KI-Funktionen",
+    "it": "Funzionalità IA",
+    "tr": "Yapay zekâ özellikleri",
+    "pl": "Funkcje AI",
+    "hi": "एआई की सुविधाएँ",
+    "vi": "Tính năng AI",
+    "id": "Fitur AI"
+  },
+  "Частично": {
+    "pt": "Parcialmente",
+    "es": "Parcialmente",
+    "fr": "Partiellement",
+    "ar": "جزئيًا",
+    "zh": "部分可用",
+    "ko": "부분 지원",
+    "ja": "一部対応",
+    "de": "Teilweise",
+    "it": "Parzialmente",
+    "tr": "Kısmen",
+    "pl": "Częściowo",
+    "hi": "आंशिक",
+    "vi": "Một phần",
+    "id": "Sebagian"
+  },
+  "В плане": {
+    "pt": "Planejado",
+    "es": "Planificado",
+    "fr": "Prévu",
+    "ar": "مخطط له",
+    "zh": "计划中",
+    "ko": "계획 중",
+    "ja": "計画中",
+    "de": "Geplant",
+    "it": "Pianificato",
+    "tr": "Planlandı",
+    "pl": "W planach",
+    "hi": "योजनाबद्ध",
+    "vi": "Đã lên kế hoạch",
+    "id": "Direncanakan"
+  },
+  "Работает": {
+    "pt": "Funciona",
+    "es": "Funciona",
+    "fr": "Fonctionne",
+    "ar": "يعمل",
+    "zh": "可用",
+    "ko": "작동함",
+    "ja": "利用可能",
+    "de": "Funktioniert",
+    "it": "Funziona",
+    "tr": "Çalışıyor",
+    "pl": "Działa",
+    "hi": "कार्यरत",
+    "vi": "Đang hoạt động",
+    "id": "Berfungsi"
+  },
+  "Готово": {
+    "pt": "Concluído",
+    "es": "Listo",
+    "fr": "Terminé",
+    "ar": "تم",
+    "zh": "完成",
+    "ko": "완료",
+    "ja": "完了",
+    "de": "Fertig",
+    "it": "Fatto",
+    "tr": "Tamam",
+    "pl": "Gotowe",
+    "hi": "पूर्ण",
+    "vi": "Hoàn tất",
+    "id": "Selesai"
+  },
+  "Понятно": {
+    "pt": "Entendi",
+    "es": "Entendido",
+    "fr": "Compris",
+    "ar": "حسنًا",
+    "zh": "知道了",
+    "ko": "알겠습니다",
+    "ja": "了解",
+    "de": "Verstanden",
+    "it": "Capito",
+    "tr": "Anladım",
+    "pl": "Rozumiem",
+    "hi": "समझ गया",
+    "vi": "Đã hiểu",
+    "id": "Mengerti"
+  },
+  "Инструменты Kaz AI": {
+    "pt": "Ferramentas do Kaz AI",
+    "es": "Herramientas de Kaz AI",
+    "fr": "Outils Kaz AI",
+    "ar": "أدوات Kaz AI",
+    "zh": "Kaz AI 工具",
+    "ko": "Kaz AI 도구",
+    "ja": "Kaz AI ツール",
+    "de": "Kaz AI-Werkzeuge",
+    "it": "Strumenti Kaz AI",
+    "tr": "Kaz AI araçları",
+    "pl": "Narzędzia Kaz AI",
+    "hi": "Kaz AI उपकरण",
+    "vi": "Công cụ Kaz AI",
+    "id": "Alat Kaz AI"
+  },
+  "Помощь пользователям": {
+    "pt": "Ajuda ao usuário",
+    "es": "Ayuda para usuarios",
+    "fr": "Aide aux utilisateurs",
+    "ar": "مساعدة المستخدمين",
+    "zh": "用户帮助",
+    "ko": "사용자 도움말",
+    "ja": "ユーザーヘルプ",
+    "de": "Benutzerhilfe",
+    "it": "Aiuto per gli utenti",
+    "tr": "Kullanıcı yardımı",
+    "pl": "Pomoc dla użytkowników",
+    "hi": "उपयोगकर्ता सहायता",
+    "vi": "Trợ giúp người dùng",
+    "id": "Bantuan pengguna"
+  },
+  "Добавить файл или изображение": {
+    "pt": "Adicionar arquivo ou imagem",
+    "es": "Añadir archivo o imagen",
+    "fr": "Ajouter un fichier ou une image",
+    "ar": "إضافة ملف أو صورة",
+    "zh": "添加文件或图片",
+    "ko": "파일 또는 이미지 추가",
+    "ja": "ファイルまたは画像を追加",
+    "de": "Datei oder Bild hinzufügen",
+    "it": "Aggiungi file o immagine",
+    "tr": "Dosya veya görsel ekle",
+    "pl": "Dodaj plik lub obraz",
+    "hi": "फ़ाइल या चित्र जोड़ें",
+    "vi": "Thêm tệp hoặc hình ảnh",
+    "id": "Tambahkan file atau gambar"
   }
 }))dictionary[key]={...dictionary[key],...values};
   const selectors=[

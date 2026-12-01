@@ -150,7 +150,7 @@
     const refreshCopy=()=>{button.textContent=copyLabels()[copyState];button.setAttribute("aria-label",copyLabels()[copyState])};
     button.refreshCopyLabel=refreshCopy;
     refreshCopy();
-    const canCopy=()=>section.isConnected&&(typeof options.canCopy!=="function"||options.canCopy());
+    const canCopy=()=>button.isConnected&&section.contains(button)&&(typeof options.canCopy!=="function"||options.canCopy());
     button.addEventListener("click",async()=>{
       if(copyPending||!canCopy())return;
       if(!navigator.clipboard?.writeText){copyState=2;refreshCopy();return}
@@ -165,7 +165,7 @@
       save.type="button";save.dataset.formatLabel="Скачать код";
       save.textContent=window.KazI18n?.translate?.("Скачать код")||"Скачать код";
       const index=++options.codeIndex;
-      save.addEventListener("click",()=>options.downloadCode(lang,value,index));
+      save.addEventListener("click",()=>{if(save.isConnected&&section.contains(save)&&(typeof options.canCopy!=="function"||options.canCopy()))options.downloadCode(lang,value,index)});
       bar.append(save);
     }
     section.append(bar);

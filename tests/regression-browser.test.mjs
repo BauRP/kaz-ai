@@ -4214,3 +4214,74 @@ test('text file reading state follows locale and is cleared when typing supersed
     }
   });
 });
+
+test('appearance preferences synchronize between tabs without copying private drafts or writing back',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    await page.context().route('https://kaz-ai.test/**',route=>route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.goto('https://kaz-ai.test/');
+    const other=await page.context().newPage();
+    try{
+      await other.goto('https://kaz-ai.test/');
+      await other.locator('#messageInput').fill('Independent draft');
+      await other.locator('#messageInput').focus();
+      await other.evaluate(()=>{
+        const set=Storage.prototype.setItem;window.__appearanceWrites=0;
+        Storage.prototype.setItem=function(key,value){if(key==='kaz-ai-internal-settings-v1'||key==='kaz-ai-font-size-v1')window.__appearanceWrites++;return set.call(this,key,value)};
+      });
+      await page.locator('#mainNavigation [data-screen="settings"]').click();
+      await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();
+      await page.locator('input[name="innerMode"][value="light"]').check();
+      await page.locator('#innerTheme').selectOption('ocean');
+      await page.evaluate(()=>selectFont('large',true));
+      await other.waitForFunction(()=>document.body.classList.contains('light')&&document.body.classList.contains('font-large')&&document.body.dataset.kazTheme==='ocean');
+      assert.equal(await other.locator('#messageInput').inputValue(),'Independent draft');
+      assert.equal(await other.locator('#messageInput').evaluate(el=>document.activeElement===el),true);
+      assert.equal(await other.evaluate(()=>window.__appearanceWrites),0);
+      await page.locator('[data-is-action="reset-appearance"]').click();
+      await other.waitForFunction(()=>!document.body.classList.contains('light')&&document.body.dataset.kazTheme==='kaz');
+      assert.equal(await other.locator('#messageInput').inputValue(),'Independent draft');
+      assert.equal(await other.evaluate(()=>window.__appearanceWrites),0);
+    }finally{await other.close()}
+  });
+});
+
+test('font changes preserve a reader position and bottom-following mode in a long conversation',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    await page.route('https://kaz-ai.test/**',route=>new URL(route.request().url()).pathname==='/api/chat'?route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:Array.from({length:100},(_,i)=>'Paragraph '+(i+1)+': This is a long answer with enough words to wrap on a narrow display.').join('\n\n')})}):route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('Long question');await page.locator('#sendButton').click();
+    await page.locator('#chatMessages [data-session="retry-answer"]').waitFor();
+    const result=await page.evaluate(()=>{
+      const area=document.querySelector('#mainContent');area.scrollTop=area.scrollHeight/3;
+      const before=window.KazSession.captureTextLayout();
+      selectFont('large',true);
+      const after=window.KazSession.captureTextLayout();
+      const same=before.bubble===after.bubble&&Math.abs(before.fraction-after.fraction)<.03;
+      area.scrollTop=area.scrollHeight;selectFont('small',true);
+      return {same,bottom:area.scrollHeight-area.scrollTop-area.clientHeight<3};
+    });
+    assert.deepEqual(result,{same:true,bottom:true});
+  });
+});
+
+test('rejected personal-instruction paste cannot silently apply the old draft; restore acknowledges it',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    const tool=page.locator('#toolGroups [data-feature="tool-40"]');await tool.click();
+    const area=page.locator('#sessionBody textarea'),save=page.locator('#sessionBody [data-session="dialog-save"]');
+    await area.fill('Applied');await save.click();await tool.click();
+    await area.evaluate(el=>{
+      const clipboard=new DataTransfer();clipboard.setData('text/plain','x'.repeat(2001));
+      el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:clipboard}));
+    });
+    await save.click();assert.equal(await area.isVisible(),true);assert.equal(await area.inputValue(),'Applied');
+    await page.evaluate(()=>selectLanguage('en',true));
+    assert.equal(await page.locator('#sessionInstructionsError').isVisible(),true);
+    const label=await page.evaluate(()=>window.KazI18n.translate('Восстановить применённые инструкции'));
+    await page.locator('#sessionBody button').filter({hasText:label}).click();
+    assert.equal(await page.locator('#sessionInstructionsError').isVisible(),false);
+    await save.click();assert.equal(await area.isVisible(),false);
+  });
+});

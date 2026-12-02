@@ -702,6 +702,28 @@
     });
     const area=$("#mainContent");if(area)observer.observe(area);
   }
+  // Retain the reader's current message when fonts change, or follow the bottom if already there.
+  function captureTextLayout(){
+    const chat=selected(),area=$("#mainContent");
+    if(state.screen!=="chat"||!chat||!area)return null;
+    const top=area.getBoundingClientRect().top;
+    const following=area.scrollHeight-area.scrollTop-area.clientHeight<130;
+    const bubble=Array.from($("#chatMessages").children).find(el=>el.getBoundingClientRect().bottom>top);
+    const rect=bubble?.getBoundingClientRect();
+    return {chat,following,bubble,top:area.scrollTop,offset:rect?rect.top-top:0,
+      fraction:rect&&rect.top<top&&rect.height>0?Math.min(1,(top-rect.top)/rect.height):0};
+  }
+  function refreshTextLayout(position){
+    updateLongPromptButtons();
+    const area=$("#mainContent");
+    if(!position||!area||state.screen!=="chat"||selected()!==position.chat)return;
+    if(position.following){area.scrollTop=area.scrollHeight;return}
+    if(position.bubble?.isConnected&&$("#chatMessages").contains(position.bubble)){
+      const rect=position.bubble.getBoundingClientRect(),top=area.getBoundingClientRect().top;
+      const offset=position.offset<0?-position.fraction*rect.height:position.offset;
+      area.scrollTop+=rect.top-top-offset;
+    }else area.scrollTop=position.top;
+  }
   function scrollChatToBottom(){
     const area=$("#mainContent");
     if(!area||state.screen!=="chat")return;
@@ -1893,7 +1915,7 @@
       renderSessionProjects();renderHistory();
     });return}
     if(["download-answer","copy-answer","rate-up","rate-down","retry-answer"].includes(action)&&details.trigger){
-      if(state.screen!=="chat"||!$("#chatMessages").contains(details.trigger)||details.trigger.dataset.id!==id)return;
+      if(state.screen!=="chat"||!details.trigger.isConnected||details.trigger.hidden||details.trigger.disabled||!details.trigger.getClientRects().length||!$("#chatMessages").contains(details.trigger)||details.trigger.dataset.id!==id)return;
     }
     if(action==="download-answer"){
       const conversation=selected();
@@ -1925,8 +1947,6 @@
     }
     if(action==="rate-up"||action==="rate-down"||action==="retry-answer"){
       const c=selected(),index=c?.messages.findIndex(m=>m.id===id)??-1;
-      // A hidden or stale DOM control must not change a vote or start a new request.
-      if(details.trigger&&(!details.trigger.isConnected||details.trigger.hidden||details.trigger.disabled||state.screen!=="chat"||!details.trigger.getClientRects().length||!$("#chatMessages").contains(details.trigger)))return;
       if(index<0)return;
       const m=c.messages[index];
       if(action==="retry-answer"){
@@ -1956,11 +1976,11 @@
 
     }
     if(action==="stop"){
-      if(details.trigger&&(state.screen!=="chat"||details.trigger!==$("#sessionStop")||details.trigger.hidden||!details.trigger.isConnected))return;
+      if(details.trigger&&(state.screen!=="chat"||details.trigger!==$("#sessionStop")||details.trigger.hidden||details.trigger.disabled||!details.trigger.isConnected||!details.trigger.getClientRects().length))return;
       stopActiveRequest();return
     }
     if(action==="retry-request"){
-      if(details.trigger&&(state.screen!=="chat"||details.trigger!==$("#sessionRetry")||!details.trigger.isConnected||!statusRetryable||details.trigger.hidden||details.trigger.disabled))return;
+      if(details.trigger&&(state.screen!=="chat"||details.trigger!==$("#sessionRetry")||!details.trigger.isConnected||!statusRetryable||details.trigger.hidden||details.trigger.disabled||!details.trigger.getClientRects().length))return;
       if(composerComposing){$("#messageInput").focus();return}
       if(abort){notify("Дождитесь завершения текущего запроса.");return}
       const fromRetryButton=document.activeElement?.id==="sessionRetry"||details.trigger?.id==="sessionRetry";
@@ -2032,14 +2052,14 @@
           return !invalid;
         };
         let rejectedPaste=false;
-        protectTextPaste(area,()=>{rejectedPaste=true;error.hidden=false;error.textContent=uiText("Личные инструкции не должны превышать 2000 символов.")});
+        protectTextPaste(area,()=>{rejectedPaste=true;error.hidden=false;error.textContent=uiText("Личные инструкции не должны превышать 2000 символов.");refreshRestore()});
         area.addEventListener("input",()=>{rejectedPaste=false;validateInstructions()});
         validateInstructions();
         const restore=make("button","session-button");restore.type="button";
         let composing=false;
         const refreshRestore=()=>{
           restore.textContent=uiText("Восстановить применённые инструкции");
-          restore.disabled=composing||area.value===personalInstructions;
+          restore.disabled=composing||(area.value===personalInstructions&&!rejectedPaste);
         };
         area.addEventListener("input",refreshRestore);
         restore.addEventListener("click",()=>{
@@ -2055,8 +2075,8 @@
         area.addEventListener("compositionend",()=>{composing=false;save.disabled=false;refreshRestore();validateInstructions()});
         save.addEventListener("click",()=>{
           if(!area.isConnected||composing)return;
-          if(!validateInstructions()){
-            notify("Личные инструкции не должны превышать 2000 символов.");area.focus();return;
+          if(rejectedPaste||!validateInstructions()){
+            notify(uiText("Личные инструкции не должны превышать 2000 символов."));area.focus();return;
           }
           personalInstructions=area.value;
           instructionsDraft=null;refreshInstructionsSummary();
@@ -2657,7 +2677,7 @@
   window.KazSession={usageSnapshot:()=>({requestsAttempted,requestsSucceeded,requestsFailed,requestsStopped}),snapshot:()=>({
     threads:threads.map(c=>({id:c.id,title:c.title,messages:c.messages.length,pinned:c.pinned,temporary:c.temporary,projectId:c.projectId})),
     projects:projects.map(p=>({id:p.id,name:p.name})),active:current,draftCount:drafts.size
-  }),compute,sendMessage,refreshTextLayout:measureLongPrompts,refreshLocale:()=>{
+  }),compute,sendMessage,captureTextLayout,refreshTextLayout,refreshLocale:()=>{
     renderHistory();
     renderSessionProjects();
     // The Stop/Retry and temporary-chat controls are created after the

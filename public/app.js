@@ -239,8 +239,9 @@ function selectLanguage(value,quiet=false){
   const label=window.KazI18n?.translate?.("Язык интерфейса")||"Язык интерфейса";
   if(!quiet)notify(label+": "+languages[value]);
 }
-function selectFont(value,quiet=false){
+function selectFont(value,quiet=false,external=false){
   if(!["small","normal","large"].includes(value))return;
+  const reading=window.KazSession?.captureTextLayout?.();
   document.body.classList.remove("font-small","font-large");
   if(value!=="normal")document.body.classList.add("font-"+value);
   $("#fontLabel").textContent={small:"Компактный",normal:"Обычный",large:"Крупный"}[value];
@@ -249,15 +250,23 @@ function selectFont(value,quiet=false){
     el.classList.toggle("selected",active);
     el.setAttribute("aria-pressed",String(active));
   });
-  restorePopoverFocus("fontMenu","fontToggle");
-  closePopovers();
-  try{localStorage.setItem("kaz-ai-font-size-v1",value)}catch{}
+  if(!external){
+    restorePopoverFocus("fontMenu","fontToggle");
+    closePopovers();
+    try{localStorage.setItem("kaz-ai-font-size-v1",value)}catch{}
+  }
   // Recalculate the composer after the font changes; old inline height may clip
   // enlarged text until the visitor types another character.
   resizeInput();
-  window.KazSession?.refreshTextLayout?.();
+  window.KazSession?.refreshTextLayout?.(reading);
   if(!quiet)notify(window.KazI18n?.translate?.("Выбран размер текста для предпросмотра.")||"Выбран размер текста для предпросмотра.");
 }
+// Synchronize the existing font preference without writing it back or stealing focus.
+window.addEventListener("storage",event=>{
+  if(event.key!=="kaz-ai-font-size-v1")return;
+  try{if(event.storageArea!==localStorage||localStorage.getItem(event.key)!==event.newValue)return}catch{return}
+  selectFont(event.newValue??"normal",true,true);
+});
 function openGoogle(){
   state.dialogTrigger=document.activeElement;
   closePopovers();

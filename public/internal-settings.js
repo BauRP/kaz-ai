@@ -443,20 +443,25 @@
   const preset=Object.fromEntries(themePresets.map(([key,name,accent,bg,fg])=>[key,{name,accent,bg,fg}]));
   const defaultPrefs=()=>({language:"auto",mode:"dark",theme:"kaz",accent:null,bg:null,fg:null,
     notifications:{completed:false,failed:false,news:false,security:false}});
-  let prefs=defaultPrefs(),themeWatch=null,dialogOpener=null,active="general",languageChangeInside=false;
-  try{
-    const stored=JSON.parse(localStorage.getItem("kaz-ai-internal-settings-v1")||"null");
-    if(stored&&typeof stored==="object"){
-      if(stored.language==="auto"||codes.has(stored.language))prefs.language=stored.language;
-      if(["system","light","dark"].includes(stored.mode))prefs.mode=stored.mode;
-      if(typeof stored.theme==="string"&&Object.prototype.hasOwnProperty.call(preset,stored.theme))prefs.theme=stored.theme;
-      for(const k of ["accent","bg","fg"])if(typeof stored[k]==="string"&&/^#[0-9a-fA-F]{6}$/.test(stored[k]))prefs[k]=stored[k];
+  const PREF_KEY="kaz-ai-internal-settings-v1";
+  const parsePrefs=raw=>{
+    const result=defaultPrefs();
+    let stored;
+    try{stored=JSON.parse(raw||"null")}catch{return result}
+    if(stored&&typeof stored==="object"&&!Array.isArray(stored)){
+      if(stored.language==="auto"||codes.has(stored.language))result.language=stored.language;
+      if(["system","light","dark"].includes(stored.mode))result.mode=stored.mode;
+      if(typeof stored.theme==="string"&&Object.prototype.hasOwnProperty.call(preset,stored.theme))result.theme=stored.theme;
+      for(const k of ["accent","bg","fg"])if(typeof stored[k]==="string"&&/^#[0-9a-fA-F]{6}$/.test(stored[k]))result[k]=stored[k];
       if(stored.notifications&&typeof stored.notifications==="object")
-        for(const key of Object.keys(prefs.notifications))
-          prefs.notifications[key]=stored.notifications[key]===true;
+        for(const key of Object.keys(result.notifications))
+          result.notifications[key]=stored.notifications[key]===true;
     }
-  }catch{}
-  const save=()=>{try{localStorage.setItem("kaz-ai-internal-settings-v1",JSON.stringify(prefs))}catch{}};
+    return result;
+  };
+  let prefs=defaultPrefs(),themeWatch=null,dialogOpener=null,active="general",languageChangeInside=false;
+  try{prefs=parsePrefs(localStorage.getItem(PREF_KEY))}catch{}
+  const save=()=>{try{localStorage.setItem(PREF_KEY,JSON.stringify(prefs))}catch{}};
   const resolveLanguage=()=>{
     if(prefs.language!=="auto")return prefs.language;
     // Follow the first supported browser preference, not just its first entry.
@@ -566,7 +571,7 @@
     cancel:["Отменить подписку","Активной подписки Kaz AI нет. Кнопка подготовлена для будущей системы оплаты, отменять пока нечего."],
     delete:["Удалить учётную запись","Сервис аккаунтов ещё не подключён. Поэтому удалять нечего. Мы не выдаём демонстрацию за настоящее удаление."]
   };
-  const applyAppearance=()=>{
+  const applyAppearance=(persist=true)=>{
     const isLight=prefs.mode==="light"||(prefs.mode==="system"&&typeof matchMedia==="function"&&matchMedia("(prefers-color-scheme: light)").matches);
     if(typeof state!=="undefined"&&state.light!==isLight&&typeof toggleTheme==="function")toggleTheme(true);
     const color=preset[prefs.theme],bg=prefs.bg||(isLight?"#edf4fb":color.bg),fg=prefs.fg||(isLight?"#11273d":color.fg);
@@ -589,7 +594,7 @@
     qs("#innerTheme").value=prefs.theme;
     const radio=qs('input[name="innerMode"][value="'+prefs.mode+'"]');
     if(radio)radio.checked=true;
-    save();
+    if(persist)save();
   };
   const refreshLabels=()=>{
     const lang=resolveLanguage(),translated=labels[lang]||labels.en;
@@ -618,14 +623,13 @@
     qs("#internalSettingsRoot").dir="ltr";
     refreshBodyCopy();
   };
-  const chooseLanguage=(v,quiet=false)=>{
+  const chooseLanguage=(v,quiet=false,persist=true)=>{
     if(v!=="auto"&&!codes.has(v))return;
-    prefs.language=v;save();
+    prefs.language=v;if(persist)save();
     const value=resolveLanguage();
     if(typeof selectLanguage==="function"){
       languageChangeInside=true;
-      selectLanguage(value,quiet);
-      languageChangeInside=false;
+      try{selectLanguage(value,quiet)}finally{languageChangeInside=false}
     }
     refreshLabels();
     qs("#innerLanguage").value=prefs.language;
@@ -762,19 +766,28 @@
     });
     if(typeof matchMedia==="function"){
       themeWatch=matchMedia("(prefers-color-scheme: light)");
-      const onSystemTheme=()=>{if(prefs.mode==="system")applyAppearance()};
+      const onSystemTheme=()=>{if(prefs.mode==="system")applyAppearance(false)};
       if(typeof themeWatch.addEventListener==="function")themeWatch.addEventListener("change",onSystemTheme);
       else themeWatch.addListener?.(onSystemTheme);
     }
     showTab(active);
     refreshUsage();
-    applyAppearance();
+    applyAppearance(false);
     refreshLabels();
-    // Preserve existing default site language until the visitor explicitly
-    // selects an option, so original chat behaviour is not silently rewritten.
-    chooseLanguage(prefs.language,true);
+    // Passive initialization and OS changes never overwrite a newer preference in another tab.
+    chooseLanguage(prefs.language,true,false);
     window.addEventListener("languagechange",()=>{
-      if(prefs.language==="auto")chooseLanguage("auto",true);
+      if(prefs.language==="auto")chooseLanguage("auto",true,false);
+    });
+    window.addEventListener("storage",event=>{
+      if(event.key!==PREF_KEY)return;
+      try{if(event.storageArea!==localStorage||localStorage.getItem(PREF_KEY)!==event.newValue)return}catch{return}
+      const previousLanguage=prefs.language;
+      prefs=parsePrefs(event.newValue);
+      applyAppearance(false);
+      for(const el of qa("[data-is-notify]"))el.checked=prefs.notifications[el.dataset.isNotify];
+      if(previousLanguage!==prefs.language)chooseLanguage(prefs.language,true,false);
+      else{qs("#innerLanguage").value=prefs.language;refreshLabels()}
     });
   }
   window.KazInternalSettings={

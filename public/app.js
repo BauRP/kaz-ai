@@ -196,6 +196,7 @@ function selectReason(value,quiet=false,external=false){
     if(btn.dataset.reason!=="deep")btn.setAttribute("aria-pressed",String(active));
   });
   if(!external){restorePopoverFocus("reasonMenu","reasonToggle");closePopovers()}
+  window.KazSession?.refreshRequestBudget?.();
   if(quiet)return;
   const lang=window.KazI18n?.language||"ru";
   const label=window.KazI18n?.translate?.(REASONS[value].name)||REASONS[value].name;

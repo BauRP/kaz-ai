@@ -4490,3 +4490,35 @@ test('inline code, checklists and launch instructions retain exact text tool con
     }
   }
 });
+
+
+test('a rejected composer paste blocks accidental submission until the draft is edited',async()=>{
+  await withPage(async page=>{
+    const area=page.locator('#messageInput'),send=page.locator('#sendButton');await area.fill('Old draft');
+    await area.evaluate(el=>{const clipboard=new DataTransfer();clipboard.setData('text/plain','x'.repeat(8001));el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:clipboard}));});
+    assert.equal(await send.isDisabled(),true);assert.equal(await area.getAttribute('aria-invalid'),'true');
+    await area.press('Enter');assert.equal(await area.inputValue(),'Old draft');assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
+    await area.fill('Corrected draft');assert.equal(await send.isDisabled(),false);assert.equal(await area.getAttribute('aria-invalid'),null);
+    await send.click();assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);
+  });
+});
+test('open text helper updates request budget when reasoning preference changes',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();await page.locator('#toolGroups [data-feature="tool-23"]').click();
+    const area=page.locator('#sessionBody textarea');await area.fill('Example');
+    await page.evaluate(()=>selectReason('medium',true,true));const medium=Number(await page.locator('#sessionHelperBudget').getAttribute('data-bytes'));
+    await page.evaluate(()=>selectReason('low',true,true));assert.equal(Number(await page.locator('#sessionHelperBudget').getAttribute('data-bytes')),medium-3);assert.equal(await area.inputValue(),'Example');
+  });
+});
+test('line breaks, contents and change explanations retain exact text tool context',()=>{
+  const groups={"translation":["preserve the original line breaks","сохрани исходные переносы строк","бастапқы жол үзілімдерін сақта","preserve as quebras de linha originais","conserva los saltos de línea originales","conserve les sauts de ligne d’origine","حافظ على فواصل الأسطر الأصلية","保留原文的换行","원문의 줄바꿈을 유지해","原文の改行を維持して","behalte die ursprünglichen zeilenumbrüche bei","mantieni le interruzioni di riga originali","özgün satır sonlarını koru","zachowaj oryginalne podziały wierszy","मूल पंक्ति विराम बनाए रखो","giữ nguyên các ngắt dòng gốc","pertahankan jeda baris asli"],"document":["add a table of contents to the document","добавь оглавление в документ","құжатқа мазмұн қос","adicione um sumário ao documento","añade un índice al documento","ajoute une table des matières au document","أضف جدول محتويات إلى المستند","给文档添加目录","문서에 목차를 추가해","文書に目次を追加して","füge dem dokument ein inhaltsverzeichnis hinzu","aggiungi un indice al documento","belgeye içindekiler tablosu ekle","dodaj spis treści do dokumentu","दस्तावेज़ में विषयसूची जोड़ो","thêm mục lục vào tài liệu","tambahkan daftar isi pada dokumen"],"programming":["explain the changes to the code","объясни изменения в коде","кодтағы өзгерістерді түсіндір","explique as alterações no código","explica los cambios en el código","explique les modifications du code","اشرح التغييرات في الكود","解释代码中的改动","코드 변경 사항을 설명해","コードの変更点を説明して","erkläre die änderungen am code","spiega le modifiche al codice","koddaki değişiklikleri açıkla","wyjaśnij zmiany w kodzie","कोड में बदलाव समझाओ","giải thích các thay đổi trong mã","jelaskan perubahan pada kode"]},headers={translation:"Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",document:"Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",programming:"Help with programming. Ask for missing details. Explain simply and format code clearly. Task:"};
+  for(const [file,end] of [['public/session.js','function buildRequestHistory(messages'],['src/index.js','function auditKind(input)']]){
+    const src=readFileSync(file,'utf8'),lib=new Function(src.slice(src.indexOf('function isProgrammingHelper(question)'),src.indexOf(end))+'\nreturn {isHelperRevision,missingHelperResult,resolveHelperMode};')();
+    for(const [kind,edits] of Object.entries(groups))for(const edit of edits){
+      const t={role:'user',content:headers[kind]+'\n\nOriginal source'},u={role:'user',content:edit},a={role:'assistant',content:'Previous complete result'};
+      assert.equal(lib.isHelperRevision(edit,kind),true,edit);assert.equal(lib.isHelperRevision(edit+'!',kind),true,edit);assert.equal(lib.isHelperRevision(edit+' unrelated',kind),false,edit);
+      for(const other of Object.keys(headers).filter(k=>k!==kind))assert.equal(lib.isHelperRevision(edit,other),false,edit);
+      assert.equal(lib.missingHelperResult([t,u]),true,edit);assert.equal(lib.missingHelperResult([t,a,u]),false,edit);assert.equal(lib.resolveHelperMode([t,a,u]),kind,edit);
+    }
+  }
+});

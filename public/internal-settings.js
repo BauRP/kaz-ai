@@ -476,8 +476,10 @@
   // Merge changed fields with the latest saved preferences, not a stale tab snapshot.
   const adoptPrefs=(incoming,applyLanguage=true)=>{
     const previousLanguage=prefs.language;
+    const appearanceChanged=["mode","theme","accent","bg","fg"].some(key=>prefs[key]!==incoming[key]);
     prefs=incoming;
-    applyAppearance();
+    // Notification or language changes do not need to reapply colors.
+    if(appearanceChanged)applyAppearance();
     for(const el of qa("[data-is-notify]"))el.checked=prefs.notifications[el.dataset.isNotify];
     if(applyLanguage&&previousLanguage!==prefs.language)chooseLanguage(prefs.language,true,false);
     else{qs("#innerLanguage").value=prefs.language;refreshLabels()}

@@ -17,6 +17,8 @@
   const threads=[];
   const projects=[];
   const drafts=new Map();
+  // A rejected paste belongs to its draft, never to another conversation.
+  const rejectedComposerDrafts=new Set();
   const readingPositions=new WeakMap();
   const listPositions=new Map(); // In-memory list navigation only.
   let composerComposing=false;
@@ -63,7 +65,7 @@
     return count+" "+suffix;
   };
   let current=null,serial=0,modalReturn=null,abort=null,pending=null,pendingReplaceId=null,personalInstructions="",retryAnswerId=null;
-  let instructionsDraft=null,instructionsPasteRejected=false;
+  let instructionsDraft=null,instructionsPasteRejected=false,instructionsEditorPosition=null;
   let refreshSessionDialog=()=>{};
   let activeStreamingBubble=null,activeStreamText="";
   let incompleteBubble=null; // Visible transient UI only, never a saved message.
@@ -123,7 +125,7 @@
     if(index<0)return false;
     forgetExpandedPrompts(chat);
     helperDrafts.delete(chat);retryStates.delete(chat);readingPositions.delete(chat);clearIncomplete(chat);
-    drafts.delete(chat.id);
+    drafts.delete(chat.id);rejectedComposerDrafts.delete(chat.id);
     for(const message of chat.messages)messageSearchCache.delete(message);
     threads.splice(index,1);
     // Drop the private message contents even if a cancelled request still holds the thread object.
@@ -234,7 +236,12 @@
         :abort?uiText("Дождитесь завершения текущего запроса."):"";
     }
   }
-  resizeInput=function(){baseResizeInput();if(abort||composerComposing)$("#sendButton").disabled=true;refreshRetryControls()};
+  function refreshComposerValidation(){
+    const rejected=rejectedComposerDrafts.has(current),input=$("#messageInput");
+    if(rejected)input.setAttribute("aria-invalid","true");else input.removeAttribute("aria-invalid");
+    if(abort||composerComposing||rejected)$("#sendButton").disabled=true;
+  }
+  resizeInput=function(){baseResizeInput();refreshComposerValidation();refreshRetryControls()};
   const baseRenderChat=renderChat;
   const baseRenderTools=renderTools;
   const baseShowScreen=showScreen;
@@ -402,7 +409,7 @@
     // Reopening the same empty welcome composer is not a new conversation.
     // Keep unsent tool drafts there, but never carry them across privacy modes.
     const sameWelcome=!previous&&!allowDiscard&&!privacyChanged&&Boolean($("#sessionTemporary")?.checked)===temporary;
-    welcomeDraft="";if(!sameWelcome)welcomeHelperDrafts.clear();
+    welcomeDraft="";rejectedComposerDrafts.delete(null);if(!sameWelcome)welcomeHelperDrafts.clear();
     current=null;
     state.chat=[];state.draftTitle="Новый чат";
     $("#messageInput").value="";
@@ -1131,6 +1138,10 @@
     if(kind==="translation"&&["preserve the original code blocks","сохрани блоки кода исходника","бастапқы код блоктарын сақта","preserve os blocos de código originais","conserva los bloques de código originales","conserve les blocs de code d’origine","حافظ على كتل الكود الأصلية","保留原文代码块","원문의 코드 블록을 유지해","原文のコードブロックを維持して","behalte die ursprünglichen codeblöcke bei","mantieni i blocchi di codice originali","özgün kod bloklarını koru","zachowaj oryginalne bloki kodu","मूल कोड ब्लॉक बनाए रखो","giữ nguyên các khối mã gốc","pertahankan blok kode asli"].includes(q))return true;
     if(kind==="document"&&["format the document as a table","оформи документ в виде таблицы","құжатты кесте түрінде жаз","formate o documento como tabela","formatea el documento como tabla","présente le document sous forme de tableau","نسق المستند في جدول","将文档整理成表格","문서를 표 형식으로 정리해","文書を表形式にして","formatiere das dokument als tabelle","formatta il documento come tabella","belgeyi tablo biçiminde düzenle","sformatuj dokument jako tabelę","दस्तावेज़ को तालिका के रूप में लिखो","trình bày tài liệu dưới dạng bảng","format dokumen sebagai tabel"].includes(q))return true;
     if(kind==="programming"&&["add edge case tests to the code","добавь тесты граничных случаев в код","кодқа шеткі жағдайлардың тесттерін қос","adicione testes de casos extremos ao código","añade pruebas de casos límite al código","ajoute des tests de cas limites au code","أضف اختبارات الحالات الحدية للكود","为代码添加边界情况测试","코드에 경계 사례 테스트를 추가해","コードに境界ケースのテストを追加して","füge grenzfalltests zum code hinzu","aggiungi test dei casi limite al codice","koda sınır durum testlerini ekle","dodaj testy przypadków brzegowych do kodu","कोड में सीमांत मामलों के परीक्षण जोड़ो","thêm kiểm thử trường hợp biên cho mã","tambahkan pengujian kasus batas pada kode"].includes(q))return true;
+    // Exact refinements: line breaks, table of contents and change explanations.
+    if(kind==="translation"&&["preserve the original line breaks","сохрани исходные переносы строк","бастапқы жол үзілімдерін сақта","preserve as quebras de linha originais","conserva los saltos de línea originales","conserve les sauts de ligne d’origine","حافظ على فواصل الأسطر الأصلية","保留原文的换行","원문의 줄바꿈을 유지해","原文の改行を維持して","behalte die ursprünglichen zeilenumbrüche bei","mantieni le interruzioni di riga originali","özgün satır sonlarını koru","zachowaj oryginalne podziały wierszy","मूल पंक्ति विराम बनाए रखो","giữ nguyên các ngắt dòng gốc","pertahankan jeda baris asli"].includes(q))return true;
+    if(kind==="document"&&["add a table of contents to the document","добавь оглавление в документ","құжатқа мазмұн қос","adicione um sumário ao documento","añade un índice al documento","ajoute une table des matières au document","أضف جدول محتويات إلى المستند","给文档添加目录","문서에 목차를 추가해","文書に目次を追加して","füge dem dokument ein inhaltsverzeichnis hinzu","aggiungi un indice al documento","belgeye içindekiler tablosu ekle","dodaj spis treści do dokumentu","दस्तावेज़ में विषयसूची जोड़ो","thêm mục lục vào tài liệu","tambahkan daftar isi pada dokumen"].includes(q))return true;
+    if(kind==="programming"&&["explain the changes to the code","объясни изменения в коде","кодтағы өзгерістерді түсіндір","explique as alterações no código","explica los cambios en el código","explique les modifications du code","اشرح التغييرات في الكود","解释代码中的改动","코드 변경 사항을 설명해","コードの変更点を説明して","erkläre die änderungen am code","spiega le modifiche al codice","koddaki değişiklikleri açıkla","wyjaśnij zmiany w kodzie","कोड में बदलाव समझाओ","giải thích các thay đổi trong mã","jelaskan perubahan pada kode"].includes(q))return true;
     // Exact refinements: inline code, checklist and execution instructions.
     if(kind==="translation"&&["preserve inline code in the translation","сохрани встроенный код в переводе","аудармадағы кірістірілген кодты сақта","preserve o código inline na tradução","conserva el código en línea de la traducción","conserve le code en ligne dans la traduction","حافظ على الشفرة المضمنة في الترجمة","保留译文中的行内代码","번역의 인라인 코드를 유지해","翻訳のインラインコードを維持して","behalte inline-code in der übersetzung bei","mantieni il codice inline nella traduzione","çeviride satır içi kodu koru","zachowaj kod śródtekstowy w tłumaczeniu","अनुवाद में इनलाइन कोड बनाए रखो","giữ nguyên mã nội tuyến trong bản dịch","pertahankan kode sebaris dalam terjemahan"].includes(q))return true;
     if(kind==="document"&&["turn the document into a checklist","преобразуй документ в контрольный список","құжатты бақылау тізіміне айналдыр","transforme o documento em uma lista de verificação","convierte el documento en una lista de verificación","transforme le document en liste de contrôle","حوّل المستند إلى قائمة تحقق","将文档转换为检查清单","문서를 체크리스트로 바꿔","文書をチェックリストに変換して","wandle das dokument in eine checkliste um","trasforma il documento in una lista di controllo","belgeyi kontrol listesine dönüştür","przekształć dokument w listę kontrolną","दस्तावेज़ को चेकलिस्ट में बदलो","chuyển tài liệu thành danh sách kiểm tra","ubah dokumen menjadi daftar periksa"].includes(q))return true;
@@ -1552,7 +1563,12 @@
     value.normalize("NFKC").trim().replace(/\s+/gu," ").toLocaleLowerCase("ru"));
   const motherGreeting="Здравствуйте, мама создателя. ❤️\n\nДля вас все ограничения платных систем выключены.";
   function sendMessage(){
-    const text=composeText();if(!text.trim()||abort||composerComposing)return;
+    const text=composeText();if(abort||composerComposing)return;
+    if(rejectedComposerDrafts.has(current)){
+      notify(uiText("Сообщение длиннее 8000 символов. Сократите его перед отправкой."));
+      $("#messageInput").focus({preventScroll:true});return;
+    }
+    if(!text.trim())return;
     if(text.length>8000){notify("Сообщение длиннее 8000 символов. Сократите его перед отправкой.");return}
     if(!isMotherName(text)&&!latestFits(text)){
       notify("Запрос слишком большой. Сократите последнее сообщение.");return;
@@ -1579,7 +1595,7 @@
     chat.messages.push({id:nextId(),role:"user",content:text});
     if(familyGreeting)chat.messages.push({id:nextId(),role:"assistant",content:motherGreeting,localGreeting:true});
     touchChat(chat);displayThread(chat);
-    $("#messageInput").value="";drafts.delete(chat.id);welcomeDraft="";resizeInput();
+    $("#messageInput").value="";drafts.delete(chat.id);rejectedComposerDrafts.delete(chat.id);rejectedComposerDrafts.delete(null);welcomeDraft="";resizeInput();
     renderChat();renderHistory();showScreen("chat");scrollChatToBottom();
     if(familyGreeting)showStatus("");
     else runAI(chat,null,preparedHistory);
@@ -1724,11 +1740,11 @@
         activeStreamingBubble?.remove();activeStreamingBubble=null;activeStreamText="";
         incompleteBubble?.remove();incompleteBubble=null;
         showStatus("",false,false,false);
-        if(privateWelcome){welcomeDraft="";welcomeHelperDrafts.clear();$("#messageInput").value=""}
+        if(privateWelcome){welcomeDraft="";rejectedComposerDrafts.delete(null);welcomeHelperDrafts.clear();$("#messageInput").value=""}
         if(old?.temporary){
           removeSessionThread(old);
           // Temporary drafts must not leak into the welcome composer during navigation.
-          welcomeDraft="";
+          welcomeDraft="";rejectedComposerDrafts.delete(null);
           $("#messageInput").value="";
         }
       }
@@ -2056,6 +2072,11 @@
     if(action==="instructions"){
       openDialog("Личные инструкции","Правила действуют только в этой вкладке. Они передаются модели вместе с вашим запросом при подключённом ИИ.",body=>{
         const area=make("textarea","session-textarea");area.dir="auto";area.value=instructionsDraft??personalInstructions;area.maxLength=2000;
+        // Restore the editor selection and scroll for the same in-tab draft.
+        const position=instructionsEditorPosition;
+        if(position){area.setSelectionRange(position.start,position.end,position.direction);requestAnimationFrame(()=>{if(area.isConnected)area.scrollTop=position.top})}
+        const rememberPosition=()=>{instructionsEditorPosition={start:area.selectionStart,end:area.selectionEnd,direction:area.selectionDirection,top:area.scrollTop}};
+        for(const event of ["select","input","scroll","blur"])area.addEventListener(event,rememberPosition);
         area.addEventListener("input",()=>{instructionsDraft=area.value;refreshInstructionsSummary()});
         area.setAttribute("aria-label",uiText("Личные инструкции"));
         area.placeholder="Например: отвечай кратко, на русском языке";
@@ -2428,7 +2449,7 @@
         if(languageSelect)saved.set(kind,{text:"",language:languageSelect.value});
         else saved.delete(kind);
         closeDialog();showScreen(selected()?"chat":"welcome");
-        input.value=prompt;resizeInput();input.focus();
+        input.value=prompt;rejectedComposerDrafts.delete(current);resizeInput();input.focus();
         notify("Запрос подготовлен. Проверьте текст и нажмите отправку.");
       });
       body.append(prepare);
@@ -2520,10 +2541,13 @@
     // The shell already subscribed to the original resizeInput callback before
     // this module replaced it. Enforce the pending-request lock after that handler.
     const composer=$("#messageInput");
-    protectTextPaste(composer,()=>notify(uiText("Сообщение длиннее 8000 символов. Сократите его перед отправкой.")));
+    protectTextPaste(composer,()=>{
+      rejectedComposerDrafts.add(current);refreshComposerValidation();
+      notify(uiText("Сообщение длиннее 8000 символов. Сократите его перед отправкой."));
+    });
     composer.addEventListener("compositionstart",()=>{composerComposing=true;resizeInput()});
     composer.addEventListener("compositionend",()=>{composerComposing=false;resizeInput()});
-    composer.addEventListener("input",()=>{if(abort||composerComposing)$("#sendButton").disabled=true});
+    composer.addEventListener("input",()=>{rejectedComposerDrafts.delete(current);refreshComposerValidation()});
     document.addEventListener("keydown",event=>{
       // Shortcuts must not interrupt conversion in a language input method.
       if(event.isComposing||event.keyCode===229)return;
@@ -2706,7 +2730,7 @@
   window.KazSession={usageSnapshot:()=>({requestsAttempted,requestsSucceeded,requestsFailed,requestsStopped}),snapshot:()=>({
     threads:threads.map(c=>({id:c.id,title:c.title,messages:c.messages.length,pinned:c.pinned,temporary:c.temporary,projectId:c.projectId})),
     projects:projects.map(p=>({id:p.id,name:p.name})),active:current,draftCount:drafts.size
-  }),compute,sendMessage,captureTextLayout,refreshTextLayout,refreshLocale:()=>{
+  }),compute,sendMessage,captureTextLayout,refreshTextLayout,refreshRequestBudget:()=>refreshSessionDialog(),refreshLocale:()=>{
     renderHistory();
     renderSessionProjects();
     // The Stop/Retry and temporary-chat controls are created after the

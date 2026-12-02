@@ -2119,3 +2119,13 @@ test('explicit final response text recovers a missing suffix or rejects a confli
     assert.equal(calls.length,1);
   }
 });
+
+
+test('visible data or a second response envelope after terminal Responses completion is invalid',async()=>{
+  for(const late of [{type:'response.output_text.delta',delta:'Late'},{type:'response.completed',response:{status:'completed',output_text:'First'}}]){
+    const packets=[{type:'response.output_text.delta',delta:'First'},{type:'response.completed',response:{status:'completed',output_text:'First'}},late];
+    const {env,calls}=envWithAI(async()=>new ReadableStream({start(c){c.enqueue(new TextEncoder().encode(packets.map(p=>'data: '+JSON.stringify(p)+'\n\n').join('')+'data: [DONE]\n\n'));c.close()}}));
+    const body=await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),env)).text();
+    assert.match(body,/"code":"AI_STREAM_INVALID"/);assert.doesNotMatch(body,/event: done/);assert.equal(calls.length,1);
+  }
+});

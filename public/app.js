@@ -138,7 +138,14 @@ function showScreen(screen){if(!viewNames.includes(screen))return;
   else button.removeAttribute("aria-current");
 });closePopovers();setDrawer(false);if(screen!=="chat"&&screen!=="about")$("#statusBanner").hidden=true;$("#mainContent").scrollTop=0;window.KazI18n?.refresh()}
 function newChat(){state.chat=[];state.draftTitle="Новый чат";$("#statusBanner").hidden=true;renderChat();renderHistory();showScreen("welcome");$("#messageInput").value="";resizeInput();$("#messageInput").focus()}
-function resizeInput(){const input=$("#messageInput");input.style.height="auto";input.style.height=Math.min(input.scrollHeight,176)+"px";$("#sendButton").disabled=!input.value.trim()}
+function resizeInput(){
+  const input=$("#messageInput"),top=input.scrollTop;
+  const atEnd=input.scrollHeight-input.clientHeight-top<=2;
+  input.style.height="auto";input.style.height=Math.min(input.scrollHeight,176)+"px";
+  // Width changes and composer measurements must not reset a long draft.
+  input.scrollTop=atEnd?input.scrollHeight:top;
+  $("#sendButton").disabled=!input.value.trim();
+}
 function addChatMessage(role,content){const item={role,content};state.chat.push(item);renderChat();renderHistory();return item}
 function renderChat(){const target=$("#chatMessages");target.replaceChildren();for(const message of state.chat){const bubble=node("div","message message-"+message.role);if(message.role==="assistant"){const label=node("div","message-label");const mark=document.createElementNS("http://www.w3.org/2000/svg","svg");mark.setAttribute("class","brand-mark");mark.setAttribute("aria-hidden","true");const use=document.createElementNS("http://www.w3.org/2000/svg","use");use.setAttribute("href","#logo-mark");mark.append(use);label.append(mark,node("span","","Kaz AI"));bubble.append(label)}bubble.append(node("span","",message.content));target.append(bubble)}$("#mainContent").scrollTop=$("#mainContent").scrollHeight}
 function submitMessage(){if(window.KazSession?.sendMessage){window.KazSession.sendMessage();return}const input=$("#messageInput");const value=input.value.trim();if(!value)return;if(state.chat.length===0)state.draftTitle=value.slice(0,52);addChatMessage("user",value);input.value="";resizeInput();showScreen("chat");const banner=$("#statusBanner");banner.textContent="Оболочка готова. Ответ нейросети пока недоступен: GPT-OSS 120B подключим на следующем этапе.";banner.hidden=false;notify("Сообщение показано только в демо. На сервер ничего не отправлено.");$("#mainContent").scrollTop=$("#mainContent").scrollHeight}

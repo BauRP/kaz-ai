@@ -668,7 +668,7 @@
     }
   };
   const showTab=(name)=>{
-    if(!qs('[data-is-panel="'+name+'"]'))return;
+    if(!tabOrder.includes(name)||!qs('[data-is-panel="'+name+'"]'))return;
     active=name;
     if(name==="usage")refreshUsage();
     qa("[data-is-panel]").forEach(p=>p.hidden=p.dataset.isPanel!==name);
@@ -720,12 +720,15 @@
     if(typeof modal.showModal==="function")modal.showModal();else modal.hidden=false;
     qs("[data-is-dialog-close]",modal).focus();
   };
+  const finishDialog=()=>{
+    const opener=dialogOpener;
+    dialogKind=null;dialogOpener=null;
+    if(opener?.isConnected&&opener.getClientRects().length)opener.focus({preventScroll:true});
+  };
   const closeDialog=()=>{
     const dialog=qs("#innerSettingsDialog");
     if(dialog.open)dialog.close();else dialog.hidden=true;
-    dialogKind=null;
-    if(dialogOpener?.isConnected)dialogOpener.focus();
-    dialogOpener=null;
+    finishDialog();
   };
   const showToast=(message)=>{
     if(typeof notify==="function")notify(message);
@@ -765,6 +768,8 @@
     document.body.append(dialog);
     dialog.addEventListener("click",event=>{if(event.target===dialog)closeDialog()});
     dialog.addEventListener("cancel",event=>{event.preventDefault();closeDialog()});
+    // Native or programmatic closure must clear stale dialog state too.
+    dialog.addEventListener("close",()=>{if(!dialog.open&&dialogKind)finishDialog()});
     dialog.addEventListener("click",event=>{if(event.target.closest("[data-is-dialog-close]"))closeDialog()});
     const language=qs("#innerLanguage");
     language.append(new Option(labels.ru[8],"auto"));
@@ -821,6 +826,7 @@
     refreshUsage,
     chooseLanguage,
     open:(panel="general")=>{
+      if(!tabOrder.includes(panel))return;
       if(typeof showScreen==="function")showScreen("settings");
       showTab(panel);
       qs('[data-is-tab="'+panel+'"]')?.focus();

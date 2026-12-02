@@ -1131,6 +1131,10 @@
     if(kind==="translation"&&["preserve the original code blocks","сохрани блоки кода исходника","бастапқы код блоктарын сақта","preserve os blocos de código originais","conserva los bloques de código originales","conserve les blocs de code d’origine","حافظ على كتل الكود الأصلية","保留原文代码块","원문의 코드 블록을 유지해","原文のコードブロックを維持して","behalte die ursprünglichen codeblöcke bei","mantieni i blocchi di codice originali","özgün kod bloklarını koru","zachowaj oryginalne bloki kodu","मूल कोड ब्लॉक बनाए रखो","giữ nguyên các khối mã gốc","pertahankan blok kode asli"].includes(q))return true;
     if(kind==="document"&&["format the document as a table","оформи документ в виде таблицы","құжатты кесте түрінде жаз","formate o documento como tabela","formatea el documento como tabla","présente le document sous forme de tableau","نسق المستند في جدول","将文档整理成表格","문서를 표 형식으로 정리해","文書を表形式にして","formatiere das dokument als tabelle","formatta il documento come tabella","belgeyi tablo biçiminde düzenle","sformatuj dokument jako tabelę","दस्तावेज़ को तालिका के रूप में लिखो","trình bày tài liệu dưới dạng bảng","format dokumen sebagai tabel"].includes(q))return true;
     if(kind==="programming"&&["add edge case tests to the code","добавь тесты граничных случаев в код","кодқа шеткі жағдайлардың тесттерін қос","adicione testes de casos extremos ao código","añade pruebas de casos límite al código","ajoute des tests de cas limites au code","أضف اختبارات الحالات الحدية للكود","为代码添加边界情况测试","코드에 경계 사례 테스트를 추가해","コードに境界ケースのテストを追加して","füge grenzfalltests zum code hinzu","aggiungi test dei casi limite al codice","koda sınır durum testlerini ekle","dodaj testy przypadków brzegowych do kodu","कोड में सीमांत मामलों के परीक्षण जोड़ो","thêm kiểm thử trường hợp biên cho mã","tambahkan pengujian kasus batas pada kode"].includes(q))return true;
+    // Exact refinements: inline code, checklist and execution instructions.
+    if(kind==="translation"&&["preserve inline code in the translation","сохрани встроенный код в переводе","аудармадағы кірістірілген кодты сақта","preserve o código inline na tradução","conserva el código en línea de la traducción","conserve le code en ligne dans la traduction","حافظ على الشفرة المضمنة في الترجمة","保留译文中的行内代码","번역의 인라인 코드를 유지해","翻訳のインラインコードを維持して","behalte inline-code in der übersetzung bei","mantieni il codice inline nella traduzione","çeviride satır içi kodu koru","zachowaj kod śródtekstowy w tłumaczeniu","अनुवाद में इनलाइन कोड बनाए रखो","giữ nguyên mã nội tuyến trong bản dịch","pertahankan kode sebaris dalam terjemahan"].includes(q))return true;
+    if(kind==="document"&&["turn the document into a checklist","преобразуй документ в контрольный список","құжатты бақылау тізіміне айналдыр","transforme o documento em uma lista de verificação","convierte el documento en una lista de verificación","transforme le document en liste de contrôle","حوّل المستند إلى قائمة تحقق","将文档转换为检查清单","문서를 체크리스트로 바꿔","文書をチェックリストに変換して","wandle das dokument in eine checkliste um","trasforma il documento in una lista di controllo","belgeyi kontrol listesine dönüştür","przekształć dokument w listę kontrolną","दस्तावेज़ को चेकलिस्ट में बदलो","chuyển tài liệu thành danh sách kiểm tra","ubah dokumen menjadi daftar periksa"].includes(q))return true;
+    if(kind==="programming"&&["add instructions to run the code","добавь инструкции запуска кода","кодты іске қосу нұсқауларын қос","adicione instruções para executar o código","añade instrucciones para ejecutar el código","ajoute des instructions pour exécuter le code","أضف تعليمات تشغيل الكود","添加代码运行说明","코드 실행 방법을 추가해","コードの実行手順を追加して","füge anweisungen zum ausführen des codes hinzu","aggiungi istruzioni per eseguire il codice","kodu çalıştırma talimatlarını ekle","dodaj instrukcje uruchomienia kodu","कोड चलाने के निर्देश जोड़ो","thêm hướng dẫn chạy mã","tambahkan petunjuk menjalankan kode"].includes(q))return true;
     // Exact refinements: markup, summary and dependency versions.
     if(kind==="translation"&&["preserve the original html tags","сохрани исходные html-теги","бастапқы html тегтерін сақта","preserve as tags html originais","conserva las etiquetas html originales","conserve les balises html d’origine","حافظ على وسوم html الأصلية","保留原文的 html 标签","원문의 html 태그를 유지해","原文の html タグを維持して","behalte die ursprünglichen html-tags bei","mantieni i tag html originali","özgün html etiketlerini koru","zachowaj oryginalne znaczniki html","मूल html टैग बनाए रखो","giữ nguyên các thẻ html gốc","pertahankan tag html asli"].includes(q))return true;
     if(kind==="document"&&["add an executive summary to the document","добавь краткое резюме в документ","құжатқа қысқаша түйін қос","adicione um resumo executivo ao documento","añade un resumen ejecutivo al documento","ajoute une synthèse au document","أضف ملخصًا تنفيذيًا إلى المستند","给文档添加执行摘要","문서에 요약을 추가해","文書に要約を追加して","füge dem dokument eine kurzfassung hinzu","aggiungi una sintesi al documento","belgeye yönetici özeti ekle","dodaj streszczenie do dokumentu","दस्तावेज़ में संक्षिप्त सारांश जोड़ो","thêm bản tóm tắt vào tài liệu","tambahkan ringkasan eksekutif pada dokumen"].includes(q))return true;
@@ -2178,16 +2182,17 @@
       body.append(field);const updateFieldCount=appendLengthCounter(body,field);
       const fieldCount=body.querySelector(".session-length-count");fieldCount.id="sessionHelperLength";
       const privateMode=Boolean($("#sessionTemporary")?.checked);
+      let rejectedPaste=prior?.rejectedPaste===true;
       const stillOwnsDraft=()=>field.isConnected&&selected()===owner&&Boolean($("#sessionTemporary")?.checked)===privateMode;
       const remember=()=>{
-        if(stillOwnsDraft())saved.set(kind,{text:field.value,language:languageSelect?.value});
+        if(stillOwnsDraft())saved.set(kind,{text:field.value,language:languageSelect?.value,rejectedPaste});
       };
-      field.addEventListener("input",remember);
+      field.addEventListener("input",()=>{rejectedPaste=false;remember()});
       languageSelect?.addEventListener("change",remember);
       // Clear only this tool draft, with a reversible action until the dialog closes.
       let clearedText=null,composing=false;
       const clear=make("button","session-button");clear.type="button";
-      const updateClear=()=>{clear.textContent=uiText(clearedText!==null?"Восстановить текст":"Очистить");clear.disabled=composing||(clearedText===null&&!field.value.length)};
+      const updateClear=()=>{clear.textContent=uiText(clearedText!==null?"Восстановить текст":"Очистить");clear.disabled=composing||(clearedText===null&&!field.value.length&&!rejectedPaste)};
       field.addEventListener("input",()=>{clearedText=null;updateClear()});
       clear.addEventListener("click",()=>{
         if(!stillOwnsDraft()||composing)return;
@@ -2265,12 +2270,12 @@
         try{const units=new Intl.NumberFormat(lang,{style:"unit",unit:"byte",unitDisplay:"short"});format=n=>units.format(n)}catch{}
         budget.textContent=format(bytes)+" / "+format(50000);budget.dataset.bytes=String(bytes);
         const missingText=attemptedEmpty&&!field.value.trim();
-        capacity.textContent=tooLong?uiText("Текст слишком длинный. Сократите описание.")
+        capacity.textContent=(tooLong||rejectedPaste)?uiText("Текст слишком длинный. Сократите описание.")
           :missingText?uiText("Сначала введите текст или описание задачи."):"";
-        capacity.hidden=!(tooLong||missingText);
-        field.setAttribute("aria-invalid",String(tooLong||missingText));
-        // Invalid requests must be corrected before preparation, including keyboard shortcuts.
-        prepare.disabled=tooLong||composing;
+        capacity.hidden=!(tooLong||missingText||rejectedPaste);
+        field.setAttribute("aria-invalid",String(tooLong||missingText||rejectedPaste));
+        // Invalid or rejected text must be corrected before preparation.
+        prepare.disabled=tooLong||composing||rejectedPaste;
       };
       field.addEventListener("compositionstart",()=>{composing=true;revision++;updateCapacity();updateClear()});
       field.addEventListener("compositionend",()=>{composing=false;updateCapacity();updateClear()});
@@ -2309,6 +2314,7 @@
         importErrorKey=key;importError.textContent=key?uiText(key):"";importError.hidden=!key;
       };
       field.addEventListener("input",()=>showImportError(""));
+      if(rejectedPaste)showImportError("Текст слишком длинный. Сократите описание.");
       let readingFile=false;
       const setFileReading=value=>{
         readingFile=value;
@@ -2373,7 +2379,11 @@
         const file=picker.files?.[0];picker.value="";
         void importFile(file);
       });
-      protectTextPaste(field,()=>{invalidateFileRead();showImportError("Текст слишком длинный. Сократите описание.");notify(uiText("Текст слишком длинный. Сократите описание."))});
+      protectTextPaste(field,()=>{
+        if(!stillOwnsDraft())return;
+        rejectedPaste=true;remember();invalidateFileRead();updateCapacity();updateClear();
+        showImportError("Текст слишком длинный. Сократите описание.");notify(uiText("Текст слишком длинный. Сократите описание."));
+      });
       field.addEventListener("paste",event=>{
         if(event.defaultPrevented)return;
         const clipboard=event.clipboardData;
@@ -2405,7 +2415,7 @@
       prepare.addEventListener("click",()=>{
         // Leading whitespace and final newlines can be meaningful in code or
         // source text. Validate using trim, but preserve the original payload.
-        if(!stillOwnsDraft()||composing)return;
+        if(!stillOwnsDraft()||composing||rejectedPaste)return;
         const value=field.value;
         if(!value.trim()){attemptedEmpty=true;updateCapacity();notify("Сначала введите текст или описание задачи.");field.focus();return}
         const input=$("#messageInput");

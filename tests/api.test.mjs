@@ -2107,3 +2107,15 @@ test('Responses item lifecycle never hides an incomplete finished output item',a
     assert.equal(calls.length,1);
   }
 });
+
+
+test('explicit final response text recovers a missing suffix or rejects a conflicting stream',async()=>{
+  for(const [delta,final,expected,conflict] of [['First','First and last',' and last',false],['Exact','Exact','',false],['Old','New','',true],['','Only final','Only final',false]]){
+    const packets=[...(delta?[{type:'response.output_text.delta',delta}]:[]),{type:'response.completed',response:{status:'completed',output_text:final}}];
+    const {env,calls}=envWithAI(async()=>new ReadableStream({start(c){c.enqueue(new TextEncoder().encode(packets.map(p=>'data: '+JSON.stringify(p)+'\n\n').join('')+'data: [DONE]\n\n'));c.close()}}));
+    const body=await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),env)).text();
+    if(conflict){assert.match(body,/"code":"AI_OUTPUT_INCOMPLETE"/);assert.doesNotMatch(body,/event: done/)}
+    else{assert.match(body,/event: done/);assert.doesNotMatch(body,/event: error/);const pieces=body.split('\n').filter(line=>line.startsWith('data: ')).map(line=>JSON.parse(line.slice(6))).filter(packet=>typeof packet.response==='string').map(packet=>packet.response);assert.equal(pieces.join(''),final);assert.equal(pieces.length,Number(Boolean(delta))+Number(Boolean(expected)))}
+    assert.equal(calls.length,1);
+  }
+});

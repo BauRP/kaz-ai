@@ -349,6 +349,10 @@ function isHelperRevision(question,kind){
   if(kind==="translation"&&["preserve the original code blocks","сохрани блоки кода исходника","бастапқы код блоктарын сақта","preserve os blocos de código originais","conserva los bloques de código originales","conserve les blocs de code d’origine","حافظ على كتل الكود الأصلية","保留原文代码块","원문의 코드 블록을 유지해","原文のコードブロックを維持して","behalte die ursprünglichen codeblöcke bei","mantieni i blocchi di codice originali","özgün kod bloklarını koru","zachowaj oryginalne bloki kodu","मूल कोड ब्लॉक बनाए रखो","giữ nguyên các khối mã gốc","pertahankan blok kode asli"].includes(q))return true;
   if(kind==="document"&&["format the document as a table","оформи документ в виде таблицы","құжатты кесте түрінде жаз","formate o documento como tabela","formatea el documento como tabla","présente le document sous forme de tableau","نسق المستند في جدول","将文档整理成表格","문서를 표 형식으로 정리해","文書を表形式にして","formatiere das dokument als tabelle","formatta il documento come tabella","belgeyi tablo biçiminde düzenle","sformatuj dokument jako tabelę","दस्तावेज़ को तालिका के रूप में लिखो","trình bày tài liệu dưới dạng bảng","format dokumen sebagai tabel"].includes(q))return true;
   if(kind==="programming"&&["add edge case tests to the code","добавь тесты граничных случаев в код","кодқа шеткі жағдайлардың тесттерін қос","adicione testes de casos extremos ao código","añade pruebas de casos límite al código","ajoute des tests de cas limites au code","أضف اختبارات الحالات الحدية للكود","为代码添加边界情况测试","코드에 경계 사례 테스트를 추가해","コードに境界ケースのテストを追加して","füge grenzfalltests zum code hinzu","aggiungi test dei casi limite al codice","koda sınır durum testlerini ekle","dodaj testy przypadków brzegowych do kodu","कोड में सीमांत मामलों के परीक्षण जोड़ो","thêm kiểm thử trường hợp biên cho mã","tambahkan pengujian kasus batas pada kode"].includes(q))return true;
+  // Exact refinements: inline code, checklist and execution instructions.
+  if(kind==="translation"&&["preserve inline code in the translation","сохрани встроенный код в переводе","аудармадағы кірістірілген кодты сақта","preserve o código inline na tradução","conserva el código en línea de la traducción","conserve le code en ligne dans la traduction","حافظ على الشفرة المضمنة في الترجمة","保留译文中的行内代码","번역의 인라인 코드를 유지해","翻訳のインラインコードを維持して","behalte inline-code in der übersetzung bei","mantieni il codice inline nella traduzione","çeviride satır içi kodu koru","zachowaj kod śródtekstowy w tłumaczeniu","अनुवाद में इनलाइन कोड बनाए रखो","giữ nguyên mã nội tuyến trong bản dịch","pertahankan kode sebaris dalam terjemahan"].includes(q))return true;
+  if(kind==="document"&&["turn the document into a checklist","преобразуй документ в контрольный список","құжатты бақылау тізіміне айналдыр","transforme o documento em uma lista de verificação","convierte el documento en una lista de verificación","transforme le document en liste de contrôle","حوّل المستند إلى قائمة تحقق","将文档转换为检查清单","문서를 체크리스트로 바꿔","文書をチェックリストに変換して","wandle das dokument in eine checkliste um","trasforma il documento in una lista di controllo","belgeyi kontrol listesine dönüştür","przekształć dokument w listę kontrolną","दस्तावेज़ को चेकलिस्ट में बदलो","chuyển tài liệu thành danh sách kiểm tra","ubah dokumen menjadi daftar periksa"].includes(q))return true;
+  if(kind==="programming"&&["add instructions to run the code","добавь инструкции запуска кода","кодты іске қосу нұсқауларын қос","adicione instruções para executar o código","añade instrucciones para ejecutar el código","ajoute des instructions pour exécuter le code","أضف تعليمات تشغيل الكود","添加代码运行说明","코드 실행 방법을 추가해","コードの実行手順を追加して","füge anweisungen zum ausführen des codes hinzu","aggiungi istruzioni per eseguire il codice","kodu çalıştırma talimatlarını ekle","dodaj instrukcje uruchomienia kodu","कोड चलाने के निर्देश जोड़ो","thêm hướng dẫn chạy mã","tambahkan petunjuk menjalankan kode"].includes(q))return true;
   // Exact refinements: markup, summary and dependency versions.
   if(kind==="translation"&&["preserve the original html tags","сохрани исходные html-теги","бастапқы html тегтерін сақта","preserve as tags html originais","conserva las etiquetas html originales","conserve les balises html d’origine","حافظ على وسوم html الأصلية","保留原文的 html 标签","원문의 html 태그를 유지해","原文の html タグを維持して","behalte die ursprünglichen html-tags bei","mantieni i tag html originali","özgün html etiketlerini koru","zachowaj oryginalne znaczniki html","मूल html टैग बनाए रखो","giữ nguyên các thẻ html gốc","pertahankan tag html asli"].includes(q))return true;
   if(kind==="document"&&["add an executive summary to the document","добавь краткое резюме в документ","құжатқа қысқаша түйін қос","adicione um resumo executivo ao documento","añade un resumen ejecutivo al documento","ajoute une synthèse au document","أضف ملخصًا تنفيذيًا إلى المستند","给文档添加执行摘要","문서에 요약을 추가해","文書に要約を追加して","füge dem dokument eine kurzfassung hinzu","aggiungi una sintesi al documento","belgeye yönetici özeti ekle","dodaj streszczenie do dokumentu","दस्तावेज़ में संक्षिप्त सारांश जोड़ो","thêm bản tóm tắt vào tài liệu","tambahkan ringkasan eksekutif pada dokumen"].includes(q))return true;
@@ -479,6 +483,13 @@ function engineeringNotConfirmed(review,draft=""){
     (notes?"**Что требует исправления:**\n\n"+notes:"Проверка недоступна.");
 }
 
+// Only reconcile an explicit final visible-text field. Other output arrays
+// may contain several independently formatted items rather than one delta stream.
+function reconcileFinalText(collected,finalText){
+  if(typeof finalText!=="string"||!finalText.trim())return {suffix:"",conflict:false};
+  if(finalText.startsWith(collected))return {suffix:finalText.slice(collected.length),conflict:false};
+  return {suffix:"",conflict:true};
+}
 function parseSSEAnswerPiece(data){
   const invalid=()=>{const error=new Error("Invalid AI stream packet");error.code="AI_STREAM_INVALID";throw error};
   if(!data||typeof data!=="object"||Array.isArray(data))invalid();
@@ -784,9 +795,15 @@ function streamedAIResponse(env,messages,effort,auditMode=null,incidentId=newInc
                 if(completion==="incomplete")modelIncomplete=true;
                 if(completion==="completed")modelCompleted=true;
                 let piece=parseSSEAnswerPiece(packet);
-                // Some Responses transports supply visible text only in the
-                // final envelope. Never append it twice after streamed deltas.
-                if(!piece&&!collected&&packet?.type==="response.completed")piece=answerText(packet.response);
+                // An explicit final text can restore a missing suffix, but
+                // conflicting text must never be silently acknowledged as complete.
+                if(packet?.type==="response.completed"&&!piece){
+                  const finalText=packet.response?.output_text;
+                  const result=reconcileFinalText(collected,finalText);
+                  if(result.conflict)modelIncomplete=true;
+                  else if(result.suffix)piece=result.suffix;
+                  else if(!collected)piece=answerText(packet.response);
+                }
                 if(piece)collected+=piece;
                 if(collected.length>MAX_DISPLAY_CHARS){
                   const error=new Error("Model output exceeds display limit");

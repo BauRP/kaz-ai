@@ -4448,3 +4448,45 @@ test('font preference retains long draft text, caret and internal scrolling',asy
     assert.ok(result.first[4]>0);assert.equal(result.bottom,true);
   });
 });
+
+
+test('rejected paste in text tools cannot prepare stale draft after reopening',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    for(const id of [22,23,24]){
+      const tool=page.locator('#toolGroups [data-feature="tool-'+id+'"]');await tool.click();
+      const field=page.locator('#sessionBody textarea'),prepare=page.locator('#sessionBody [data-session="dialog-save"]');
+      await field.fill('Old draft');
+      await field.evaluate(el=>{const clipboard=new DataTransfer();clipboard.setData('text/plain','x'.repeat(el.maxLength+1));el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:clipboard}));});
+      assert.equal(await prepare.isDisabled(),true);assert.equal(await field.inputValue(),'Old draft');
+      await page.keyboard.press('Escape');await tool.click();
+      assert.equal(await prepare.isDisabled(),true);assert.equal(await field.getAttribute('aria-invalid'),'true');
+      await field.fill('Corrected draft');assert.equal(await prepare.isDisabled(),false);
+      await page.keyboard.press('Escape');
+    }
+    assert.equal(await page.locator('#messageInput').inputValue(),'');
+  });
+});
+test('native settings dialog closure releases state and restores the visible opener',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="settings"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="security"]').click();
+    const trigger=page.locator('[data-is-dialog="password"]');await trigger.click();
+    await page.locator('#innerSettingsDialog').evaluate(el=>el.close());
+    await page.waitForFunction(()=>document.activeElement?.dataset.isDialog==='password');
+    await trigger.click();assert.equal(await page.locator('#innerSettingsDialog').evaluate(el=>el.open),true);
+    await page.keyboard.press('Escape');assert.equal(await page.locator('#innerSettingsDialog').evaluate(el=>el.open),false);
+  });
+});
+test('inline code, checklists and launch instructions retain exact text tool context',()=>{
+  const groups={"translation":["preserve inline code in the translation","сохрани встроенный код в переводе","аудармадағы кірістірілген кодты сақта","preserve o código inline na tradução","conserva el código en línea de la traducción","conserve le code en ligne dans la traduction","حافظ على الشفرة المضمنة في الترجمة","保留译文中的行内代码","번역의 인라인 코드를 유지해","翻訳のインラインコードを維持して","behalte inline-code in der übersetzung bei","mantieni il codice inline nella traduzione","çeviride satır içi kodu koru","zachowaj kod śródtekstowy w tłumaczeniu","अनुवाद में इनलाइन कोड बनाए रखो","giữ nguyên mã nội tuyến trong bản dịch","pertahankan kode sebaris dalam terjemahan"],"document":["turn the document into a checklist","преобразуй документ в контрольный список","құжатты бақылау тізіміне айналдыр","transforme o documento em uma lista de verificação","convierte el documento en una lista de verificación","transforme le document en liste de contrôle","حوّل المستند إلى قائمة تحقق","将文档转换为检查清单","문서를 체크리스트로 바꿔","文書をチェックリストに変換して","wandle das dokument in eine checkliste um","trasforma il documento in una lista di controllo","belgeyi kontrol listesine dönüştür","przekształć dokument w listę kontrolną","दस्तावेज़ को चेकलिस्ट में बदलो","chuyển tài liệu thành danh sách kiểm tra","ubah dokumen menjadi daftar periksa"],"programming":["add instructions to run the code","добавь инструкции запуска кода","кодты іске қосу нұсқауларын қос","adicione instruções para executar o código","añade instrucciones para ejecutar el código","ajoute des instructions pour exécuter le code","أضف تعليمات تشغيل الكود","添加代码运行说明","코드 실행 방법을 추가해","コードの実行手順を追加して","füge anweisungen zum ausführen des codes hinzu","aggiungi istruzioni per eseguire il codice","kodu çalıştırma talimatlarını ekle","dodaj instrukcje uruchomienia kodu","कोड चलाने के निर्देश जोड़ो","thêm hướng dẫn chạy mã","tambahkan petunjuk menjalankan kode"]},headers={translation:"Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",document:"Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:",programming:"Help with programming. Ask for missing details. Explain simply and format code clearly. Task:"};
+  for(const [file,end] of [['public/session.js','function buildRequestHistory(messages'],['src/index.js','function auditKind(input)']]){
+    const src=readFileSync(file,'utf8'),lib=new Function(src.slice(src.indexOf('function isProgrammingHelper(question)'),src.indexOf(end))+'\nreturn {isHelperRevision,missingHelperResult,resolveHelperMode};')();
+    for(const [kind,edits] of Object.entries(groups))for(const edit of edits){
+      const t={role:'user',content:headers[kind]+'\n\nOriginal source'},u={role:'user',content:edit},a={role:'assistant',content:'Previous complete result'};
+      assert.equal(lib.isHelperRevision(edit,kind),true,edit);assert.equal(lib.isHelperRevision(edit+'!',kind),true,edit);assert.equal(lib.isHelperRevision(edit+' unrelated',kind),false,edit);
+      for(const other of Object.keys(headers).filter(k=>k!==kind))assert.equal(lib.isHelperRevision(edit,other),false,edit);
+      assert.equal(lib.missingHelperResult([t,u]),true,edit);assert.equal(lib.missingHelperResult([t,a,u]),false,edit);assert.equal(lib.resolveHelperMode([t,a,u]),kind,edit);
+    }
+  }
+});

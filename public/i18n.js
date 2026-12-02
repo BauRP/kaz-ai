@@ -5565,6 +5565,44 @@
     "id": "Angka terlalu besar untuk perhitungan yang akurat."
   }
 }))dictionary[key]={...dictionary[key],...values};
+  for(const [key,values] of Object.entries({
+  "17 языков интерфейса": {
+    "en": "17 interface languages",
+    "kk": "Интерфейстің 17 тілі",
+    "pt": "17 idiomas da interface",
+    "es": "17 idiomas de interfaz",
+    "fr": "17 langues d’interface",
+    "ar": "17 لغة للواجهة",
+    "zh": "17 种界面语言",
+    "ko": "17개 인터페이스 언어",
+    "ja": "17 のインターフェース言語",
+    "de": "17 Oberflächensprachen",
+    "it": "17 lingue dell’interfaccia",
+    "tr": "17 arayüz dili",
+    "pl": "17 języków interfejsu",
+    "hi": "इंटरफ़ेस की 17 भाषाएँ",
+    "vi": "17 ngôn ngữ giao diện",
+    "id": "17 bahasa antarmuka"
+  },
+  "Лайк или дизлайк (только в этой вкладке)": {
+    "en": "Like or dislike an answer (this tab only)",
+    "kk": "Жауапты ұнату немесе ұнатпау (тек осы қойындыда)",
+    "pt": "Gostar ou não da resposta (só neste separador)",
+    "es": "Me gusta o no me gusta una respuesta (solo en esta pestaña)",
+    "fr": "Apprécier ou non une réponse (cet onglet uniquement)",
+    "ar": "الإعجاب بالرد أو عدم الإعجاب (في هذه العلامة فقط)",
+    "zh": "赞同或不赞同回答（仅当前标签页）",
+    "ko": "답변에 좋아요 또는 싫어요 (이 탭에서만)",
+    "ja": "回答を高評価または低評価（このタブのみ）",
+    "de": "Antwort positiv oder negativ bewerten (nur in diesem Tab)",
+    "it": "Valuta positivamente o negativamente una risposta (solo in questa scheda)",
+    "tr": "Yanıtı beğen veya beğenme (yalnızca bu sekmede)",
+    "pl": "Polub lub oceń negatywnie odpowiedź (tylko w tej karcie)",
+    "hi": "उत्तर पसंद या नापसंद करें (केवल इस टैब में)",
+    "vi": "Thích hoặc không thích câu trả lời (chỉ trong thẻ này)",
+    "id": "Sukai atau tidak sukai jawaban (hanya di tab ini)"
+  }
+}))dictionary[key]={...dictionary[key],...values};
   const selectors=[
     ".primary-nav", ".sidebar-header", ".new-chat-button",".sidebar-footer",".sidebar-recent-header",
     "#view-about",

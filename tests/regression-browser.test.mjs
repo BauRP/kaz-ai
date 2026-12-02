@@ -443,24 +443,20 @@ test('full history TXT export works in all newly selectable languages',async()=>
   });
 });
 
-test('AI-dependent rating and personal instructions accurately show partial status',async()=>{
+test('completed local ratings and interface languages show working status without claiming server feedback',async()=>{
   await withPage(async page=>{
     await page.locator('.sidebar [data-screen="tools"]').click();
-    for(const id of [13,40]){
-      assert.equal(await page.locator('#toolGroups [data-feature="tool-'+id+'"] small').innerText(),'Частично');
+    for(const [locale,working,partial] of [['ru','Работает','Частично'],['en','Working','Partly working']]){
+      await page.evaluate(locale=>selectLanguage(locale,true),locale);
+      for(const id of [13,43])assert.equal(await page.locator('#toolGroups [data-feature="tool-'+id+'"] small').innerText(),working);
+      assert.equal(await page.locator('#toolGroups [data-feature="tool-40"] small').innerText(),partial);
+      assert.match(await page.locator('#toolGroups [data-feature="tool-13"] p').innerText(),locale==='ru'?/только в этой вкладке/:/this tab only/);
+      assert.match(await page.locator('#toolGroups [data-feature="tool-43"] p').innerText(),/17/);
     }
-    await page.locator('#languageToggle').click();
-    await page.locator('#languageMenu [data-language="en"]').click();
-    for(const id of [13,40]){
-      assert.equal(await page.locator('#toolGroups [data-feature="tool-'+id+'"] small').innerText(),'Partly working');
-    }
-    await page.locator('#languageToggle').click();
-    await page.locator('#languageMenu [data-language="kk"]').click();
-    for(const id of [13,40]){
-      const status=await page.locator('#toolGroups [data-feature="tool-'+id+'"] small').innerText();
-      assert.notEqual(status,'Жұмыс істейді');
-      assert.notEqual(status,'Работает');
-    }
+    await page.evaluate(()=>selectLanguage('kk',true));
+    const rating=await page.locator('#toolGroups [data-feature="tool-13"] small').innerText();
+    assert.equal(rating,await page.evaluate(()=>window.KazI18n.translate('Работает')));
+    assert.equal(await page.locator('#toolGroups [data-feature="tool-40"] small').innerText(),await page.evaluate(()=>window.KazI18n.translate('Частично')));
   });
 });
 
@@ -4161,4 +4157,20 @@ test('language change notification uses the selected interface language',async()
       assert.ok((await page.locator('#toast').innerText()).includes(expected));
     }
   });
+});
+
+test('tool-specific refinements preserve only their own mode on every supported language',()=>{
+  const client=readFileSync('public/session.js','utf8'),server=readFileSync('src/index.js','utf8');
+  const get=(src,end)=>new Function(src.slice(src.indexOf('function isProgrammingHelper(question)'),src.indexOf(end))+'\nreturn {isHelperRevision,missingHelperResult,resolveHelperMode};')();
+  const headers={"translation":"Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.","document":"Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:","programming":"Help with programming. Ask for missing details. Explain simply and format code clearly. Task:"},cases=[["translation","preserve the original code blocks"],["translation","сохрани блоки кода исходника"],["translation","бастапқы код блоктарын сақта"],["translation","preserve os blocos de código originais"],["translation","conserva los bloques de código originales"],["translation","conserve les blocs de code d’origine"],["translation","حافظ على كتل الكود الأصلية"],["translation","保留原文代码块"],["translation","원문의 코드 블록을 유지해"],["translation","原文のコードブロックを維持して"],["translation","behalte die ursprünglichen codeblöcke bei"],["translation","mantieni i blocchi di codice originali"],["translation","özgün kod bloklarını koru"],["translation","zachowaj oryginalne bloki kodu"],["translation","मूल कोड ब्लॉक बनाए रखो"],["translation","giữ nguyên các khối mã gốc"],["translation","pertahankan blok kode asli"],["document","format the document as a table"],["document","оформи документ в виде таблицы"],["document","құжатты кесте түрінде жаз"],["document","formate o documento como tabela"],["document","formatea el documento como tabla"],["document","présente le document sous forme de tableau"],["document","نسق المستند في جدول"],["document","将文档整理成表格"],["document","문서를 표 형식으로 정리해"],["document","文書を表形式にして"],["document","formatiere das dokument als tabelle"],["document","formatta il documento come tabella"],["document","belgeyi tablo biçiminde düzenle"],["document","sformatuj dokument jako tabelę"],["document","दस्तावेज़ को तालिका के रूप में लिखो"],["document","trình bày tài liệu dưới dạng bảng"],["document","format dokumen sebagai tabel"],["programming","add edge case tests to the code"],["programming","добавь тесты граничных случаев в код"],["programming","кодқа шеткі жағдайлардың тесттерін қос"],["programming","adicione testes de casos extremos ao código"],["programming","añade pruebas de casos límite al código"],["programming","ajoute des tests de cas limites au code"],["programming","أضف اختبارات الحالات الحدية للكود"],["programming","为代码添加边界情况测试"],["programming","코드에 경계 사례 테스트를 추가해"],["programming","コードに境界ケースのテストを追加して"],["programming","füge grenzfalltests zum code hinzu"],["programming","aggiungi test dei casi limite al codice"],["programming","koda sınır durum testlerini ekle"],["programming","dodaj testy przypadków brzegowych do kodu"],["programming","कोड में सीमांत मामलों के परीक्षण जोड़ो"],["programming","thêm kiểm thử trường hợp biên cho mã"],["programming","tambahkan pengujian kasus batas pada kode"]];
+  for(const lib of [get(client,'function buildRequestHistory(messages'),get(server,'function auditKind(input)')])for(const [kind,edit] of cases){
+    const task={role:'user',content:headers[kind]+'\n\nOriginal source'},revision={role:'user',content:edit},answer={role:'assistant',content:'Previous complete result'};
+    assert.equal(lib.isHelperRevision(edit,kind),true,edit);
+    assert.equal(lib.isHelperRevision(edit+'!',kind),true,edit);
+    assert.equal(lib.isHelperRevision(edit+' unrelated task',kind),false,edit);
+    for(const other of Object.keys(headers).filter(k=>k!==kind))assert.equal(lib.isHelperRevision(edit,other),false,edit);
+    assert.equal(lib.missingHelperResult([task,revision]),true,edit);
+    assert.equal(lib.missingHelperResult([task,answer,revision]),false,edit);
+    assert.equal(lib.resolveHelperMode([task,answer,revision]),kind,edit);
+  }
 });

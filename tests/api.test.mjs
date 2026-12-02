@@ -2054,10 +2054,13 @@ test('text tool contracts preserve code, complete table data and test cases on b
   const cases=[
     ['Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.',/имена переменных и команды не переводи/],
     ['Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.',/сохраняй адреса и идентификаторы ссылочных определений/],
+    ['Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.',/Сохраняй буквальные идентификаторы, пути файлов/],
     ['Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:',/сохраняй каждую строку данных и все столбцы/],
     ['Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:',/отделять уже согласованные действия от предложений/],
+    ['Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:',/явно отмечай неизвестный статус/],
     ['Help with programming. Ask for missing details. Explain simply and format code clearly. Task:',/обычные, граничные и ошибочные входные данные/],
-    ['Help with programming. Ask for missing details. Explain simply and format code clearly. Task:',/не изменяй контракт только ради прохождения тестов/]
+    ['Help with programming. Ask for missing details. Explain simply and format code clearly. Task:',/не изменяй контракт только ради прохождения тестов/],
+    ['Help with programming. Ask for missing details. Explain simply and format code clearly. Task:',/отделяй инструкции от фактически выполненного запуска/]
   ];
   for(const [header,rule] of cases)for(const streaming of [false,true]){
     const {env,calls}=envWithAI(async(_name,params)=>{
@@ -2090,5 +2093,17 @@ test('technical reviewer cannot replace complete code with a newly unfinished fe
     assert.equal(response.status,200);const raw=await response.text(),body=streaming?raw:JSON.parse(raw).text;
     if(streaming){assert.match(raw,/event: final/);assert.doesNotMatch(raw,/event: error/)}
     assert.match(body,/незавершённый блок кода/);assert.match(body,/const a=1/);assert.doesNotMatch(body,/color: red/);assert.equal(calls.length,2);
+  }
+});
+
+
+test('Responses item lifecycle never hides an incomplete finished output item',async()=>{
+  for(const status of ['completed','incomplete','failed','cancelled','unexpected']){
+    const packets=[{type:'response.output_item.added',item:{status:'in_progress'}},{type:'response.output_text.delta',delta:'Visible answer'},{type:'response.output_item.done',item:{status}},{type:'response.completed',response:{status:'completed'}}];
+    const {env,calls}=envWithAI(async()=>new ReadableStream({start(c){c.enqueue(new TextEncoder().encode(packets.map(p=>'data: '+JSON.stringify(p)+'\n\n').join('')+'data: [DONE]\n\n'));c.close()}}));
+    const body=await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),env)).text();
+    if(status==='completed'){assert.match(body,/event: done/);assert.doesNotMatch(body,/event: error/)}
+    else{assert.match(body,/"code":"AI_OUTPUT_INCOMPLETE"/);assert.doesNotMatch(body,/event: done/)}
+    assert.equal(calls.length,1);
   }
 });

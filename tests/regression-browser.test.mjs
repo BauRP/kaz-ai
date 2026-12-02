@@ -2377,8 +2377,9 @@ test('manual Stop preserves received partial text without saving it or repeating
         const body=new ReadableStream({
           start(controller){
             controller.enqueue(new TextEncoder().encode('data: {"response":"Полученный фрагмент"}\n\n'));
-            options.signal.addEventListener('abort',()=>controller.error(new DOMException('Aborted','AbortError')),{once:true});
-          }
+            // Simulate a transport that ignores the fetch AbortSignal.
+          },
+          cancel(){window.__testStreamCancelled=true}
         });
         return Promise.resolve(new Response(body,{headers:{'content-type':'text/event-stream'}}));
       };
@@ -2388,6 +2389,7 @@ test('manual Stop preserves received partial text without saving it or repeating
     await page.locator('#sendButton').click();
     await page.waitForFunction(()=>document.querySelector('.session-stream-answer')?.textContent.includes('Полученный фрагмент'));
     await page.locator('#sessionStop').click();
+    await page.waitForFunction(()=>window.__testStreamCancelled===true);
     assert.match(await page.locator('#chatMessages').innerText(),/Полученный фрагмент/);
     assert.match(await page.locator('.session-stream-interrupted').innerText(),/неполный и не сохранён/);
     assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);
@@ -4367,6 +4369,7 @@ test('reopening instructions retains the rejected-paste guard until explicitly r
     await area.evaluate(el=>{const clipboard=new DataTransfer();clipboard.setData('text/plain','x'.repeat(2001));el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:clipboard}));});
     await page.keyboard.press('Escape');await tool.click();
     assert.equal(await page.locator('#sessionInstructionsError').isVisible(),true);
+    assert.equal(await area.getAttribute('aria-invalid'),'true');
     await save.click();assert.equal(await area.isVisible(),true);
     const label=await page.evaluate(()=>window.KazI18n.translate('Восстановить применённые инструкции'));
     await page.locator('#sessionBody button').filter({hasText:label}).click();await save.click();assert.equal(await area.isVisible(),false);
@@ -4427,4 +4430,21 @@ test('reasoning and compact navigation synchronize without losing a draft or wri
       assert.equal(await other.evaluate(()=>window.__layoutWrites),0);
     }finally{await other.close()}
   },true);
+});
+
+
+test('font preference retains long draft text, caret and internal scrolling',async()=>{
+  await withPage(async page=>{
+    const draft=Array.from({length:50},(_,i)=>'Line '+i+' with enough text to wrap').join('\n');
+    const area=page.locator('#messageInput');await area.fill(draft);
+    const result=await page.evaluate(()=>{
+      const field=document.querySelector('#messageInput');field.setSelectionRange(20,25);field.scrollTop=100;
+      const top=field.scrollTop;selectFont('large',true,true);
+      const first=[field.value,field.selectionStart,field.selectionEnd,field.scrollTop,top];
+      field.scrollTop=field.scrollHeight;selectFont('small',true,true);
+      return {first,bottom:field.scrollHeight-field.clientHeight-field.scrollTop<=2};
+    });
+    assert.deepEqual(result.first,[draft,20,25,result.first[4],result.first[4]]);
+    assert.ok(result.first[4]>0);assert.equal(result.bottom,true);
+  });
 });

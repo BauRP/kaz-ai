@@ -243,6 +243,9 @@ function selectLanguage(value,quiet=false,external=false){
 function selectFont(value,quiet=false,external=false){
   if(!["small","normal","large"].includes(value))return;
   const reading=window.KazSession?.captureTextLayout?.();
+  const composer=$("#messageInput");
+  const draftTop=composer.scrollTop;
+  const draftAtEnd=composer.scrollHeight-composer.clientHeight-draftTop<=2;
   document.body.classList.remove("font-small","font-large");
   if(value!=="normal")document.body.classList.add("font-"+value);
   $("#fontLabel").textContent={small:"Компактный",normal:"Обычный",large:"Крупный"}[value];
@@ -259,6 +262,8 @@ function selectFont(value,quiet=false,external=false){
   // Recalculate the composer after the font changes; old inline height may clip
   // enlarged text until the visitor types another character.
   resizeInput();
+  // Preserve the reading position inside a long unsent draft as well as the chat.
+  composer.scrollTop=draftAtEnd?composer.scrollHeight:draftTop;
   window.KazSession?.refreshTextLayout?.(reading);
   if(!quiet)notify(window.KazI18n?.translate?.("Выбран размер текста для предпросмотра.")||"Выбран размер текста для предпросмотра.");
 }

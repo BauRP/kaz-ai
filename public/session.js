@@ -949,10 +949,19 @@
   };
 
   // Handle native Cloudflare Workers AI Server-Sent Events (SSE).
-  async function readAIStream(response,onText){
+  async function readAIStream(response,onText,signal){
     const reader=response.body?.getReader();
     if(!reader)throw new Error("STREAM_UNAVAILABLE");
-    let buffer="",output="",preview="",finished=false,ended=false,finalReceived=false;
+    let buffer="",output="",preview="",finished=false,ended=false,finalReceived=false,cancelled=false;
+    const cancelReader=()=>{
+      if(cancelled||ended)return;
+      cancelled=true;
+      try{void reader.cancel("response cancelled").catch(()=>{})}catch{}
+    };
+    const checkAbort=()=>{
+      if(signal?.aborted){cancelReader();throw new DOMException("Aborted","AbortError")}
+    };
+    signal?.addEventListener("abort",cancelReader,{once:true});
     const decoder=new TextDecoder("utf-8",{fatal:true});
     const decodeChunk=(value,options)=>{
       try{return decoder.decode(value,options)}catch{
@@ -960,8 +969,10 @@
       }
     };
     try{
+      checkAbort();
       while(true){
         const {value,done}=await reader.read();
+        checkAbort();
         // Decode the final bytes and process all complete frames before EOF.
         // A CRLF may be split across reader.read() calls: keep a trailing CR
         // until the following chunk is available.
@@ -1054,7 +1065,8 @@
       if(!output.trim())throw new Error("EMPTY_RESPONSE");
       return output;
     }finally{
-      if(!ended)void reader.cancel("invalid or interrupted response").catch(()=>{});
+      signal?.removeEventListener("abort",cancelReader);
+      if(!ended)cancelReader();
       try{reader.releaseLock()}catch{}
     }
   }
@@ -1355,7 +1367,7 @@
           }else answerSpan.textContent=value;
           if(following)area.scrollTop=area.scrollHeight;
           showStatus(status||"ИИ отвечает…");
-        });
+        },controller.signal);
         if(abort!==controller||controller.signal.aborted)return;
         if(window.KazFormat?.render)answerSpan.replaceChildren(window.KazFormat.render(streamed,formatting));
         else answerSpan.textContent=streamed;
@@ -2051,18 +2063,17 @@
         error.setAttribute("role","alert");error.hidden=true;body.append(error);
         area.setAttribute("aria-describedby",status.id+" "+error.id+" "+counter.id);
         area.setAttribute("aria-keyshortcuts","Control+Enter Meta+Enter");
+        let rejectedPaste=instructionsPasteRejected;
         const validateInstructions=()=>{
-          const invalid=area.value.length>area.maxLength;
+          const invalid=rejectedPaste||area.value.length>area.maxLength;
           error.hidden=!invalid;
           error.textContent=invalid?uiText("Личные инструкции не должны превышать 2000 символов."):"";
           if(invalid)area.setAttribute("aria-invalid","true");else area.removeAttribute("aria-invalid");
           return !invalid;
         };
-        let rejectedPaste=instructionsPasteRejected;
-        protectTextPaste(area,()=>{rejectedPaste=instructionsPasteRejected=true;error.hidden=false;error.textContent=uiText("Личные инструкции не должны превышать 2000 символов.");refreshRestore();refreshInstructionsSummary()});
+        protectTextPaste(area,()=>{rejectedPaste=instructionsPasteRejected=true;validateInstructions();refreshRestore();refreshInstructionsSummary()});
         area.addEventListener("input",()=>{rejectedPaste=instructionsPasteRejected=false;validateInstructions();refreshInstructionsSummary()});
         validateInstructions();
-        if(rejectedPaste){error.hidden=false;error.textContent=uiText("Личные инструкции не должны превышать 2000 символов.")}
         const restore=make("button","session-button");restore.type="button";
         let composing=false;
         const refreshRestore=()=>{
@@ -2077,10 +2088,10 @@
           instructionsDraft=null;refreshInstructionsSummary();area.focus();
         });
         refreshRestore();body.append(restore);
-        refreshSessionDialog=()=>{if(area.isConnected){refreshRestore();refreshInstructionsSummary();validateInstructions();if(rejectedPaste){error.hidden=false;error.textContent=uiText("Личные инструкции не должны превышать 2000 символов.")}}};
+        refreshSessionDialog=()=>{if(area.isConnected){refreshRestore();refreshInstructionsSummary();validateInstructions()}};
         const save=button("Применить","dialog-save",null,"session-primary");
         area.addEventListener("compositionstart",()=>{composing=true;save.disabled=true;restore.disabled=true});
-        area.addEventListener("compositionend",()=>{composing=false;save.disabled=false;refreshRestore();validateInstructions();if(rejectedPaste){error.hidden=false;error.textContent=uiText("Личные инструкции не должны превышать 2000 символов.")}});
+        area.addEventListener("compositionend",()=>{composing=false;save.disabled=false;refreshRestore();validateInstructions()});
         save.addEventListener("click",()=>{
           if(!area.isConnected||composing)return;
           if(rejectedPaste||!validateInstructions()){

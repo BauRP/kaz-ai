@@ -4323,3 +4323,64 @@ test('markup summary and dependency refinements keep their own mode and require 
     assert.equal(lib.resolveHelperMode([t,a,u]),kind,edit);
   }
 });
+
+
+test('failed preference writes retain edits and retry only changed fields',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="settings"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();
+    const result=await page.evaluate(()=>{
+      const key='kaz-ai-internal-settings-v1',set=Storage.prototype.setItem;
+      set.call(localStorage,key,JSON.stringify({language:'ru',mode:'dark',theme:'kaz'}));
+      Storage.prototype.setItem=function(k,v){if(k===key)throw new Error('denied');return set.call(this,k,v)};
+      try{
+        const radio=document.querySelector('input[name="innerMode"][value="light"]');radio.checked=true;radio.dispatchEvent(new Event('change',{bubbles:true}));
+        const color=document.querySelector('#innerAccent');color.value='#123456';color.dispatchEvent(new Event('input',{bubbles:true}));
+        set.call(localStorage,key,JSON.stringify({language:'de',mode:'dark',theme:'kaz'}));
+      }finally{Storage.prototype.setItem=set}
+      const bg=document.querySelector('#innerBg');bg.value='#112233';bg.dispatchEvent(new Event('input',{bubbles:true}));
+      const v=JSON.parse(localStorage.getItem(key));return [v.language,v.mode,v.accent,v.bg,document.body.classList.contains('light')];
+    });
+    assert.deepEqual(result,['de','light','#123456','#112233',true]);
+  });
+});
+test('open settings dialog changes locale without moving close-button focus',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="settings"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="billing"]').click();
+    const trigger=page.locator('[data-is-dialog="transactions"]');await trigger.click();
+    const before=await page.locator('#innerDialogTitle').innerText();
+    await page.evaluate(()=>window.KazInternalSettings.chooseLanguage('en',true,false));
+    assert.notEqual(await page.locator('#innerDialogTitle').innerText(),before);
+    assert.equal(await page.locator('#innerSettingsDialog').isVisible(),true);
+    assert.equal(await page.locator('#innerSettingsDialog [data-is-dialog-close]').first().evaluate(el=>el===document.activeElement),true);
+    await page.locator('#innerSettingsDialog [data-is-dialog-close]').last().click();
+    assert.equal(await trigger.evaluate(el=>el===document.activeElement),true);
+  });
+});
+test('reopening instructions retains the rejected-paste guard until explicitly restored',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    const tool=page.locator('#toolGroups [data-feature="tool-40"]');await tool.click();
+    const area=page.locator('#sessionBody textarea'),save=page.locator('#sessionBody [data-session="dialog-save"]');
+    await area.fill('Applied');await save.click();await tool.click();
+    await area.evaluate(el=>{const clipboard=new DataTransfer();clipboard.setData('text/plain','x'.repeat(2001));el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:clipboard}));});
+    await page.keyboard.press('Escape');await tool.click();
+    assert.equal(await page.locator('#sessionInstructionsError').isVisible(),true);
+    await save.click();assert.equal(await area.isVisible(),true);
+    const label=await page.evaluate(()=>window.KazI18n.translate('Восстановить применённые инструкции'));
+    await page.locator('#sessionBody button').filter({hasText:label}).click();await save.click();assert.equal(await area.isVisible(),false);
+  });
+});
+test('link preservation, action items and invalid-input tests keep exact helper context',()=>{
+  const groups={"translation":["preserve the original markdown links","сохрани исходные markdown-ссылки","бастапқы markdown сілтемелерін сақта","preserve os links markdown originais","conserva los enlaces markdown originales","conserve les liens markdown d’origine","حافظ على روابط markdown الأصلية","保留原文的 markdown 链接","원문의 markdown 링크를 유지해","原文の markdown リンクを維持して","behalte die ursprünglichen markdown-links bei","mantieni i link markdown originali","özgün markdown bağlantılarını koru","zachowaj oryginalne linki markdown","मूल markdown लिंक बनाए रखो","giữ nguyên các liên kết markdown gốc","pertahankan tautan markdown asli"],"document":["add an action items section to the document","добавь раздел действий в документ","құжатқа әрекеттер бөлімін қос","adicione uma seção de ações ao documento","añade una sección de acciones al documento","ajoute une section d’actions au document","أضف قسم الإجراءات إلى المستند","给文档添加行动事项章节","문서에 실행 항목 섹션을 추가해","文書に対応事項の節を追加して","füge dem dokument einen abschnitt mit maßnahmen hinzu","aggiungi una sezione di azioni al documento","belgeye eylemler bölümü ekle","dodaj sekcję działań do dokumentu","दस्तावेज़ में कार्रवाई अनुभाग जोड़ो","thêm phần hành động vào tài liệu","tambahkan bagian tindakan pada dokumen"],"programming":["add tests for invalid input to the code","добавь тесты некорректного ввода в код","кодқа жарамсыз енгізу тесттерін қос","adicione testes de entrada inválida ao código","añade pruebas de entrada no válida al código","ajoute des tests de saisie invalide au code","أضف اختبارات الإدخال غير الصالح للكود","为代码添加无效输入测试","코드에 잘못된 입력 테스트를 추가해","コードに不正な入力のテストを追加して","füge tests für ungültige eingaben zum code hinzu","aggiungi test per input non validi al codice","koda geçersiz girdi testleri ekle","dodaj testy nieprawidłowych danych wejściowych do kodu","कोड में अमान्य इनपुट के परीक्षण जोड़ो","thêm kiểm thử đầu vào không hợp lệ cho mã","tambahkan pengujian input tidak valid pada kode"]},headers={"translation":"Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.","document":"Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:","programming":"Help with programming. Ask for missing details. Explain simply and format code clearly. Task:"};
+  for(const [file,end] of [['public/session.js','function buildRequestHistory(messages'],['src/index.js','function auditKind(input)']]){
+    const src=readFileSync(file,'utf8'),lib=new Function(src.slice(src.indexOf('function isProgrammingHelper(question)'),src.indexOf(end))+'\nreturn {isHelperRevision,missingHelperResult,resolveHelperMode};')();
+    for(const [kind,edits] of Object.entries(groups))for(const edit of edits){
+      const t={role:'user',content:headers[kind]+'\n\nOriginal source'},u={role:'user',content:edit},a={role:'assistant',content:'Previous complete result'};
+      assert.equal(lib.isHelperRevision(edit,kind),true,edit);assert.equal(lib.isHelperRevision(edit+'!',kind),true,edit);assert.equal(lib.isHelperRevision(edit+' unrelated',kind),false,edit);
+      for(const other of Object.keys(headers).filter(k=>k!==kind))assert.equal(lib.isHelperRevision(edit,other),false,edit);
+      assert.equal(lib.missingHelperResult([t,u]),true,edit);assert.equal(lib.missingHelperResult([t,a,u]),false,edit);assert.equal(lib.resolveHelperMode([t,a,u]),kind,edit);
+    }
+  }
+});

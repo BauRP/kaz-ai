@@ -459,14 +459,18 @@
     }
     return result;
   };
-  let prefs=defaultPrefs(),themeWatch=null,dialogOpener=null,active="general",languageChangeInside=false;
+  let prefs=defaultPrefs(),themeWatch=null,dialogOpener=null,dialogKind=null,active="general",languageChangeInside=false;
+  let unsavedChanges=null;
   try{prefs=parsePrefs(localStorage.getItem(PREF_KEY))}catch{}
   const mergePrefs=(base,changes)=>({...base,...changes,notifications:{...base.notifications,...changes.notifications}});
   const save=changes=>{
     let base=prefs;
     try{base=parsePrefs(localStorage.getItem(PREF_KEY))}catch{}
-    const merged=mergePrefs(base,changes);
-    try{localStorage.setItem(PREF_KEY,JSON.stringify(merged))}catch{}
+    // Keep explicit local edits when a write fails, even if reads still work.
+    const pending=unsavedChanges?mergePrefs(unsavedChanges,changes):changes;
+    const merged=mergePrefs(base,pending);
+    try{localStorage.setItem(PREF_KEY,JSON.stringify(merged));unsavedChanges=null}
+    catch{unsavedChanges=pending}
     return merged;
   };
   // Merge changed fields with the latest saved preferences, not a stale tab snapshot.
@@ -638,6 +642,8 @@
     document.documentElement.dir="ltr";
     qs("#internalSettingsRoot").dir="ltr";
     refreshBodyCopy();
+    const modal=qs("#innerSettingsDialog");
+    if(dialogKind&&modal?.open)renderDialog(dialogKind);
   };
   const chooseLanguage=(v,quiet=false,persist=true)=>{
     if(v!=="auto"&&!codes.has(v))return;
@@ -671,9 +677,8 @@
       if(picked)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");
     });
   };
-  const showDialog=(kind)=>{
+  const renderDialog=(kind)=>{
     const modal=qs("#innerSettingsDialog");
-    dialogOpener=document.activeElement;
     const title=qs("#innerDialogTitle"),body=qs("#innerDialogBody");
     body.replaceChildren();
     if(kind==="plans"){
@@ -697,19 +702,28 @@
       title.textContent=t(data[0]);
       const p=document.createElement("p");p.textContent=t(data[1]);body.append(p);
     }
-    if(typeof modal.showModal==="function")modal.showModal();else modal.hidden=false;
     for(const close of qa("[data-is-dialog-close]",modal)){
       if(close.textContent.trim()==="Закрыть"||close.dataset.isDialogOriginal==="Закрыть"){
         close.dataset.isDialogOriginal="Закрыть";close.textContent=t("Закрыть");
       }
       if(close.hasAttribute("aria-label"))close.setAttribute("aria-label",t("Закрыть окно"));
     }
+  };
+  const showDialog=(kind)=>{
+    if(kind!=="plans"&&!Object.hasOwn(dialogContent,kind))return;
+    const modal=qs("#innerSettingsDialog");
+    if(modal.open)return;
+    dialogKind=kind;dialogOpener=document.activeElement;
+    renderDialog(kind);
+    if(typeof modal.showModal==="function")modal.showModal();else modal.hidden=false;
     qs("[data-is-dialog-close]",modal).focus();
   };
   const closeDialog=()=>{
     const dialog=qs("#innerSettingsDialog");
     if(dialog.open)dialog.close();else dialog.hidden=true;
+    dialogKind=null;
     if(dialogOpener?.isConnected)dialogOpener.focus();
+    dialogOpener=null;
   };
   const showToast=(message)=>{
     if(typeof notify==="function")notify(message);
@@ -797,7 +811,8 @@
     window.addEventListener("storage",event=>{
       if(event.key!==PREF_KEY&&event.key!==null)return;
       try{if(event.storageArea!==localStorage||localStorage.getItem(PREF_KEY)!==event.newValue)return}catch{return}
-      adoptPrefs(parsePrefs(event.newValue));
+      const stored=parsePrefs(event.newValue);
+      adoptPrefs(unsavedChanges?mergePrefs(stored,unsavedChanges):stored);
     });
   }
   window.KazInternalSettings={

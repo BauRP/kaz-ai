@@ -63,7 +63,7 @@
     return count+" "+suffix;
   };
   let current=null,serial=0,modalReturn=null,abort=null,pending=null,pendingReplaceId=null,personalInstructions="",retryAnswerId=null;
-  let instructionsDraft=null;
+  let instructionsDraft=null,instructionsPasteRejected=false;
   let refreshSessionDialog=()=>{};
   let activeStreamingBubble=null,activeStreamText="";
   let incompleteBubble=null; // Visible transient UI only, never a saved message.
@@ -173,7 +173,7 @@
   const latestFits=text=>requestBytes({messages:[{role:"user",content:text}],effort:state.reason,instructions:personalInstructions})<=50000;
   function refreshInstructionsSummary(){
     const label=uiText("Применённые инструкции:")+" "+personalInstructions.length+" / 2000";
-    const dirty=instructionsDraft!==null&&instructionsDraft!==personalInstructions;
+    const dirty=instructionsPasteRejected||(instructionsDraft!==null&&instructionsDraft!==personalInstructions);
     for(const id of ["sessionInstructionsSummary","sessionInstructionsState"]){
       const el=$("#"+id);if(!el)continue;
       el.textContent=label+(dirty?" · "+uiText("Есть неприменённые изменения"):"");
@@ -1123,6 +1123,9 @@
     if(kind==="translation"&&["preserve the original html tags","сохрани исходные html-теги","бастапқы html тегтерін сақта","preserve as tags html originais","conserva las etiquetas html originales","conserve les balises html d’origine","حافظ على وسوم html الأصلية","保留原文的 html 标签","원문의 html 태그를 유지해","原文の html タグを維持して","behalte die ursprünglichen html-tags bei","mantieni i tag html originali","özgün html etiketlerini koru","zachowaj oryginalne znaczniki html","मूल html टैग बनाए रखो","giữ nguyên các thẻ html gốc","pertahankan tag html asli"].includes(q))return true;
     if(kind==="document"&&["add an executive summary to the document","добавь краткое резюме в документ","құжатқа қысқаша түйін қос","adicione um resumo executivo ao documento","añade un resumen ejecutivo al documento","ajoute une synthèse au document","أضف ملخصًا تنفيذيًا إلى المستند","给文档添加执行摘要","문서에 요약을 추가해","文書に要約を追加して","füge dem dokument eine kurzfassung hinzu","aggiungi una sintesi al documento","belgeye yönetici özeti ekle","dodaj streszczenie do dokumentu","दस्तावेज़ में संक्षिप्त सारांश जोड़ो","thêm bản tóm tắt vào tài liệu","tambahkan ringkasan eksekutif pada dokumen"].includes(q))return true;
     if(kind==="programming"&&["specify the dependency versions for the code","укажи версии зависимостей для кода","кодтың тәуелділік нұсқаларын көрсет","indique as versões das dependências do código","indica las versiones de las dependencias del código","indique les versions des dépendances du code","حدد إصدارات تبعيات الكود","注明代码依赖的版本","코드의 의존성 버전을 명시해","コードの依存関係のバージョンを明記して","gib die versionsnummern der codeabhängigkeiten an","specifica le versioni delle dipendenze del codice","kodun bağımlılık sürümlerini belirt","podaj wersje zależności kodu","कोड की निर्भरताओं के संस्करण बताओ","chỉ rõ phiên bản phụ thuộc của mã","sebutkan versi dependensi kode"].includes(q))return true;
+    if(kind==="translation"&&["preserve the original markdown links","сохрани исходные markdown-ссылки","бастапқы markdown сілтемелерін сақта","preserve os links markdown originais","conserva los enlaces markdown originales","conserve les liens markdown d’origine","حافظ على روابط markdown الأصلية","保留原文的 markdown 链接","원문의 markdown 링크를 유지해","原文の markdown リンクを維持して","behalte die ursprünglichen markdown-links bei","mantieni i link markdown originali","özgün markdown bağlantılarını koru","zachowaj oryginalne linki markdown","मूल markdown लिंक बनाए रखो","giữ nguyên các liên kết markdown gốc","pertahankan tautan markdown asli"].includes(q))return true;
+    if(kind==="document"&&["add an action items section to the document","добавь раздел действий в документ","құжатқа әрекеттер бөлімін қос","adicione uma seção de ações ao documento","añade una sección de acciones al documento","ajoute une section d’actions au document","أضف قسم الإجراءات إلى المستند","给文档添加行动事项章节","문서에 실행 항목 섹션을 추가해","文書に対応事項の節を追加して","füge dem dokument einen abschnitt mit maßnahmen hinzu","aggiungi una sezione di azioni al documento","belgeye eylemler bölümü ekle","dodaj sekcję działań do dokumentu","दस्तावेज़ में कार्रवाई अनुभाग जोड़ो","thêm phần hành động vào tài liệu","tambahkan bagian tindakan pada dokumen"].includes(q))return true;
+    if(kind==="programming"&&["add tests for invalid input to the code","добавь тесты некорректного ввода в код","кодқа жарамсыз енгізу тесттерін қос","adicione testes de entrada inválida ao código","añade pruebas de entrada no válida al código","ajoute des tests de saisie invalide au code","أضف اختبارات الإدخال غير الصالح للكود","为代码添加无效输入测试","코드에 잘못된 입력 테스트를 추가해","コードに不正な入力のテストを追加して","füge tests für ungültige eingaben zum code hinzu","aggiungi test per input non validi al codice","koda geçersiz girdi testleri ekle","dodaj testy nieprawidłowych danych wejściowych do kodu","कोड में अमान्य इनपुट के परीक्षण जोड़ो","thêm kiểm thử đầu vào không hợp lệ cho mã","tambahkan pengujian input tidak valid pada kode"].includes(q))return true;
     const patterns={
       translation:/^(?:correct the translation|revise the translation|fix the translation|исправь перевод|уточни перевод|отредактируй перевод|аударманы түзет|аударманы қысқарт)$/u,
       document:/^(?:revise the document|edit the document|shorten the document|отредактируй документ|исправь документ|сократи документ|құжатты түзет|құжатты қысқарт)$/u,
@@ -2055,10 +2058,11 @@
           if(invalid)area.setAttribute("aria-invalid","true");else area.removeAttribute("aria-invalid");
           return !invalid;
         };
-        let rejectedPaste=false;
-        protectTextPaste(area,()=>{rejectedPaste=true;error.hidden=false;error.textContent=uiText("Личные инструкции не должны превышать 2000 символов.");refreshRestore()});
-        area.addEventListener("input",()=>{rejectedPaste=false;validateInstructions()});
+        let rejectedPaste=instructionsPasteRejected;
+        protectTextPaste(area,()=>{rejectedPaste=instructionsPasteRejected=true;error.hidden=false;error.textContent=uiText("Личные инструкции не должны превышать 2000 символов.");refreshRestore();refreshInstructionsSummary()});
+        area.addEventListener("input",()=>{rejectedPaste=instructionsPasteRejected=false;validateInstructions();refreshInstructionsSummary()});
         validateInstructions();
+        if(rejectedPaste){error.hidden=false;error.textContent=uiText("Личные инструкции не должны превышать 2000 символов.")}
         const restore=make("button","session-button");restore.type="button";
         let composing=false;
         const refreshRestore=()=>{
@@ -2076,7 +2080,7 @@
         refreshSessionDialog=()=>{if(area.isConnected){refreshRestore();refreshInstructionsSummary();validateInstructions();if(rejectedPaste){error.hidden=false;error.textContent=uiText("Личные инструкции не должны превышать 2000 символов.")}}};
         const save=button("Применить","dialog-save",null,"session-primary");
         area.addEventListener("compositionstart",()=>{composing=true;save.disabled=true;restore.disabled=true});
-        area.addEventListener("compositionend",()=>{composing=false;save.disabled=false;refreshRestore();validateInstructions()});
+        area.addEventListener("compositionend",()=>{composing=false;save.disabled=false;refreshRestore();validateInstructions();if(rejectedPaste){error.hidden=false;error.textContent=uiText("Личные инструкции не должны превышать 2000 символов.")}});
         save.addEventListener("click",()=>{
           if(!area.isConnected||composing)return;
           if(rejectedPaste||!validateInstructions()){

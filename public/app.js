@@ -373,7 +373,7 @@ $("#messageInput").addEventListener("input",()=>{
 try{if(localStorage.getItem("kaz-ai-sidebar-compact-v1")==="1")document.body.classList.add("sidebar-compact")}catch{}
 renderTools();renderHistory();renderChat();try{
   const savedFont=localStorage.getItem("kaz-ai-font-size-v1");
-  if(["small","normal","large"].includes(savedFont))selectFont(savedFont,true);
+  if(["small","normal","large"].includes(savedFont))selectFont(savedFont,true,true);
 }catch{}
 try{
   const savedReason=localStorage.getItem("kaz-ai-reason-v1");

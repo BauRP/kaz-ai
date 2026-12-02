@@ -669,8 +669,11 @@
       el.textContent=Number.isSafeInteger(count)&&count>=0?String(count):"—";
     }
   };
+  const panelScroll=new Map();
   const showTab=(name)=>{
     if(!tabOrder.includes(name)||!qs('[data-is-panel="'+name+'"]'))return;
+    const viewport=qs("#mainContent"),switching=name!==active;
+    if(switching&&state.screen==="settings")panelScroll.set(active,viewport.scrollTop);
     active=name;
     if(name==="usage")refreshUsage();
     qa("[data-is-panel]").forEach(p=>p.hidden=p.dataset.isPanel!==name);
@@ -680,6 +683,7 @@
       b.classList.toggle("active",picked);
       if(picked)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");
     });
+    if(switching&&state.screen==="settings")viewport.scrollTop=panelScroll.get(name)||0;
   };
   const renderDialog=(kind)=>{
     const modal=qs("#innerSettingsDialog");
@@ -746,7 +750,7 @@
     }
     nav.addEventListener("click",event=>{
       const tab=event.target.closest("[data-is-tab]");if(!tab)return;
-      showTab(tab.dataset.isTab);setDrawer(false);qs("#mainContent").scrollTop=0;
+      showTab(tab.dataset.isTab);setDrawer(false);
     });
     // Move existing controls, rather than clone or rebind them. All prior actions stay intact.
     const legacy=qs("#view-settings > .settings-list");

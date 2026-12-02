@@ -731,6 +731,36 @@
       area.scrollTop+=rect.top-top-offset;
     }else area.scrollTop=position.top;
   }
+  // Retain the visible message during the existing desktop sidebar transition.
+  // User scrolling, pointer interaction or a new transcript takes precedence.
+  let cancelSidebarReading=()=>{};
+  function preserveSidebarReading(){
+    cancelSidebarReading();
+    const position=captureTextLayout();
+    if(!position)return null;
+    const area=$("#mainContent"),transcript=$("#chatMessages");
+    const last=transcript.lastElementChild;
+    let frame=0,finished=false;
+    const events=["wheel","touchstart","pointerdown","keydown"];
+    const cancel=()=>{
+      if(finished)return;
+      finished=true;cancelAnimationFrame(frame);
+      for(const name of events)document.removeEventListener(name,cancel,true);
+    };
+    cancelSidebarReading=cancel;
+    for(const name of events)document.addEventListener(name,cancel,true);
+    return ()=>{
+      const started=performance.now();
+      const tick=()=>{
+        if(finished)return;
+        if(state.screen!=="chat"||selected()!==position.chat||transcript.lastElementChild!==last||!position.bubble?.isConnected){cancel();return}
+        refreshTextLayout(position);
+        if(performance.now()-started<300)frame=requestAnimationFrame(tick);
+        else cancel();
+      };
+      frame=requestAnimationFrame(tick);
+    };
+  }
   function scrollChatToBottom(){
     const area=$("#mainContent");
     if(!area||state.screen!=="chat")return;
@@ -956,6 +986,44 @@
   };
 
   // Handle native Cloudflare Workers AI Server-Sent Events (SSE).
+  // Bound and cancel JSON fallback responses too. A stopped request must
+  // not retain a pending reader even when the network ignores fetch abort.
+  async function readAIJson(response,signal){
+    const reader=response.body?.getReader();
+    if(!reader)return null;
+    const decoder=new TextDecoder("utf-8",{fatal:true});
+    let buffer="",bytes=0,ended=false,cancelled=false;
+    const cancel=()=>{
+      if(ended||cancelled)return;
+      cancelled=true;
+      try{void reader.cancel("response cancelled").catch(()=>{})}catch{}
+    };
+    const fail=code=>{const error=new Error(code);error.code=code;throw error};
+    const check=()=>{if(signal?.aborted){cancel();throw new DOMException("Aborted","AbortError")}};
+    signal?.addEventListener("abort",cancel,{once:true});
+    try{
+      check();
+      while(true){
+        const {value,done}=await reader.read();
+        check();
+        if(done){ended=true;break}
+        bytes+=value.byteLength;
+        // 500,000 UTF-16 units can occupy six escaped JSON bytes each.
+        if(bytes>3100000)fail("STREAM_TOO_LONG");
+        buffer+=decoder.decode(value,{stream:true});
+      }
+      buffer+=decoder.decode();
+      return JSON.parse(buffer);
+    }catch(error){
+      if(signal?.aborted||error.code==="STREAM_TOO_LONG")throw error;
+      if(response.ok)fail("STREAM_INVALID");
+      return null;
+    }finally{
+      signal?.removeEventListener("abort",cancel);
+      if(!ended)cancel();
+      try{reader.releaseLock()}catch{}
+    }
+  }
   async function readAIStream(response,onText,signal){
     const reader=response.body?.getReader();
     if(!reader)throw new Error("STREAM_UNAVAILABLE");
@@ -1388,7 +1456,7 @@
         else answerSpan.textContent=streamed;
         data={text:streamed};
       }else{
-        try{data=await response.json()}catch{}
+        data=await readAIJson(response,controller.signal);
       }
       // An outdated answer cannot change the status of a different chat.
       if(abort!==controller||controller.signal.aborted||!threads.includes(chat)||current!==chat.id)return;
@@ -2074,7 +2142,9 @@
         const area=make("textarea","session-textarea");area.dir="auto";area.value=instructionsDraft??personalInstructions;area.maxLength=2000;
         // Restore the editor selection and scroll for the same in-tab draft.
         const position=instructionsEditorPosition;
-        if(position){area.setSelectionRange(position.start,position.end,position.direction);requestAnimationFrame(()=>{if(area.isConnected)area.scrollTop=position.top})}
+        if(position)area.addEventListener("focus",()=>{
+          area.setSelectionRange(position.start,position.end,position.direction);area.scrollTop=position.top;
+        },{once:true});
         const rememberPosition=()=>{instructionsEditorPosition={start:area.selectionStart,end:area.selectionEnd,direction:area.selectionDirection,top:area.scrollTop}};
         for(const event of ["select","input","scroll","blur"])area.addEventListener(event,rememberPosition);
         area.addEventListener("input",()=>{instructionsDraft=area.value;refreshInstructionsSummary()});
@@ -2206,8 +2276,15 @@
       let rejectedPaste=prior?.rejectedPaste===true;
       const stillOwnsDraft=()=>field.isConnected&&selected()===owner&&Boolean($("#sessionTemporary")?.checked)===privateMode;
       const remember=()=>{
-        if(stillOwnsDraft())saved.set(kind,{text:field.value,language:languageSelect?.value,rejectedPaste});
+        if(stillOwnsDraft())saved.set(kind,{text:field.value,language:languageSelect?.value,rejectedPaste,
+          position:{start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,top:field.scrollTop}});
       };
+      // Restore caret and scroll only on the initial focus, never after typing.
+      const position=prior?.position;
+      if(position)field.addEventListener("focus",()=>{
+        field.setSelectionRange(position.start,position.end,position.direction);field.scrollTop=position.top;
+      },{once:true});
+      for(const event of ["select","scroll","blur"])field.addEventListener(event,remember);
       field.addEventListener("input",()=>{rejectedPaste=false;remember()});
       languageSelect?.addEventListener("change",remember);
       // Clear only this tool draft, with a reversible action until the dialog closes.
@@ -2730,7 +2807,7 @@
   window.KazSession={usageSnapshot:()=>({requestsAttempted,requestsSucceeded,requestsFailed,requestsStopped}),snapshot:()=>({
     threads:threads.map(c=>({id:c.id,title:c.title,messages:c.messages.length,pinned:c.pinned,temporary:c.temporary,projectId:c.projectId})),
     projects:projects.map(p=>({id:p.id,name:p.name})),active:current,draftCount:drafts.size
-  }),compute,sendMessage,captureTextLayout,refreshTextLayout,refreshRequestBudget:()=>refreshSessionDialog(),refreshLocale:()=>{
+  }),compute,sendMessage,captureTextLayout,refreshTextLayout,preserveSidebarReading,refreshRequestBudget:()=>refreshSessionDialog(),refreshLocale:()=>{
     renderHistory();
     renderSessionProjects();
     // The Stop/Retry and temporary-chat controls are created after the

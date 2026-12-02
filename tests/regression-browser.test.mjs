@@ -4522,3 +4522,45 @@ test('line breaks, contents and change explanations retain exact text tool conte
     }
   }
 });
+
+
+test('Stop cancels a pending JSON fallback body without saving a partial answer',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    await page.route('https://kaz-ai.test/**',route=>route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.addInitScript(()=>{const original=window.fetch.bind(window);window.fetch=(url,options)=>{
+      if(!String(url).endsWith('/api/chat'))return original(url,options);
+      const stream=new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('{"text":"Partial'));window.__jsonStarted=true},cancel(){window.__jsonCancelled=true}});
+      return Promise.resolve(new Response(stream,{headers:{'content-type':'application/json'}}));
+    }});
+    await page.goto('https://kaz-ai.test/');await page.locator('#messageInput').fill('Question');await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>window.__jsonStarted);await page.locator('#sessionStop').click();await page.waitForFunction(()=>window.__jsonCancelled);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);
+    assert.equal(await page.locator('#sessionRetry').isVisible(),true);
+    assert.deepEqual(await page.evaluate(()=>window.KazSession.usageSnapshot()),{requestsAttempted:1,requestsSucceeded:0,requestsFailed:0,requestsStopped:1});
+  });
+});
+test('text tools restore draft selection on initial editor focus',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    for(const id of [22,23,24]){
+      const tool=page.locator('#toolGroups [data-feature="tool-'+id+'"]');await tool.click();
+      const field=page.locator('#sessionBody textarea');await field.fill('Original draft content');
+      await field.evaluate(el=>{el.focus();el.setSelectionRange(2,8,'backward');el.dispatchEvent(new Event('select'))});
+      await field.press('Escape');await tool.click();await field.focus();
+      assert.deepEqual(await field.evaluate(el=>[el.value,el.selectionStart,el.selectionEnd,el.selectionDirection]),['Original draft content',2,8,'backward']);
+      await field.press('Escape');
+    }
+  });
+});
+test('desktop compact sidebar retains the current chat reading anchor',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    await page.route('https://kaz-ai.test/**',route=>new URL(route.request().url()).pathname==='/api/chat'?route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:Array.from({length:100},(_,i)=>'Paragraph '+i+' with enough words to wrap in a chat answer.').join('\n\n')})}):route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.goto('https://kaz-ai.test/');await page.locator('#messageInput').fill('Question');await page.locator('#sendButton').click();await page.locator('#chatMessages [data-session="retry-answer"]').waitFor();
+    const before=await page.evaluate(()=>{const area=document.querySelector('#mainContent');area.scrollTop=area.scrollHeight/3;const p=window.KazSession.captureTextLayout();setSidebarCompact(true);return p.fraction});
+    await page.waitForFunction(value=>Math.abs(window.KazSession.captureTextLayout().fraction-value)<.04&&document.body.classList.contains('sidebar-compact'),before);
+    await page.waitForTimeout(350);
+    assert.ok(Math.abs(await page.evaluate(()=>window.KazSession.captureTextLayout().fraction)-before)<.04);
+  });
+});

@@ -115,8 +115,11 @@ function refreshSidebar(){
   if(profile){profile.setAttribute("aria-label",translate("Мой профиль"));profile.title=translate("Мой профиль")}
 }
 function setSidebarCompact(compact,external=false){
+  const changed=document.body.classList.contains("sidebar-compact")!==compact;
+  const preserve=changed&&matchMedia("(min-width:761px)").matches?window.KazSession?.preserveSidebarReading?.():null;
   document.body.classList.toggle("sidebar-compact",compact);
   refreshSidebar();
+  preserve?.();
   if(!external)try{localStorage.setItem("kaz-ai-sidebar-compact-v1",compact?"1":"0")}catch{}
 }
 function toggleSidebarCompact(){setSidebarCompact(!document.body.classList.contains("sidebar-compact"))}

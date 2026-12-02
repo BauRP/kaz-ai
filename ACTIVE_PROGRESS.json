@@ -1,6 +1,6 @@
 {
   "scope": "25 directions total: 12 active and 13 completed. Same-scope overall before/after; active averages reflect cohort changes.",
-  "basis": "2026-12-02: CI 1044 unit/API and preview passed, browser pending at time checked. Merge changed preference fields, preserve passive menus, 51 exact tool refinements and incomplete correction guard. New CI pending.",
+  "basis": "2026-12-02: CI 1044 unit/API and preview passed, browser pending at time checked. Merge changed preference fields, preserve passive menus, 51 exact tool refinements and incomplete correction guard. New CI pending. CI 1044 failed at two-tab test setup (303/304 browser, 187/187 unit/API); explicit shared browser context fixed without changing application progress. Await next full CI.",
   "branch": "main",
   "date": "2026-12-02",
   "previous": 79.95416666666667,

@@ -7,14 +7,15 @@ import { chromium } from 'playwright-core';
 
 const test=(name,fn)=>nodeTest(name,{timeout:35000},fn);
 const appUrl=pathToFileURL(resolve('public/preview.html')).href;
-async function withPage(run){
+async function withPage(run,sharedContext=false){
   const executablePath=['/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium'].find(existsSync);
   const browser=await chromium.launch({
     ...(executablePath?{executablePath}:{channel:'chrome'}),
     headless:true,args:['--no-sandbox','--disable-dev-shm-usage']
   });
   try{
-    const page=await browser.newPage({locale:"ru-RU",viewport:{width:1280,height:820}});
+    const options={locale:"ru-RU",viewport:{width:1280,height:820}};
+    const page=sharedContext?await (await browser.newContext(options)).newPage():await browser.newPage(options);
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     await page.goto(appUrl);
@@ -4243,7 +4244,7 @@ test('appearance preferences synchronize between tabs without copying private dr
       assert.equal(await other.locator('#messageInput').inputValue(),'Independent draft');
       assert.equal(await other.evaluate(()=>window.__appearanceWrites),0);
     }finally{await other.close()}
-  });
+  },true);
 });
 
 test('font changes preserve a reader position and bottom-following mode in a long conversation',async()=>{

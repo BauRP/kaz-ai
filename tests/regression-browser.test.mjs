@@ -4384,3 +4384,47 @@ test('link preservation, action items and invalid-input tests keep exact helper 
     }
   }
 });
+
+
+test('system appearance follows native color scheme without rewriting explicit preferences',async()=>{
+  await withPage(async page=>{
+    await page.emulateMedia({colorScheme:'dark'});
+    await page.locator('#mainNavigation [data-screen="settings"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();
+    await page.locator('input[name="innerMode"][value="system"]').check();
+    await page.evaluate(()=>{const set=Storage.prototype.setItem;window.__systemWrites=0;Storage.prototype.setItem=function(k,v){if(k==='kaz-ai-internal-settings-v1')window.__systemWrites++;return set.call(this,k,v)}});
+    await page.emulateMedia({colorScheme:'light'});
+    await page.waitForFunction(()=>document.body.classList.contains('light')&&getComputedStyle(document.documentElement).colorScheme==='light');
+    assert.equal(await page.locator('input[name="innerMode"][value="system"]').isChecked(),true);
+    await page.emulateMedia({colorScheme:'dark'});
+    await page.waitForFunction(()=>!document.body.classList.contains('light')&&getComputedStyle(document.documentElement).colorScheme==='dark');
+    assert.equal(await page.evaluate(()=>window.__systemWrites),0);
+    await page.locator('input[name="innerMode"][value="light"]').check();
+    await page.emulateMedia({colorScheme:'light'});await page.emulateMedia({colorScheme:'dark'});
+    assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('light')),true);
+    assert.equal(await page.locator('input[name="innerMode"][value="light"]').isChecked(),true);
+    assert.equal(await page.evaluate(()=>window.__systemWrites),1);
+  });
+});
+test('reasoning and compact navigation synchronize without losing a draft or writing back',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    await page.context().route('https://kaz-ai.test/**',route=>route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.goto('https://kaz-ai.test/');const other=await page.context().newPage();
+    try{
+      await other.goto('https://kaz-ai.test/');await other.locator('#messageInput').fill('Independent draft');
+      await other.evaluate(()=>{const set=Storage.prototype.setItem;window.__layoutWrites=0;Storage.prototype.setItem=function(k,v){if(k==='kaz-ai-reason-v1'||k==='kaz-ai-sidebar-compact-v1')window.__layoutWrites++;return set.call(this,k,v)}});
+      await other.locator('#reasonToggle').click();
+      await page.evaluate(()=>{selectReason('high',true);setSidebarCompact(true)});
+      await other.waitForFunction(()=>state.reason==='high'&&document.body.classList.contains('sidebar-compact'));
+      assert.equal(await other.locator('#reasonMenu').isVisible(),true);
+      assert.equal(await other.locator('#messageInput').inputValue(),'Independent draft');
+      assert.equal(await other.evaluate(()=>window.__layoutWrites),0);
+      await page.evaluate(()=>localStorage.clear());
+      await other.waitForFunction(()=>state.reason==='medium'&&!document.body.classList.contains('sidebar-compact'));
+      assert.equal(await other.locator('#reasonMenu').isVisible(),true);
+      assert.equal(await other.locator('#messageInput').inputValue(),'Independent draft');
+      assert.equal(await other.evaluate(()=>window.__layoutWrites),0);
+    }finally{await other.close()}
+  },true);
+});

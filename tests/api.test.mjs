@@ -2053,8 +2053,11 @@ test('new tool-specific multilingual refinements require and retain a complete r
 test('text tool contracts preserve code, complete table data and test cases on both transports',async()=>{
   const cases=[
     ['Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.',/имена переменных и команды не переводи/],
+    ['Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.',/сохраняй адреса и идентификаторы ссылочных определений/],
     ['Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:',/сохраняй каждую строку данных и все столбцы/],
-    ['Help with programming. Ask for missing details. Explain simply and format code clearly. Task:',/обычные, граничные и ошибочные входные данные/]
+    ['Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:',/отделять уже согласованные действия от предложений/],
+    ['Help with programming. Ask for missing details. Explain simply and format code clearly. Task:',/обычные, граничные и ошибочные входные данные/],
+    ['Help with programming. Ask for missing details. Explain simply and format code clearly. Task:',/не изменяй контракт только ради прохождения тестов/]
   ];
   for(const [header,rule] of cases)for(const streaming of [false,true]){
     const {env,calls}=envWithAI(async(_name,params)=>{

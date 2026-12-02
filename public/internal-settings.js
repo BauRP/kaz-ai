@@ -593,8 +593,10 @@
     delete:["Удалить учётную запись","Сервис аккаунтов ещё не подключён. Поэтому удалять нечего. Мы не выдаём демонстрацию за настоящее удаление."]
   };
   const applyAppearance=()=>{
-    const isLight=prefs.mode==="light"||(prefs.mode==="system"&&typeof matchMedia==="function"&&matchMedia("(prefers-color-scheme: light)").matches);
+    const isLight=prefs.mode==="light"||(prefs.mode==="system"&&Boolean(themeWatch?.matches));
     if(typeof state!=="undefined"&&state.light!==isLight&&typeof toggleTheme==="function")toggleTheme(true);
+    // The root also determines viewport-level native rendering, even on initial load.
+    document.documentElement.style.colorScheme=isLight?"light":"dark";
     const color=preset[prefs.theme],bg=prefs.bg||(isLight?"#edf4fb":color.bg),fg=prefs.fg||(isLight?"#11273d":color.fg);
     document.body.dataset.kazTheme=prefs.theme;
     document.body.toggleAttribute("data-kaz-custom-colors",Boolean(prefs.bg||prefs.fg));

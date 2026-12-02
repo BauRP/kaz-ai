@@ -1373,11 +1373,12 @@ function refreshSidebar(){
   const profile=$("#sidebarProfile");
   if(profile){profile.setAttribute("aria-label",translate("Мой профиль"));profile.title=translate("Мой профиль")}
 }
-function toggleSidebarCompact(){
-  document.body.classList.toggle("sidebar-compact");
+function setSidebarCompact(compact,external=false){
+  document.body.classList.toggle("sidebar-compact",compact);
   refreshSidebar();
-  try{localStorage.setItem("kaz-ai-sidebar-compact-v1",document.body.classList.contains("sidebar-compact")?"1":"0")}catch{}
+  if(!external)try{localStorage.setItem("kaz-ai-sidebar-compact-v1",compact?"1":"0")}catch{}
 }
+function toggleSidebarCompact(){setSidebarCompact(!document.body.classList.contains("sidebar-compact"))}
 function leaveSettings(){
   if(state.screen!=="settings")return;
   const target=state.settingsReturnScreen||"welcome",top=state.settingsReturnScroll||0;
@@ -1434,20 +1435,19 @@ function renderTools(query=""){
   }
   if(!total)target.append(node("p","","Ничего не найдено"));
 }
-function selectReason(value,quiet=false){
+function selectReason(value,quiet=false,external=false){
   if(!Object.prototype.hasOwnProperty.call(REASONS,value)||value==="deep"){
     featureModal("Углублённый уровень","Кнопка предусмотрена. Дополнительные этапы анализа и проверки ответа будут разработаны только по вашему разрешению.");return;
   }
   state.reason=value;
-  try{localStorage.setItem("kaz-ai-reason-v1",value)}catch{}
+  if(!external)try{localStorage.setItem("kaz-ai-reason-v1",value)}catch{}
   $("#currentReason").textContent=REASONS[value].name;
   $$("[data-reason]").forEach(btn=>{
     const active=btn.dataset.reason===value;
     btn.classList.toggle("selected",active);
     if(btn.dataset.reason!=="deep")btn.setAttribute("aria-pressed",String(active));
   });
-  restorePopoverFocus("reasonMenu","reasonToggle");
-  closePopovers();
+  if(!external){restorePopoverFocus("reasonMenu","reasonToggle");closePopovers()}
   if(quiet)return;
   const lang=window.KazI18n?.language||"ru";
   const label=window.KazI18n?.translate?.(REASONS[value].name)||REASONS[value].name;
@@ -1475,6 +1475,8 @@ function selectReason(value,quiet=false){
 function toggleTheme(fromInternalSettings=false){
   state.light=!state.light;
   document.body.classList.toggle("light",state.light);
+  // Native controls and viewport chrome must match the chosen theme too.
+  document.documentElement.style.colorScheme=state.light?"light":"dark";
   
   $$('[data-action="toggle-theme"]').forEach(button=>button.setAttribute("aria-pressed",String(state.light)));
   $$(".icon-theme use").forEach(use=>use.setAttribute("href",state.light?"#ic-moon":"#ic-sun"));
@@ -1519,11 +1521,19 @@ function selectFont(value,quiet=false,external=false){
   window.KazSession?.refreshTextLayout?.(reading);
   if(!quiet)notify(window.KazI18n?.translate?.("Выбран размер текста для предпросмотра.")||"Выбран размер текста для предпросмотра.");
 }
-// Synchronize the existing font preference without writing it back or stealing focus.
+// Synchronize existing UI preferences without writing them back or closing menus.
+// A queued event must still represent the latest value of its own key.
+function currentPreferenceEvent(event,key){
+  if(event.key!==key&&event.key!==null)return false;
+  try{return event.storageArea===localStorage&&localStorage.getItem(key)===event.newValue}catch{return false}
+}
 window.addEventListener("storage",event=>{
-  if(event.key!=="kaz-ai-font-size-v1"&&event.key!==null)return;
-  try{if(event.storageArea!==localStorage||localStorage.getItem("kaz-ai-font-size-v1")!==event.newValue)return}catch{return}
-  selectFont(["small","normal","large"].includes(event.newValue)?event.newValue:"normal",true,true);
+  if(currentPreferenceEvent(event,"kaz-ai-font-size-v1"))
+    selectFont(["small","normal","large"].includes(event.newValue)?event.newValue:"normal",true,true);
+  if(currentPreferenceEvent(event,"kaz-ai-reason-v1"))
+    selectReason(["low","medium","high"].includes(event.newValue)?event.newValue:"medium",true,true);
+  if(currentPreferenceEvent(event,"kaz-ai-sidebar-compact-v1"))
+    setSidebarCompact(event.newValue==="1",true);
 });
 function openGoogle(){
   state.dialogTrigger=document.activeElement;
@@ -1636,7 +1646,7 @@ renderTools();renderHistory();renderChat();try{
 }catch{}
 try{
   const savedReason=localStorage.getItem("kaz-ai-reason-v1");
-  if(["low","medium","high"].includes(savedReason))selectReason(savedReason,true);
+  if(["low","medium","high"].includes(savedReason))selectReason(savedReason,true,true);
 }catch{}
 $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").forEach(button=>{const selected=button.dataset.reason===state.reason;button.classList.toggle("selected",selected);if(button.dataset.reason!=="deep")button.setAttribute("aria-pressed",String(selected))});resizeInput();showScreen("welcome");
 
@@ -3367,7 +3377,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     refreshRetryControls();
     showStatus("Анализирую запрос…");
     // Retry hides its own button; focus the visible Stop control, not a hidden element.
-    if(previousFocus?.id==="sessionRetry"||previousFocus?.dataset.session==="retry-answer"||previousFocus?.closest("#view-tools"))stop.focus();
+    if(previousFocus?.id==="sessionRetry"||previousFocus?.dataset.session==="retry-answer"||previousFocus?.closest("#view-tools"))stop.focus({preventScroll:true});
     const entireHistory=remoteHistory(chat.messages,replaceId);
     const history=preparedHistory||buildRequestHistory(entireHistory,effort,instructions);
     if(!history){
@@ -4079,8 +4089,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       // Clearing the old banner hides Retry before runAI can inspect focus.
       // At this point runAI has synchronously opened Stop for an active request.
       if(fromRetryButton){
-        if(abort&&!$("#sessionStop").hidden)$("#sessionStop").focus();
-        else if(!$("#sessionRetry").hidden&&!$("#sessionRetry").disabled)$("#sessionRetry").focus();
+        if(abort&&!$("#sessionStop").hidden)$("#sessionStop").focus({preventScroll:true});
+        else if(!$("#sessionRetry").hidden&&!$("#sessionRetry").disabled)$("#sessionRetry").focus({preventScroll:true});
         else $("#messageInput").focus({preventScroll:true});
       }
       return;
@@ -4673,7 +4683,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           if(composerComposing){$("#messageInput").focus();return}
           if(abort){
             notify(uiText("Дождитесь завершения текущего запроса."));
-            $("#sessionStop").focus();
+            $("#sessionStop").focus({preventScroll:true});
             return;
           }
           if(chat.messages.at(-1)?.role==="user")return handle("retry-request");
@@ -11159,8 +11169,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     delete:["Удалить учётную запись","Сервис аккаунтов ещё не подключён. Поэтому удалять нечего. Мы не выдаём демонстрацию за настоящее удаление."]
   };
   const applyAppearance=()=>{
-    const isLight=prefs.mode==="light"||(prefs.mode==="system"&&typeof matchMedia==="function"&&matchMedia("(prefers-color-scheme: light)").matches);
+    const isLight=prefs.mode==="light"||(prefs.mode==="system"&&Boolean(themeWatch?.matches));
     if(typeof state!=="undefined"&&state.light!==isLight&&typeof toggleTheme==="function")toggleTheme(true);
+    // The root also determines viewport-level native rendering, even on initial load.
+    document.documentElement.style.colorScheme=isLight?"light":"dark";
     const color=preset[prefs.theme],bg=prefs.bg||(isLight?"#edf4fb":color.bg),fg=prefs.fg||(isLight?"#11273d":color.fg);
     document.body.dataset.kazTheme=prefs.theme;
     document.body.toggleAttribute("data-kaz-custom-colors",Boolean(prefs.bg||prefs.fg));

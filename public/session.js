@@ -1288,7 +1288,7 @@
     refreshRetryControls();
     showStatus("Анализирую запрос…");
     // Retry hides its own button; focus the visible Stop control, not a hidden element.
-    if(previousFocus?.id==="sessionRetry"||previousFocus?.dataset.session==="retry-answer"||previousFocus?.closest("#view-tools"))stop.focus();
+    if(previousFocus?.id==="sessionRetry"||previousFocus?.dataset.session==="retry-answer"||previousFocus?.closest("#view-tools"))stop.focus({preventScroll:true});
     const entireHistory=remoteHistory(chat.messages,replaceId);
     const history=preparedHistory||buildRequestHistory(entireHistory,effort,instructions);
     if(!history){
@@ -2000,8 +2000,8 @@
       // Clearing the old banner hides Retry before runAI can inspect focus.
       // At this point runAI has synchronously opened Stop for an active request.
       if(fromRetryButton){
-        if(abort&&!$("#sessionStop").hidden)$("#sessionStop").focus();
-        else if(!$("#sessionRetry").hidden&&!$("#sessionRetry").disabled)$("#sessionRetry").focus();
+        if(abort&&!$("#sessionStop").hidden)$("#sessionStop").focus({preventScroll:true});
+        else if(!$("#sessionRetry").hidden&&!$("#sessionRetry").disabled)$("#sessionRetry").focus({preventScroll:true});
         else $("#messageInput").focus({preventScroll:true});
       }
       return;
@@ -2594,7 +2594,7 @@
           if(composerComposing){$("#messageInput").focus();return}
           if(abort){
             notify(uiText("Дождитесь завершения текущего запроса."));
-            $("#sessionStop").focus();
+            $("#sessionStop").focus({preventScroll:true});
             return;
           }
           if(chat.messages.at(-1)?.role==="user")return handle("retry-request");

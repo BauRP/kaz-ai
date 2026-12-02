@@ -114,11 +114,12 @@ function refreshSidebar(){
   const profile=$("#sidebarProfile");
   if(profile){profile.setAttribute("aria-label",translate("Мой профиль"));profile.title=translate("Мой профиль")}
 }
-function toggleSidebarCompact(){
-  document.body.classList.toggle("sidebar-compact");
+function setSidebarCompact(compact,external=false){
+  document.body.classList.toggle("sidebar-compact",compact);
   refreshSidebar();
-  try{localStorage.setItem("kaz-ai-sidebar-compact-v1",document.body.classList.contains("sidebar-compact")?"1":"0")}catch{}
+  if(!external)try{localStorage.setItem("kaz-ai-sidebar-compact-v1",compact?"1":"0")}catch{}
 }
+function toggleSidebarCompact(){setSidebarCompact(!document.body.classList.contains("sidebar-compact"))}
 function leaveSettings(){
   if(state.screen!=="settings")return;
   const target=state.settingsReturnScreen||"welcome",top=state.settingsReturnScroll||0;
@@ -175,20 +176,19 @@ function renderTools(query=""){
   }
   if(!total)target.append(node("p","","Ничего не найдено"));
 }
-function selectReason(value,quiet=false){
+function selectReason(value,quiet=false,external=false){
   if(!Object.prototype.hasOwnProperty.call(REASONS,value)||value==="deep"){
     featureModal("Углублённый уровень","Кнопка предусмотрена. Дополнительные этапы анализа и проверки ответа будут разработаны только по вашему разрешению.");return;
   }
   state.reason=value;
-  try{localStorage.setItem("kaz-ai-reason-v1",value)}catch{}
+  if(!external)try{localStorage.setItem("kaz-ai-reason-v1",value)}catch{}
   $("#currentReason").textContent=REASONS[value].name;
   $$("[data-reason]").forEach(btn=>{
     const active=btn.dataset.reason===value;
     btn.classList.toggle("selected",active);
     if(btn.dataset.reason!=="deep")btn.setAttribute("aria-pressed",String(active));
   });
-  restorePopoverFocus("reasonMenu","reasonToggle");
-  closePopovers();
+  if(!external){restorePopoverFocus("reasonMenu","reasonToggle");closePopovers()}
   if(quiet)return;
   const lang=window.KazI18n?.language||"ru";
   const label=window.KazI18n?.translate?.(REASONS[value].name)||REASONS[value].name;
@@ -216,6 +216,8 @@ function selectReason(value,quiet=false){
 function toggleTheme(fromInternalSettings=false){
   state.light=!state.light;
   document.body.classList.toggle("light",state.light);
+  // Native controls and viewport chrome must match the chosen theme too.
+  document.documentElement.style.colorScheme=state.light?"light":"dark";
   
   $$('[data-action="toggle-theme"]').forEach(button=>button.setAttribute("aria-pressed",String(state.light)));
   $$(".icon-theme use").forEach(use=>use.setAttribute("href",state.light?"#ic-moon":"#ic-sun"));
@@ -260,11 +262,19 @@ function selectFont(value,quiet=false,external=false){
   window.KazSession?.refreshTextLayout?.(reading);
   if(!quiet)notify(window.KazI18n?.translate?.("Выбран размер текста для предпросмотра.")||"Выбран размер текста для предпросмотра.");
 }
-// Synchronize the existing font preference without writing it back or stealing focus.
+// Synchronize existing UI preferences without writing them back or closing menus.
+// A queued event must still represent the latest value of its own key.
+function currentPreferenceEvent(event,key){
+  if(event.key!==key&&event.key!==null)return false;
+  try{return event.storageArea===localStorage&&localStorage.getItem(key)===event.newValue}catch{return false}
+}
 window.addEventListener("storage",event=>{
-  if(event.key!=="kaz-ai-font-size-v1"&&event.key!==null)return;
-  try{if(event.storageArea!==localStorage||localStorage.getItem("kaz-ai-font-size-v1")!==event.newValue)return}catch{return}
-  selectFont(["small","normal","large"].includes(event.newValue)?event.newValue:"normal",true,true);
+  if(currentPreferenceEvent(event,"kaz-ai-font-size-v1"))
+    selectFont(["small","normal","large"].includes(event.newValue)?event.newValue:"normal",true,true);
+  if(currentPreferenceEvent(event,"kaz-ai-reason-v1"))
+    selectReason(["low","medium","high"].includes(event.newValue)?event.newValue:"medium",true,true);
+  if(currentPreferenceEvent(event,"kaz-ai-sidebar-compact-v1"))
+    setSidebarCompact(event.newValue==="1",true);
 });
 function openGoogle(){
   state.dialogTrigger=document.activeElement;
@@ -377,6 +387,6 @@ renderTools();renderHistory();renderChat();try{
 }catch{}
 try{
   const savedReason=localStorage.getItem("kaz-ai-reason-v1");
-  if(["low","medium","high"].includes(savedReason))selectReason(savedReason,true);
+  if(["low","medium","high"].includes(savedReason))selectReason(savedReason,true,true);
 }catch{}
 $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").forEach(button=>{const selected=button.dataset.reason===state.reason;button.classList.toggle("selected",selected);if(button.dataset.reason!=="deep")button.setAttribute("aria-pressed",String(selected))});resizeInput();showScreen("welcome");

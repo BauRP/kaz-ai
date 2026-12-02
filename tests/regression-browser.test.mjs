@@ -4114,15 +4114,51 @@ test('active remaining interface labels and calculator messages are localized wi
     await page.locator('#mainNavigation [data-screen="tools"]').click();
     await page.locator('#toolGroups [data-feature="tool-25"]').click();
     const field=page.locator('#sessionBody input'),out=page.locator('.session-calc-output'),button=page.locator('#sessionBody [data-session="calc-run"]');
-    await page.evaluate(()=>window.KazI18n.set('ru'));
+    await page.evaluate(()=>selectLanguage('ru',true));
     await field.fill('12*5');await button.click();
     assert.equal(await out.innerText(),'Ответ: 60');
-    await page.evaluate(()=>window.KazI18n.set('de'));
-    await button.click();assert.equal(await out.innerText(),'Ergebnis: 60');
+    await page.evaluate(()=>selectLanguage('de',true));
+    assert.equal(await out.innerText(),'Ergebnis: 60');
     await field.fill('1/0');await button.click();
     assert.equal(await out.innerText(),'Division durch null ist nicht möglich.');
-    await page.evaluate(()=>window.KazI18n.set('ja'));
-    await button.click();assert.equal(await out.innerText(),'ゼロで割ることはできません。');
+    await page.evaluate(()=>selectLanguage('ja',true));
+    assert.equal(await out.innerText(),'ゼロで割ることはできません。');
     assert.equal(await field.inputValue(),'1/0');
+  });
+});
+
+test('hidden reply actions cannot change a rating or regenerate while tools are open',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');let requests=0;
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      requests++;
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:'AI response'})});
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('Question');
+    await page.locator('#sendButton').click();
+    const up=page.locator('#chatMessages [data-session="rate-up"]'),down=page.locator('#chatMessages [data-session="rate-down"]');
+    await up.click();
+    await page.evaluate(()=>{window.__hiddenRating=document.querySelector('#chatMessages [data-session="rate-down"]');window.__hiddenRetry=document.querySelector('#chatMessages [data-session="retry-answer"]')});
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    await page.evaluate(()=>{window.__hiddenRating.click();window.__hiddenRetry.click()});
+    assert.equal(await up.getAttribute('aria-pressed'),'true');
+    assert.equal(await down.getAttribute('aria-pressed'),'false');
+    assert.equal(requests,1);
+    await page.evaluate(()=>showScreen('chat'));
+    await down.click();assert.equal(await down.getAttribute('aria-pressed'),'true');
+    assert.equal(await up.getAttribute('aria-pressed'),'false');
+    await down.click();assert.equal(await down.getAttribute('aria-pressed'),'false');
+    assert.equal(requests,1);
+  });
+});
+
+test('language change notification uses the selected interface language',async()=>{
+  await withPage(async page=>{
+    for(const [lang,expected] of [['de','Oberflächensprache'],['ja','インターフェース言語'],['kk','Интерфейс тілі']]){
+      await page.evaluate(lang=>selectLanguage(lang,false),lang);
+      assert.ok((await page.locator('#toast').innerText()).includes(expected));
+    }
   });
 });

@@ -236,8 +236,8 @@ function selectLanguage(value,quiet=false){
   if(window.KazSession?.refreshLocale)window.KazSession.refreshLocale();
   else renderHistory();
   renderTools($("#toolsSearch").value);
-  const notification={ru:"Язык интерфейса: ",en:"Interface language: ",kk:"Интерфейс тілі: ",ar:"لغة الواجهة: "};
-  if(!quiet)notify((notification[value]||notification.en)+languages[value]);
+  const label=window.KazI18n?.translate?.("Язык интерфейса")||"Язык интерфейса";
+  if(!quiet)notify(label+": "+languages[value]);
 }
 function selectFont(value,quiet=false){
   if(!["small","normal","large"].includes(value))return;

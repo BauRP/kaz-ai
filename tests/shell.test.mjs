@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 const html = readFileSync('public/index.html','utf8');
 const css = readFileSync('public/styles.css','utf8');
 const js = readFileSync('public/app.js','utf8');
@@ -256,7 +257,16 @@ test('all 17 selectable languages are available as translation targets with safe
     assert.ok(session.includes('["'+language+'",'),'Missing translation destination '+language);
   assert.match(session,/const promptLocale=\["ru","kk","en"\]\.includes\(ui\)\?ui:"en"/);
   assert.match(session,/\}\[promptLocale\]\+value;/);
-  assert.match(session,/\}\[\["ru","kk","en"\]\.includes\(lang\)\?lang:"en"\]/);
+  // Calculator messages now use the shared 17-language dictionary rather than the retired three-language fallback.
+  const window={addEventListener(){}};
+  runInNewContext(readFileSync('public/i18n.js','utf8'),{window,MutationObserver:class{}});
+  for(const key of ['Ответ:','На ноль делить нельзя.','Проверьте математическое выражение.','Число слишком большое для точного расчёта.']){
+    const translations=["en","kk","pt","es","fr","ar","zh","ko","ja","de","it","tr","pl","hi","vi","id"].map(lang=>window.KazI18n.translateFor(lang,key));
+    assert.ok(translations.every(v=>typeof v==='string'&&v.length&&v!==key),key);
+    assert.ok(new Set(translations).size>=10,key);
+    assert.ok(session.includes('uiText("'+key+'")')||session.includes('"'+key+'"'),key);
+  }
+  assert.match(session,/renderResult\(\)/);
   assert.match(session,/Неполный текст не сохранён/);
 });
 

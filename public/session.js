@@ -1921,8 +1921,8 @@
     }
     if(action==="rate-up"||action==="rate-down"||action==="retry-answer"){
       const c=selected(),index=c?.messages.findIndex(m=>m.id===id)??-1;
-      // A stale detached control must not act on a rebuilt transcript.
-      if(details.trigger&&!$("#chatMessages").contains(details.trigger))return;
+      // A hidden or stale DOM control must not change a vote or start a new request.
+      if(details.trigger&&(!details.trigger.isConnected||details.trigger.hidden||details.trigger.disabled||state.screen!=="chat"||!details.trigger.getClientRects().length||!$("#chatMessages").contains(details.trigger)))return;
       if(index<0)return;
       const m=c.messages[index];
       if(action==="retry-answer"){

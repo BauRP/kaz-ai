@@ -1,34 +1,34 @@
 {
   "scope": "25 directions total: 14 active and 11 completed. Same-scope overall before/after; active averages reflect cohort changes.",
-  "basis": "2026-12-02: CI 1038 succeeded. Active dictionary keys and calculator messages localized; reviewer rejects loss of separate blocks. New full CI pending.",
+  "basis": "2026-12-02: CI 1039/1040 failed on obsolete calculator fallback assertion; updated contract and real locale transition test. Hidden answer controls blocked; language change notification localized. New full CI pending.",
   "branch": "main",
   "date": "2026-12-02",
-  "previous": 81.96357142857143,
-  "now": 82.0307142857143,
-  "delta": 0.06714285714286916,
+  "previous": 82.0307142857143,
+  "now": 82.08214285714287,
+  "delta": 0.05142857142857338,
   "groups": [
     {
       "name": "Чаты",
       "count": 3,
       "previous": 93.64666666666666,
-      "now": 93.64666666666666,
-      "delta": 0,
+      "now": 93.84666666666668,
+      "delta": 0.20000000000001705,
       "previous_count": 3
     },
     {
       "name": "Интеллект",
       "count": 5,
-      "previous": 65.916,
+      "previous": 66.07,
       "now": 66.07,
-      "delta": 0.15399999999999636,
+      "delta": 0,
       "previous_count": 5
     },
     {
       "name": "Настройки",
       "count": 5,
-      "previous": 94.304,
-      "now": 94.338,
-      "delta": 0.033999999999991815,
+      "previous": 94.338,
+      "now": 94.362,
+      "delta": 0.02400000000000091,
       "previous_count": 5
     },
     {
@@ -46,9 +46,9 @@
       "name": "Повторить ответ",
       "group": "Чаты",
       "previous": 91.04,
-      "now": 91.04,
-      "delta": 0,
-      "summary": "Повтор уточнения программирования не возвращает старые требования в техническую проверку.",
+      "now": 91.19,
+      "delta": 0.14999999999999147,
+      "summary": "Скрытый, отсоединённый или отключённый элемент повтора не запускает запрос; действие из каталога сохранено.",
       "status": "in_progress"
     },
     {
@@ -66,18 +66,18 @@
       "name": "Оценка ответа",
       "group": "Чаты",
       "previous": 98.5,
-      "now": 98.5,
-      "delta": 0,
-      "summary": "Локализовано описание оценивания в каталоге; оценки остаются локальными.",
+      "now": 98.95,
+      "delta": 0.45000000000000284,
+      "summary": "Оценки скрытых и отсоединённых ответов не меняются; выбор, снятие и переключение оценки остаются локальными.",
       "status": "in_progress"
     },
     {
       "id": 15,
       "name": "Обычный чат с GPT-OSS",
       "group": "Интеллект",
-      "previous": 89.47,
+      "previous": 89.59,
       "now": 89.59,
-      "delta": 0.12000000000000455,
+      "delta": 0,
       "summary": "Независимая проверка сохраняет исходник при потере одного из нескольких блоков кода.",
       "status": "in_progress"
     },
@@ -85,9 +85,9 @@
       "id": 16,
       "name": "Уровни рассуждения",
       "group": "Интеллект",
-      "previous": 68.96,
+      "previous": 69.16,
       "now": 69.16,
-      "delta": 0.20000000000000284,
+      "delta": 0,
       "summary": "Сравниваются все завершённые блоки; недопустимое описание backtick-блока не открывает ограждение.",
       "status": "in_progress"
     },
@@ -105,9 +105,9 @@
       "id": 23,
       "name": "Программирование с ИИ",
       "group": "Интеллект",
-      "previous": 58.45,
+      "previous": 58.9,
       "now": 58.9,
-      "delta": 0.44999999999999574,
+      "delta": 0,
       "summary": "Многофайловый пример сохраняется, если рецензент потерял блок кода.",
       "status": "in_progress"
     },
@@ -145,9 +145,9 @@
       "id": 43,
       "name": "Язык интерфейса",
       "group": "Настройки",
-      "previous": 99.97,
+      "previous": 99.99,
       "now": 99.99,
-      "delta": 0.01999999999999602,
+      "delta": 0,
       "summary": "Закрыты шесть неполных ключей живого интерфейса и четыре сообщения калькулятора на 17 языках; полный CI ожидается.",
       "status": "in_progress"
     },
@@ -165,10 +165,10 @@
       "id": 47,
       "name": "внутренности настроек",
       "group": "Настройки",
-      "previous": 93.49,
-      "now": 93.64,
-      "delta": 0.15000000000000568,
-      "summary": "Переведены оставшиеся подписи настроек и диалога входа; результат калькулятора локализован.",
+      "previous": 93.64,
+      "now": 93.76,
+      "delta": 0.12000000000000455,
+      "summary": "Уведомление о смене языка использует полный общий словарь вместо английского fallback.",
       "status": "in_progress"
     },
     {
@@ -360,11 +360,11 @@
       }
     }
   ],
-  "overall_previous": 89.89959999999999,
-  "overall_now": 89.93720000000002,
-  "overall_delta": 0.03760000000002606,
+  "overall_previous": 89.93720000000002,
+  "overall_now": 89.96600000000001,
+  "overall_delta": 0.028799999999989723,
   "previous_incomplete_count": 14,
-  "previous_scope_overall": 89.89959999999999,
+  "previous_scope_overall": 89.93720000000002,
   "total_count": 25,
   "added_ids": []
 }

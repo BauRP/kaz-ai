@@ -1495,8 +1495,8 @@ function selectLanguage(value,quiet=false){
   if(window.KazSession?.refreshLocale)window.KazSession.refreshLocale();
   else renderHistory();
   renderTools($("#toolsSearch").value);
-  const notification={ru:"Язык интерфейса: ",en:"Interface language: ",kk:"Интерфейс тілі: ",ar:"لغة الواجهة: "};
-  if(!quiet)notify((notification[value]||notification.en)+languages[value]);
+  const label=window.KazI18n?.translate?.("Язык интерфейса")||"Язык интерфейса";
+  if(!quiet)notify(label+": "+languages[value]);
 }
 function selectFont(value,quiet=false){
   if(!["small","normal","large"].includes(value))return;
@@ -3987,8 +3987,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     }
     if(action==="rate-up"||action==="rate-down"||action==="retry-answer"){
       const c=selected(),index=c?.messages.findIndex(m=>m.id===id)??-1;
-      // A stale detached control must not act on a rebuilt transcript.
-      if(details.trigger&&!$("#chatMessages").contains(details.trigger))return;
+      // A hidden or stale DOM control must not change a vote or start a new request.
+      if(details.trigger&&(!details.trigger.isConnected||details.trigger.hidden||details.trigger.disabled||state.screen!=="chat"||!details.trigger.getClientRects().length||!$("#chatMessages").contains(details.trigger)))return;
       if(index<0)return;
       const m=c.messages[index];
       if(action==="retry-answer"){

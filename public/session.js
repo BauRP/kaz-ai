@@ -2378,17 +2378,18 @@
     openDialog("Простой калькулятор","Поддерживает +, −, ×, ÷ и скобки. Не использует ИИ.",body=>{
       const field=make("input","session-input");field.type="text";field.inputMode="text";field.maxLength=150;
       field.value="(15 + 7) × 2";field.setAttribute("aria-label","Выражение");
-      const output=make("output","session-calc-output","Результат появится здесь");output.setAttribute("aria-live","polite");
+      const output=make("output","session-calc-output");output.setAttribute("aria-live","polite");
       const submit=button("Рассчитать","calc-run",null,"session-primary");
+      let result=null,errorKey="";
+      const renderResult=()=>{
+        output.textContent=errorKey?uiText(errorKey):result===null?uiText("Результат появится здесь"):uiText("Ответ:")+" "+result;
+      };
+      renderResult();
+      refreshSessionDialog=()=>{if(output.isConnected)renderResult()};
       submit.addEventListener("click",()=>{
-        const lang=window.KazI18n?.language||"ru";
-        const t={
-          ru:{answer:"Ответ: ",zero:"На ноль делить нельзя.",invalid:"Проверьте математическое выражение.",unsafe:"Число слишком большое для точного расчёта."},
-          en:{answer:"Result: ",zero:"Cannot divide by zero.",invalid:"Check the mathematical expression.",unsafe:"Number too large for accurate calculation."},
-          kk:{answer:"Нәтиже: ",zero:"Нөлге бөлуге болмайды.",invalid:"Математикалық өрнекті тексеріңіз.",unsafe:"Дәл есептеу үшін сан тым үлкен."}
-        }[["ru","kk","en"].includes(lang)?lang:"en"];
-        try{output.textContent=t.answer+window.KazCalculator.format(field.value)}
-        catch(e){output.textContent=e.message==="ZERO"?t.zero:e.message==="UNSAFE"?t.unsafe:t.invalid}
+        try{result=window.KazCalculator.format(field.value);errorKey=""}
+        catch(e){result=null;errorKey=e.message==="ZERO"?"На ноль делить нельзя.":e.message==="UNSAFE"?"Число слишком большое для точного расчёта.":"Проверьте математическое выражение."}
+        renderResult();
       });
       field.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();submit.click()}});
       body.append(field,submit,output);

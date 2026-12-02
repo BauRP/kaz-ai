@@ -4104,3 +4104,25 @@ test('editing a text tool draft immediately releases obsolete import and preserv
     }
   });
 });
+
+test('active remaining interface labels and calculator messages are localized without changing arithmetic',async()=>{
+  await withPage(async page=>{
+    const keys=["Основные параметры вашего будущего Kaz AI.","Войдите, чтобы в будущем сохранять свои переписки и настройки.","Это только макет окна входа. Мы не запрашиваем данные Google и ничего не отправляем.","Создавайте простые папки и объединяйте переписки по темам.","Часть инструментов уже работает. Остальные подключаются поэтапно.","Переведены основные элементы сайта. Остальные тексты добавляются поэтапно.","Ответ:","На ноль делить нельзя.","Проверьте математическое выражение.","Число слишком большое для точного расчёта."];
+    const langs=["en","kk","pt","es","fr","ar","zh","ko","ja","de","it","tr","pl","hi","vi","id"];
+    const rows=await page.evaluate(({keys,langs})=>keys.map(k=>langs.map(lang=>window.KazI18n.translateFor(lang,k))),{keys,langs});
+    for(const row of rows){assert.ok(row.every(v=>typeof v==='string'&&v.length));assert.ok(new Set(row).size>=10)}
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    await page.locator('#toolGroups [data-feature="tool-25"]').click();
+    const field=page.locator('#sessionBody input'),out=page.locator('.session-calc-output'),button=page.locator('#sessionBody [data-session="calc-run"]');
+    await page.evaluate(()=>window.KazI18n.set('ru'));
+    await field.fill('12*5');await button.click();
+    assert.equal(await out.innerText(),'Ответ: 60');
+    await page.evaluate(()=>window.KazI18n.set('de'));
+    await button.click();assert.equal(await out.innerText(),'Ergebnis: 60');
+    await field.fill('1/0');await button.click();
+    assert.equal(await out.innerText(),'Division durch null ist nicht möglich.');
+    await page.evaluate(()=>window.KazI18n.set('ja'));
+    await button.click();assert.equal(await out.innerText(),'ゼロで割ることはできません。');
+    assert.equal(await field.inputValue(),'1/0');
+  });
+});

@@ -1,11 +1,11 @@
 {
   "scope": "25 directions total: 14 active and 11 completed. Same-scope overall before/after; active averages reflect cohort changes.",
-  "basis": "2026-12-02: CI 1037 failed due to incorrect SSE mock in new regression. Fixed mock and strengthened code fence correction guard; translations completed for selected keys. New full CI pending.",
+  "basis": "2026-12-02: CI 1038 succeeded. Active dictionary keys and calculator messages localized; reviewer rejects loss of separate blocks. New full CI pending.",
   "branch": "main",
   "date": "2026-12-02",
-  "previous": 81.86214285714287,
-  "now": 81.96357142857143,
-  "delta": 0.10142857142855632,
+  "previous": 81.96357142857143,
+  "now": 82.0307142857143,
+  "delta": 0.06714285714286916,
   "groups": [
     {
       "name": "Чаты",
@@ -18,16 +18,16 @@
     {
       "name": "Интеллект",
       "count": 5,
-      "previous": 65.666,
-      "now": 65.916,
-      "delta": 0.25,
+      "previous": 65.916,
+      "now": 66.07,
+      "delta": 0.15399999999999636,
       "previous_count": 5
     },
     {
       "name": "Настройки",
       "count": 5,
-      "previous": 94.27000000000001,
-      "now": 94.304,
+      "previous": 94.304,
+      "now": 94.338,
       "delta": 0.033999999999991815,
       "previous_count": 5
     },
@@ -75,20 +75,20 @@
       "id": 15,
       "name": "Обычный чат с GPT-OSS",
       "group": "Интеллект",
-      "previous": 89.32,
-      "now": 89.47,
-      "delta": 0.15000000000000568,
-      "summary": "Защита полного кода при исправлении ответа независимым рецензентом.",
+      "previous": 89.47,
+      "now": 89.59,
+      "delta": 0.12000000000000455,
+      "summary": "Независимая проверка сохраняет исходник при потере одного из нескольких блоков кода.",
       "status": "in_progress"
     },
     {
       "id": 16,
       "name": "Уровни рассуждения",
       "group": "Интеллект",
-      "previous": 68.56,
-      "now": 68.96,
-      "delta": 0.3999999999999915,
-      "summary": "Проверка целостности исправлений учитывает тильды, длинные и незакрытые блоки кода.",
+      "previous": 68.96,
+      "now": 69.16,
+      "delta": 0.20000000000000284,
+      "summary": "Сравниваются все завершённые блоки; недопустимое описание backtick-блока не открывает ограждение.",
       "status": "in_progress"
     },
     {
@@ -105,10 +105,10 @@
       "id": 23,
       "name": "Программирование с ИИ",
       "group": "Интеллект",
-      "previous": 57.75,
-      "now": 58.45,
-      "delta": 0.7000000000000028,
-      "summary": "Рецензент не может заменить исходный блок кода обычным текстом или незакрытым блоком.",
+      "previous": 58.45,
+      "now": 58.9,
+      "delta": 0.44999999999999574,
+      "summary": "Многофайловый пример сохраняется, если рецензент потерял блок кода.",
       "status": "in_progress"
     },
     {
@@ -145,10 +145,10 @@
       "id": 43,
       "name": "Язык интерфейса",
       "group": "Настройки",
-      "previous": 99.95,
-      "now": 99.97,
+      "previous": 99.97,
+      "now": 99.99,
       "delta": 0.01999999999999602,
-      "summary": "30 ключей локализации дополнены с сохранением прежних значений.",
+      "summary": "Закрыты шесть неполных ключей живого интерфейса и четыре сообщения калькулятора на 17 языках; полный CI ожидается.",
       "status": "in_progress"
     },
     {
@@ -165,10 +165,10 @@
       "id": 47,
       "name": "внутренности настроек",
       "group": "Настройки",
-      "previous": 93.34,
-      "now": 93.49,
-      "delta": 0.14999999999999147,
-      "summary": "Локализованы уведомления проектов, экспорта и временной истории.",
+      "previous": 93.49,
+      "now": 93.64,
+      "delta": 0.15000000000000568,
+      "summary": "Переведены оставшиеся подписи настроек и диалога входа; результат калькулятора локализован.",
       "status": "in_progress"
     },
     {
@@ -360,11 +360,11 @@
       }
     }
   ],
-  "overall_previous": 89.84280000000001,
-  "overall_now": 89.89959999999999,
-  "overall_delta": 0.05679999999998131,
+  "overall_previous": 89.89959999999999,
+  "overall_now": 89.93720000000002,
+  "overall_delta": 0.03760000000002606,
   "previous_incomplete_count": 14,
-  "previous_scope_overall": 89.84280000000001,
+  "previous_scope_overall": 89.89959999999999,
   "total_count": 25,
   "added_ids": []
 }

@@ -538,7 +538,8 @@ function countCompleteCodeBlocks(value){
         if(hasContent)count++;
         open=null;hasContent=false;
       }else if(line.trim())hasContent=true;
-    }else if(match){
+    }else if(match&&(match[1][0]!=="`"||!match[2].includes("`"))){
+      // Backtick fence info strings cannot contain backticks.
       open=match[1];hasContent=false;
     }
   }
@@ -553,10 +554,10 @@ function correctionIssues(question,draft,corrected){
   if(corrected.length<Math.max(20,Math.min(Math.round(draft.length*0.45),1600)))
     issues.push("Исправление намного короче исходного решения и может не содержать всех шагов.");
   const originalBlocks=countCompleteCodeBlocks(draft);
-  const hasCode=originalBlocks>0;
-  if(hasCode&&countCompleteCodeBlocks(corrected)===0)
-    issues.push("В исправлении потерялся программный код из исходного решения.");
-  if(/(?:python|пайтон|программн[а-яё]*\s+код)/iu.test(question)&&hasCode&&countCompleteCodeBlocks(corrected)===0&&!/\bdef\s+\w+/u.test(corrected))
+  const hasCode=originalBlocks>0,correctedBlocks=countCompleteCodeBlocks(corrected);
+  if(hasCode&&correctedBlocks<originalBlocks)
+    issues.push("В исправлении потерялся программный код из исходного решения: уменьшилось число завершённых блоков. Сохранён исходный ответ.");
+  if(/(?:python|пайтон|программн[а-яё]*\s+код)/iu.test(question)&&hasCode&&correctedBlocks===0&&!/\bdef\s+\w+/u.test(corrected))
     issues.push("Требуемый программный код отсутствует в исправленном ответе.");
   if(/(?:полный\s+многочлен|коэффициент\s+при\s+x|polynomial)/iu.test(question)
     &&/[xх]\s*\^?\s*[3-5]/iu.test(draft)

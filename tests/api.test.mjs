@@ -2008,3 +2008,30 @@ test('engineering review cannot replace fenced code with prose or an unfinished 
     assert.equal(calls.length,2);
   }
 });
+
+test('engineering review preserves separate complete code blocks on both response transports',async()=>{
+  const fence=String.fromCharCode(96).repeat(3);
+  const block=(lang,code)=>fence+lang+'\n'+code+'\n'+fence;
+  const draft=block('html','<p>Original</p>')+'\n\n'+block('css','p { color: red; }');
+  const shortened=block('html','<p>Corrected but missing CSS</p>');
+  for(const streaming of [false,true]){
+    const {env,calls}=envWithAI(async(_name,params)=>{
+      if(calls.length===1){
+        if(!params.stream)return {output_text:draft};
+        return new ReadableStream({start(controller){
+          controller.enqueue(new TextEncoder().encode('data: '+JSON.stringify({response:draft})+'\n\ndata: [DONE]\n\n'));
+          controller.close();
+        }});
+      }
+      return {output_text:JSON.stringify({verdict:'revise',checks:{requirements:true,ordering:true,partitions:true,code:true,claims:true},issues:['Fix HTML and CSS'],corrected_answer:shortened})};
+    });
+    const messages=[{role:'user',content:'Help with programming. Ask for missing details. Explain simply and format code clearly. Task:\n\nWrite separate HTML and CSS code blocks.'}];
+    const response=await worker.fetch(post({...good,messages},TOKEN,streaming?{Accept:'text/event-stream'}:{}),env);
+    assert.equal(response.status,200);
+    const raw=await response.text(),body=streaming?raw:JSON.parse(raw).text;
+    if(streaming){assert.match(raw,/event: final/);assert.doesNotMatch(raw,/event: error/)}
+    assert.match(body,/color: red/);
+    assert.match(body,/потерялся программный код/);
+    assert.equal(calls.length,2);
+  }
+});

@@ -80,7 +80,10 @@
     flush();
   }
   const head=l=>/^\s{0,3}(#{1,4})\s+(.+?)(?:\s+#+)?\s*$/.exec(l);
-  const fence=l=>new RegExp("^\\s{0,3}("+bt+"{3,}|~{3,})(.*)$").exec(l);
+  const fence=l=>{
+    const match=new RegExp("^ {0,3}("+bt+"{3,}|~{3,})(.*)$").exec(l);
+    return match&&(match[1][0]!==bt||!match[2].includes(bt))?match:null;
+  };
   const rule=l=>/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(l);
   const item=l=>/^\s{0,6}(?:[-*+]\s+|\d+[.)]\s+)/.test(l);
   function cells(l){
@@ -185,7 +188,7 @@
     const columnCount=Math.max(headers.length,aligns.length,...bodyCells.map(values=>values.length));
     // Avoid silently dropping data when a model emits extra columns. Bound
     // the DOM for malformed tables and preserve the complete literal text.
-    if(columnCount>64){
+    if(columnCount>64||bodyCells.length>300||columnCount*(bodyCells.length+1)>12000){
       const literal=node("pre","answer-plain-fallback");
       literal.textContent=lines.join("\n");return literal;
     }
@@ -261,7 +264,9 @@
       }
       if(line.includes("|")&&ls[i+1]&&separator(ls[i+1])){
         const rows=[line,ls[i+1]];i+=2;
-        while(i<ls.length&&ls[i].trim().includes("|")&&rows.length<102)rows.push(ls[i++]);
+        // Consume the complete contiguous table, including rows beyond the old 100-row limit.
+        // Do not absorb a following heading, code fence, list or quotation containing a pipe.
+        while(i<ls.length&&ls[i].trim().includes("|")&&!special(ls[i]))rows.push(ls[i++]);
         root.append(table(rows));continue;
       }
       if(item(line)){

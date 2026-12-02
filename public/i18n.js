@@ -5603,6 +5603,26 @@
     "id": "Sukai atau tidak sukai jawaban (hanya di tab ini)"
   }
 }))dictionary[key]={...dictionary[key],...values};
+  for(const [key,values] of Object.entries({
+  "Читаю текстовый файл…": {
+    "en": "Reading text file…",
+    "kk": "Мәтіндік файл оқылуда…",
+    "pt": "A ler o ficheiro de texto…",
+    "es": "Leyendo el archivo de texto…",
+    "fr": "Lecture du fichier texte…",
+    "ar": "جارٍ قراءة الملف النصي…",
+    "zh": "正在读取文本文件…",
+    "ko": "텍스트 파일 읽는 중…",
+    "ja": "テキストファイルを読み込み中…",
+    "de": "Textdatei wird gelesen…",
+    "it": "Lettura del file di testo…",
+    "tr": "Metin dosyası okunuyor…",
+    "pl": "Odczytywanie pliku tekstowego…",
+    "hi": "टेक्स्ट फ़ाइल पढ़ी जा रही है…",
+    "vi": "Đang đọc tệp văn bản…",
+    "id": "Membaca berkas teks…"
+  }
+}))dictionary[key]={...dictionary[key],...values};
   const selectors=[
     ".primary-nav", ".sidebar-header", ".new-chat-button",".sidebar-footer",".sidebar-recent-header",
     "#view-about",

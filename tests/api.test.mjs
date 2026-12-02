@@ -2049,3 +2049,25 @@ test('new tool-specific multilingual refinements require and retain a complete r
     assert.deepEqual(calls[0][1].input.slice(1),messages);
   }
 });
+
+test('text tool contracts preserve code, complete table data and test cases on both transports',async()=>{
+  const cases=[
+    ['Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.',/имена переменных и команды не переводи/],
+    ['Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:',/сохраняй каждую строку данных и все столбцы/],
+    ['Help with programming. Ask for missing details. Explain simply and format code clearly. Task:',/обычные, граничные и ошибочные входные данные/]
+  ];
+  for(const [header,rule] of cases)for(const streaming of [false,true]){
+    const {env,calls}=envWithAI(async(_name,params)=>{
+      if(calls.length>1)return {output_text:JSON.stringify({verdict:'pass',checks:{requirements:true,ordering:true,partitions:true,code:true,claims:true},issues:[],corrected_answer:''})};
+      if(!params.stream)return {output_text:'Result'};
+      return new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: {"response":"Result"}\n\ndata: [DONE]\n\n'));c.close()}});
+    });
+    const messages=[{role:'user',content:header+'\n\nOriginal task'}];
+    const response=await worker.fetch(post({...good,messages},TOKEN,streaming?{Accept:'text/event-stream'}:{}),env);
+    assert.equal(response.status,200);
+    const raw=await response.text();if(streaming)assert.doesNotMatch(raw,/event: error/);
+    const params=calls[0][1];assert.match((params.messages||params.input)[0].content,rule);
+    assert.deepEqual((params.messages||params.input).slice(1),messages);
+    assert.ok(calls.length<=2);
+  }
+});

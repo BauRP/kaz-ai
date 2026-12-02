@@ -2270,17 +2270,24 @@
         importErrorKey=key;importError.textContent=key?uiText(key):"";importError.hidden=!key;
       };
       field.addEventListener("input",()=>showImportError(""));
+      let readingFile=false;
+      const setFileReading=value=>{
+        readingFile=value;
+        importButton.disabled=value;
+        importButton.textContent=uiText(value?"Читаю текстовый файл…":"Загрузить текстовый файл");
+        if(value)importButton.setAttribute("aria-busy","true");else importButton.removeAttribute("aria-busy");
+      };
       refreshSessionDialog=()=>{
         if(!stillOwnsDraft())return;
         updateCapacity();updateClear();refreshDraftConflict();showImportError(importErrorKey);
-        importButton.textContent=uiText("Загрузить текстовый файл");
+        setFileReading(readingFile);
         picker.setAttribute("aria-label",uiText("Загрузить текстовый файл"));
         importButton.title=uiText("Можно перетащить или вставить текстовый файл из буфера обмена.");
       };
       let revision=0,importSequence=0;
       // An invalid newer file operation must also supersede an earlier pending read.
       const invalidateFileRead=()=>{
-        ++importSequence;importButton.disabled=false;
+        ++importSequence;setFileReading(false);
       };
       const rejectFileSelection=()=>{
         if(!stillOwnsDraft()||composing)return;
@@ -2307,7 +2314,7 @@
         if(!file||!stillOwnsDraft()||composing)return;
         if(field.value.length){invalidateFileRead();showImportError("Сначала очистите поле текста.");notify("Сначала очистите поле текста.");return}
         showImportError("");
-        const before=revision,sequence=++importSequence;importButton.disabled=true;
+        const before=revision,sequence=++importSequence;setFileReading(true);
         try{
           const text=await readHelperTextFile(file,field.maxLength);
           // Do not overwrite typing, a newly opened dialog or another chat.
@@ -2321,7 +2328,7 @@
             const key=error?.message==="FILE_SIZE"?"Текстовый файл слишком большой.":error?.message==="FILE_EMPTY"?"Текстовый файл пуст.":"Не удалось прочитать текстовый файл UTF-8 или UTF-16 с BOM.";
             showImportError(key);notify(key);
           }
-        }finally{if(importButton.isConnected&&sequence===importSequence)importButton.disabled=false}
+        }finally{if(importButton.isConnected&&sequence===importSequence)setFileReading(false)}
       }
       picker.addEventListener("change",()=>{
         const file=picker.files?.[0];picker.value="";

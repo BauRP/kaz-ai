@@ -4174,3 +4174,43 @@ test('tool-specific refinements preserve only their own mode on every supported 
     assert.equal(lib.resolveHelperMode([task,answer,revision]),kind,edit);
   }
 });
+
+test('large document tables retain every row and do not absorb the next section',async()=>{
+  await withPage(async page=>{
+    const result=await page.evaluate(()=>{
+      const table=n=>['| Name | Value |','|---|---|',...Array.from({length:n},(_,i)=>'| Row '+(i+1)+' | Value '+(i+1)+' |')].join('\n');
+      const rich=window.KazFormat.render(table(160)+'\n## Next | section',{preserveLines:true});
+      const raw=table(301),fallback=window.KazFormat.render(raw+'\n## Next section',{preserveLines:true});
+      return {rows:rich.querySelectorAll('tbody tr').length,last:rich.querySelector('tbody tr:last-child td:last-child').textContent,heading:rich.querySelector('h2').textContent,full:fallback.querySelector('pre').textContent===raw,next:fallback.querySelector('h2').textContent};
+    });
+    assert.deepEqual(result,{rows:160,last:'Value 160',heading:'Next | section',full:true,next:'Next section'});
+  });
+});
+
+test('text file reading state follows locale and is cleared when typing supersedes import',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    for(const id of [22,23,24]){
+      await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click();
+      const field=page.locator('#sessionBody textarea');
+      const result=await field.evaluate(async el=>{
+        const old=File.prototype.arrayBuffer;let release;
+        File.prototype.arrayBuffer=function(){return new Promise(resolve=>{release=()=>resolve(new TextEncoder().encode('Obsolete file').buffer)})};
+        try{
+          const importButton=document.querySelector('#sessionBody .session-helper-file').nextElementSibling;
+          const transfer=new DataTransfer();transfer.items.add(new File(['text'],'source.txt',{type:'text/plain'}));
+          el.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+          const busy=importButton.disabled&&importButton.getAttribute('aria-busy')==='true';
+          selectLanguage('de',true);
+          const translated=importButton.textContent==='Textdatei wird gelesen…';
+          el.value='Current text';el.dispatchEvent(new Event('input',{bubbles:true}));
+          const cleared=!importButton.disabled&&!importButton.hasAttribute('aria-busy');
+          release();await new Promise(resolve=>setTimeout(resolve,0));
+          return {busy,translated,cleared,value:el.value};
+        }finally{File.prototype.arrayBuffer=old;selectLanguage('ru',true)}
+      });
+      assert.deepEqual(result,{busy:true,translated:true,cleared:true,value:'Current text'});
+      await field.press('Escape');
+    }
+  });
+});

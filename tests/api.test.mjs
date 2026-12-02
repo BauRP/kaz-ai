@@ -2071,3 +2071,21 @@ test('text tool contracts preserve code, complete table data and test cases on b
     assert.ok(calls.length<=2);
   }
 });
+
+test('technical reviewer cannot replace complete code with a newly unfinished fence',async()=>{
+  const fence=String.fromCharCode(96).repeat(3),draft=fence+'js\nconst a=1;\n'+fence,corrected=draft+'\n'+fence+'css\np { color: red; }';
+  for(const streaming of [false,true]){
+    const {env,calls}=envWithAI(async(_name,params)=>{
+      if(calls.length===1){
+        if(!params.stream)return {output_text:draft};
+        return new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: '+JSON.stringify({response:draft})+'\n\ndata: [DONE]\n\n'));c.close()}});
+      }
+      return {output_text:JSON.stringify({verdict:'revise',checks:{requirements:true,ordering:true,partitions:true,code:true,claims:true},issues:['Revise'],corrected_answer:corrected})};
+    });
+    const messages=[{role:'user',content:'Help with programming. Ask for missing details. Explain simply and format code clearly. Task:\n\nWrite JavaScript code.'}];
+    const response=await worker.fetch(post({...good,messages},TOKEN,streaming?{Accept:'text/event-stream'}:{}),env);
+    assert.equal(response.status,200);const raw=await response.text(),body=streaming?raw:JSON.parse(raw).text;
+    if(streaming){assert.match(raw,/event: final/);assert.doesNotMatch(raw,/event: error/)}
+    assert.match(body,/незавершённый блок кода/);assert.match(body,/const a=1/);assert.doesNotMatch(body,/color: red/);assert.equal(calls.length,2);
+  }
+});

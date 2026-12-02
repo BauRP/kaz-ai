@@ -461,7 +461,24 @@
   };
   let prefs=defaultPrefs(),themeWatch=null,dialogOpener=null,active="general",languageChangeInside=false;
   try{prefs=parsePrefs(localStorage.getItem(PREF_KEY))}catch{}
-  const save=()=>{try{localStorage.setItem(PREF_KEY,JSON.stringify(prefs))}catch{}};
+  const mergePrefs=(base,changes)=>({...base,...changes,notifications:{...base.notifications,...changes.notifications}});
+  const save=changes=>{
+    let base=prefs;
+    try{base=parsePrefs(localStorage.getItem(PREF_KEY))}catch{}
+    const merged=mergePrefs(base,changes);
+    try{localStorage.setItem(PREF_KEY,JSON.stringify(merged))}catch{}
+    return merged;
+  };
+  // Merge changed fields with the latest saved preferences, not a stale tab snapshot.
+  const adoptPrefs=(incoming,applyLanguage=true)=>{
+    const previousLanguage=prefs.language;
+    prefs=incoming;
+    applyAppearance();
+    for(const el of qa("[data-is-notify]"))el.checked=prefs.notifications[el.dataset.isNotify];
+    if(applyLanguage&&previousLanguage!==prefs.language)chooseLanguage(prefs.language,true,false);
+    else{qs("#innerLanguage").value=prefs.language;refreshLabels()}
+  };
+  const changePrefs=changes=>adoptPrefs(save(changes));
   const resolveLanguage=()=>{
     if(prefs.language!=="auto")return prefs.language;
     // Follow the first supported browser preference, not just its first entry.
@@ -571,7 +588,7 @@
     cancel:["Отменить подписку","Активной подписки Kaz AI нет. Кнопка подготовлена для будущей системы оплаты, отменять пока нечего."],
     delete:["Удалить учётную запись","Сервис аккаунтов ещё не подключён. Поэтому удалять нечего. Мы не выдаём демонстрацию за настоящее удаление."]
   };
-  const applyAppearance=(persist=true)=>{
+  const applyAppearance=()=>{
     const isLight=prefs.mode==="light"||(prefs.mode==="system"&&typeof matchMedia==="function"&&matchMedia("(prefers-color-scheme: light)").matches);
     if(typeof state!=="undefined"&&state.light!==isLight&&typeof toggleTheme==="function")toggleTheme(true);
     const color=preset[prefs.theme],bg=prefs.bg||(isLight?"#edf4fb":color.bg),fg=prefs.fg||(isLight?"#11273d":color.fg);
@@ -594,7 +611,6 @@
     qs("#innerTheme").value=prefs.theme;
     const radio=qs('input[name="innerMode"][value="'+prefs.mode+'"]');
     if(radio)radio.checked=true;
-    if(persist)save();
   };
   const refreshLabels=()=>{
     const lang=resolveLanguage(),translated=labels[lang]||labels.en;
@@ -625,11 +641,11 @@
   };
   const chooseLanguage=(v,quiet=false,persist=true)=>{
     if(v!=="auto"&&!codes.has(v))return;
-    prefs.language=v;if(persist)save();
+    if(persist)adoptPrefs(save({language:v}),false);else prefs.language=v;
     const value=resolveLanguage();
     if(typeof selectLanguage==="function"){
       languageChangeInside=true;
-      try{selectLanguage(value,quiet)}finally{languageChangeInside=false}
+      try{selectLanguage(value,quiet,!persist)}finally{languageChangeInside=false}
     }
     refreshLabels();
     qs("#innerLanguage").value=prefs.language;
@@ -746,33 +762,32 @@
       const command=event.target.closest("[data-is-dialog]");
       if(command){showDialog(command.dataset.isDialog);return}
       if(event.target.closest('[data-is-action="reset-appearance"]')){
-        prefs.theme="kaz";prefs.mode="dark";prefs.accent=null;prefs.bg=null;prefs.fg=null;
-        applyAppearance();showToast(t("Оформление сброшено"));return;
+        changePrefs({theme:"kaz",mode:"dark",accent:null,bg:null,fg:null});showToast(t("Оформление сброшено"));return;
       }
     });
     language.addEventListener("change",()=>chooseLanguage(language.value));
     qs("#innerTheme").addEventListener("change",event=>{
       if(!Object.prototype.hasOwnProperty.call(preset,event.target.value))return;
-      prefs.theme=event.target.value;prefs.accent=null;prefs.bg=null;prefs.fg=null;applyAppearance();
+      changePrefs({theme:event.target.value,accent:null,bg:null,fg:null});
     });
     for(const [key,id] of [["accent","innerAccent"],["bg","innerBg"],["fg","innerFg"]])
-      qs("#"+id).addEventListener("input",event=>{if(/^#[0-9a-fA-F]{6}$/.test(event.target.value)){prefs[key]=event.target.value;applyAppearance()}});
+      qs("#"+id).addEventListener("input",event=>{if(/^#[0-9a-fA-F]{6}$/.test(event.target.value))changePrefs({[key]:event.target.value})});
     qa('input[name="innerMode"]').forEach(el=>el.addEventListener("change",()=>{
-      if(el.checked&&["system","light","dark"].includes(el.value)){prefs.mode=el.value;applyAppearance()}
+      if(el.checked&&["system","light","dark"].includes(el.value))changePrefs({mode:el.value})
     }));
     qa("[data-is-notify]").forEach(el=>{
       el.checked=prefs.notifications[el.dataset.isNotify];
-      el.addEventListener("change",()=>{prefs.notifications[el.dataset.isNotify]=el.checked;save()});
+      el.addEventListener("change",()=>changePrefs({notifications:{[el.dataset.isNotify]:el.checked}}));
     });
     if(typeof matchMedia==="function"){
       themeWatch=matchMedia("(prefers-color-scheme: light)");
-      const onSystemTheme=()=>{if(prefs.mode==="system")applyAppearance(false)};
+      const onSystemTheme=()=>{if(prefs.mode==="system")applyAppearance()};
       if(typeof themeWatch.addEventListener==="function")themeWatch.addEventListener("change",onSystemTheme);
       else themeWatch.addListener?.(onSystemTheme);
     }
     showTab(active);
     refreshUsage();
-    applyAppearance(false);
+    applyAppearance();
     refreshLabels();
     // Passive initialization and OS changes never overwrite a newer preference in another tab.
     chooseLanguage(prefs.language,true,false);
@@ -780,14 +795,9 @@
       if(prefs.language==="auto")chooseLanguage("auto",true,false);
     });
     window.addEventListener("storage",event=>{
-      if(event.key!==PREF_KEY)return;
+      if(event.key!==PREF_KEY&&event.key!==null)return;
       try{if(event.storageArea!==localStorage||localStorage.getItem(PREF_KEY)!==event.newValue)return}catch{return}
-      const previousLanguage=prefs.language;
-      prefs=parsePrefs(event.newValue);
-      applyAppearance(false);
-      for(const el of qa("[data-is-notify]"))el.checked=prefs.notifications[el.dataset.isNotify];
-      if(previousLanguage!==prefs.language)chooseLanguage(prefs.language,true,false);
-      else{qs("#innerLanguage").value=prefs.language;refreshLabels()}
+      adoptPrefs(parsePrefs(event.newValue));
     });
   }
   window.KazInternalSettings={
@@ -799,7 +809,7 @@
       qs('[data-is-tab="'+panel+'"]')?.focus();
     },
     syncLanguage:value=>{
-      if(!languageChangeInside){prefs.language=value;save()}
+      if(!languageChangeInside)adoptPrefs(save({language:value}),false);
       const control=qs("#innerLanguage");
       if(control)control.value=prefs.language;
       // A top-bar language change is an explicit language selection.
@@ -809,10 +819,7 @@
     onLegacyThemeToggle:isLight=>{
       if(!qs("#internalSettingsRoot .is-workspace"))return;
       // A click on the old theme toggle becomes an explicit light/dark choice.
-      prefs.mode=isLight?"light":"dark";
-      const control=qs('input[name="innerMode"][value="'+prefs.mode+'"]');
-      if(control)control.checked=true;
-      applyAppearance();
+      changePrefs({mode:isLight?"light":"dark"});
     },
     notify:type=>{
       if(prefs.notifications[type])showToast(t(type==="completed"?"Ответ ИИ готов.":"Не удалось выполнить запрос ИИ."));

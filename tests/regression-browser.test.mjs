@@ -4285,3 +4285,40 @@ test('rejected personal-instruction paste cannot silently apply the old draft; r
     await save.click();assert.equal(await area.isVisible(),false);
   });
 });
+
+test('settings merge latest stored fields even before a storage event arrives',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="settings"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();
+    const result=await page.evaluate(()=>{
+      const key='kaz-ai-internal-settings-v1';
+      localStorage.setItem(key,JSON.stringify({language:'de',mode:'light',theme:'ocean',notifications:{completed:true}}));
+      const field=document.querySelector('#innerAccent');field.value='#123456';field.dispatchEvent(new Event('input',{bubbles:true}));
+      const v=JSON.parse(localStorage.getItem(key));
+      return {language:v.language,mode:v.mode,theme:v.theme,accent:v.accent,completed:v.notifications.completed,uiLanguage:document.documentElement.lang,light:document.body.classList.contains('light')};
+    });
+    assert.deepEqual(result,{language:'de',mode:'light',theme:'ocean',accent:'#123456',completed:true,uiLanguage:'de',light:true});
+  });
+});
+test('passive locale change does not close an open font menu',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="settings"]').click();
+    await page.locator('#settingsNavigation [data-is-tab="appearance"]').click();
+    await page.locator('#fontToggle').click();
+    await page.evaluate(()=>window.KazInternalSettings.chooseLanguage('de',true,false));
+    assert.equal(await page.locator('#fontMenu').isVisible(),true);
+    assert.equal(await page.locator('html').getAttribute('lang'),'de');
+  });
+});
+test('markup summary and dependency refinements keep their own mode and require a complete result',()=>{
+  const get=(src,end)=>new Function(src.slice(src.indexOf('function isProgrammingHelper(question)'),src.indexOf(end))+'\nreturn {isHelperRevision,missingHelperResult,resolveHelperMode};')();
+  const headers={"translation":"Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.","document":"Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:","programming":"Help with programming. Ask for missing details. Explain simply and format code clearly. Task:"},cases=[["translation","preserve the original html tags"],["translation","сохрани исходные html-теги"],["translation","бастапқы html тегтерін сақта"],["translation","preserve as tags html originais"],["translation","conserva las etiquetas html originales"],["translation","conserve les balises html d’origine"],["translation","حافظ على وسوم html الأصلية"],["translation","保留原文的 html 标签"],["translation","원문의 html 태그를 유지해"],["translation","原文の html タグを維持して"],["translation","behalte die ursprünglichen html-tags bei"],["translation","mantieni i tag html originali"],["translation","özgün html etiketlerini koru"],["translation","zachowaj oryginalne znaczniki html"],["translation","मूल html टैग बनाए रखो"],["translation","giữ nguyên các thẻ html gốc"],["translation","pertahankan tag html asli"],["document","add an executive summary to the document"],["document","добавь краткое резюме в документ"],["document","құжатқа қысқаша түйін қос"],["document","adicione um resumo executivo ao documento"],["document","añade un resumen ejecutivo al documento"],["document","ajoute une synthèse au document"],["document","أضف ملخصًا تنفيذيًا إلى المستند"],["document","给文档添加执行摘要"],["document","문서에 요약을 추가해"],["document","文書に要約を追加して"],["document","füge dem dokument eine kurzfassung hinzu"],["document","aggiungi una sintesi al documento"],["document","belgeye yönetici özeti ekle"],["document","dodaj streszczenie do dokumentu"],["document","दस्तावेज़ में संक्षिप्त सारांश जोड़ो"],["document","thêm bản tóm tắt vào tài liệu"],["document","tambahkan ringkasan eksekutif pada dokumen"],["programming","specify the dependency versions for the code"],["programming","укажи версии зависимостей для кода"],["programming","кодтың тәуелділік нұсқаларын көрсет"],["programming","indique as versões das dependências do código"],["programming","indica las versiones de las dependencias del código"],["programming","indique les versions des dépendances du code"],["programming","حدد إصدارات تبعيات الكود"],["programming","注明代码依赖的版本"],["programming","코드의 의존성 버전을 명시해"],["programming","コードの依存関係のバージョンを明記して"],["programming","gib die versionsnummern der codeabhängigkeiten an"],["programming","specifica le versioni delle dipendenze del codice"],["programming","kodun bağımlılık sürümlerini belirt"],["programming","podaj wersje zależności kodu"],["programming","कोड की निर्भरताओं के संस्करण बताओ"],["programming","chỉ rõ phiên bản phụ thuộc của mã"],["programming","sebutkan versi dependensi kode"]];
+  for(const lib of [get(readFileSync('public/session.js','utf8'),'function buildRequestHistory(messages'),get(readFileSync('src/index.js','utf8'),'function auditKind(input)')])for(const [kind,edit] of cases){
+    const t={role:'user',content:headers[kind]+'\n\nOriginal source'},u={role:'user',content:edit},a={role:'assistant',content:'Previous complete result'};
+    assert.equal(lib.isHelperRevision(edit,kind),true,edit);assert.equal(lib.isHelperRevision(edit+'!',kind),true,edit);
+    assert.equal(lib.isHelperRevision(edit+' unrelated',kind),false,edit);
+    for(const other of Object.keys(headers).filter(k=>k!==kind))assert.equal(lib.isHelperRevision(edit,other),false,edit);
+    assert.equal(lib.missingHelperResult([t,u]),true,edit);assert.equal(lib.missingHelperResult([t,a,u]),false,edit);
+    assert.equal(lib.resolveHelperMode([t,a,u]),kind,edit);
+  }
+});

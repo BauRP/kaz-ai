@@ -1481,14 +1481,13 @@ function toggleTheme(fromInternalSettings=false){
   if(!fromInternalSettings)window.KazInternalSettings?.onLegacyThemeToggle(state.light);
 }
 const languages={en:"English",ru:"Русский",kk:"Қазақша",pt:"Português",es:"Español",fr:"Français",ar:"العربية",zh:"中文",ko:"한국어",ja:"日本語",de:"Deutsch",it:"Italiano",tr:"Türkçe",pl:"Polski",hi:"हिन्दी",vi:"Tiếng Việt",id:"Bahasa Indonesia"};
-function selectLanguage(value,quiet=false){
+function selectLanguage(value,quiet=false,external=false){
   if(value==="auto"){window.KazInternalSettings?.chooseLanguage("auto",quiet);return}
   if(!Object.prototype.hasOwnProperty.call(languages,value))return;
   state.language=value;
   $$(".language-current").forEach(el=>{el.textContent=languages[value]});
   $$("[data-language]").forEach(el=>el.classList.toggle("selected",el.dataset.language===value));
-  restorePopoverFocus("languageMenu","languageToggle");
-  closePopovers();
+  if(!external){restorePopoverFocus("languageMenu","languageToggle");closePopovers()}
   window.KazI18n?.set(value);
   window.KazInternalSettings?.syncLanguage(value);
   refreshSidebar();
@@ -1522,9 +1521,9 @@ function selectFont(value,quiet=false,external=false){
 }
 // Synchronize the existing font preference without writing it back or stealing focus.
 window.addEventListener("storage",event=>{
-  if(event.key!=="kaz-ai-font-size-v1")return;
-  try{if(event.storageArea!==localStorage||localStorage.getItem(event.key)!==event.newValue)return}catch{return}
-  selectFont(event.newValue??"normal",true,true);
+  if(event.key!=="kaz-ai-font-size-v1"&&event.key!==null)return;
+  try{if(event.storageArea!==localStorage||localStorage.getItem("kaz-ai-font-size-v1")!==event.newValue)return}catch{return}
+  selectFont(["small","normal","large"].includes(event.newValue)?event.newValue:"normal",true,true);
 });
 function openGoogle(){
   state.dialogTrigger=document.activeElement;
@@ -3199,6 +3198,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     if(kind==="translation"&&["preserve the original code blocks","сохрани блоки кода исходника","бастапқы код блоктарын сақта","preserve os blocos de código originais","conserva los bloques de código originales","conserve les blocs de code d’origine","حافظ على كتل الكود الأصلية","保留原文代码块","원문의 코드 블록을 유지해","原文のコードブロックを維持して","behalte die ursprünglichen codeblöcke bei","mantieni i blocchi di codice originali","özgün kod bloklarını koru","zachowaj oryginalne bloki kodu","मूल कोड ब्लॉक बनाए रखो","giữ nguyên các khối mã gốc","pertahankan blok kode asli"].includes(q))return true;
     if(kind==="document"&&["format the document as a table","оформи документ в виде таблицы","құжатты кесте түрінде жаз","formate o documento como tabela","formatea el documento como tabla","présente le document sous forme de tableau","نسق المستند في جدول","将文档整理成表格","문서를 표 형식으로 정리해","文書を表形式にして","formatiere das dokument als tabelle","formatta il documento come tabella","belgeyi tablo biçiminde düzenle","sformatuj dokument jako tabelę","दस्तावेज़ को तालिका के रूप में लिखो","trình bày tài liệu dưới dạng bảng","format dokumen sebagai tabel"].includes(q))return true;
     if(kind==="programming"&&["add edge case tests to the code","добавь тесты граничных случаев в код","кодқа шеткі жағдайлардың тесттерін қос","adicione testes de casos extremos ao código","añade pruebas de casos límite al código","ajoute des tests de cas limites au code","أضف اختبارات الحالات الحدية للكود","为代码添加边界情况测试","코드에 경계 사례 테스트를 추가해","コードに境界ケースのテストを追加して","füge grenzfalltests zum code hinzu","aggiungi test dei casi limite al codice","koda sınır durum testlerini ekle","dodaj testy przypadków brzegowych do kodu","कोड में सीमांत मामलों के परीक्षण जोड़ो","thêm kiểm thử trường hợp biên cho mã","tambahkan pengujian kasus batas pada kode"].includes(q))return true;
+    // Exact refinements: markup, summary and dependency versions.
+    if(kind==="translation"&&["preserve the original html tags","сохрани исходные html-теги","бастапқы html тегтерін сақта","preserve as tags html originais","conserva las etiquetas html originales","conserve les balises html d’origine","حافظ على وسوم html الأصلية","保留原文的 html 标签","원문의 html 태그를 유지해","原文の html タグを維持して","behalte die ursprünglichen html-tags bei","mantieni i tag html originali","özgün html etiketlerini koru","zachowaj oryginalne znaczniki html","मूल html टैग बनाए रखो","giữ nguyên các thẻ html gốc","pertahankan tag html asli"].includes(q))return true;
+    if(kind==="document"&&["add an executive summary to the document","добавь краткое резюме в документ","құжатқа қысқаша түйін қос","adicione um resumo executivo ao documento","añade un resumen ejecutivo al documento","ajoute une synthèse au document","أضف ملخصًا تنفيذيًا إلى المستند","给文档添加执行摘要","문서에 요약을 추가해","文書に要約を追加して","füge dem dokument eine kurzfassung hinzu","aggiungi una sintesi al documento","belgeye yönetici özeti ekle","dodaj streszczenie do dokumentu","दस्तावेज़ में संक्षिप्त सारांश जोड़ो","thêm bản tóm tắt vào tài liệu","tambahkan ringkasan eksekutif pada dokumen"].includes(q))return true;
+    if(kind==="programming"&&["specify the dependency versions for the code","укажи версии зависимостей для кода","кодтың тәуелділік нұсқаларын көрсет","indique as versões das dependências do código","indica las versiones de las dependencias del código","indique les versions des dépendances du code","حدد إصدارات تبعيات الكود","注明代码依赖的版本","코드의 의존성 버전을 명시해","コードの依存関係のバージョンを明記して","gib die versionsnummern der codeabhängigkeiten an","specifica le versioni delle dipendenze del codice","kodun bağımlılık sürümlerini belirt","podaj wersje zależności kodu","कोड की निर्भरताओं के संस्करण बताओ","chỉ rõ phiên bản phụ thuộc của mã","sebutkan versi dependensi kode"].includes(q))return true;
     const patterns={
       translation:/^(?:correct the translation|revise the translation|fix the translation|исправь перевод|уточни перевод|отредактируй перевод|аударманы түзет|аударманы қысқарт)$/u,
       document:/^(?:revise the document|edit the document|shorten the document|отредактируй документ|исправь документ|сократи документ|құжатты түзет|құжатты қысқарт)$/u,
@@ -11020,7 +11023,24 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   };
   let prefs=defaultPrefs(),themeWatch=null,dialogOpener=null,active="general",languageChangeInside=false;
   try{prefs=parsePrefs(localStorage.getItem(PREF_KEY))}catch{}
-  const save=()=>{try{localStorage.setItem(PREF_KEY,JSON.stringify(prefs))}catch{}};
+  const mergePrefs=(base,changes)=>({...base,...changes,notifications:{...base.notifications,...changes.notifications}});
+  const save=changes=>{
+    let base=prefs;
+    try{base=parsePrefs(localStorage.getItem(PREF_KEY))}catch{}
+    const merged=mergePrefs(base,changes);
+    try{localStorage.setItem(PREF_KEY,JSON.stringify(merged))}catch{}
+    return merged;
+  };
+  // Merge changed fields with the latest saved preferences, not a stale tab snapshot.
+  const adoptPrefs=(incoming,applyLanguage=true)=>{
+    const previousLanguage=prefs.language;
+    prefs=incoming;
+    applyAppearance();
+    for(const el of qa("[data-is-notify]"))el.checked=prefs.notifications[el.dataset.isNotify];
+    if(applyLanguage&&previousLanguage!==prefs.language)chooseLanguage(prefs.language,true,false);
+    else{qs("#innerLanguage").value=prefs.language;refreshLabels()}
+  };
+  const changePrefs=changes=>adoptPrefs(save(changes));
   const resolveLanguage=()=>{
     if(prefs.language!=="auto")return prefs.language;
     // Follow the first supported browser preference, not just its first entry.
@@ -11130,7 +11150,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     cancel:["Отменить подписку","Активной подписки Kaz AI нет. Кнопка подготовлена для будущей системы оплаты, отменять пока нечего."],
     delete:["Удалить учётную запись","Сервис аккаунтов ещё не подключён. Поэтому удалять нечего. Мы не выдаём демонстрацию за настоящее удаление."]
   };
-  const applyAppearance=(persist=true)=>{
+  const applyAppearance=()=>{
     const isLight=prefs.mode==="light"||(prefs.mode==="system"&&typeof matchMedia==="function"&&matchMedia("(prefers-color-scheme: light)").matches);
     if(typeof state!=="undefined"&&state.light!==isLight&&typeof toggleTheme==="function")toggleTheme(true);
     const color=preset[prefs.theme],bg=prefs.bg||(isLight?"#edf4fb":color.bg),fg=prefs.fg||(isLight?"#11273d":color.fg);
@@ -11153,7 +11173,6 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     qs("#innerTheme").value=prefs.theme;
     const radio=qs('input[name="innerMode"][value="'+prefs.mode+'"]');
     if(radio)radio.checked=true;
-    if(persist)save();
   };
   const refreshLabels=()=>{
     const lang=resolveLanguage(),translated=labels[lang]||labels.en;
@@ -11184,11 +11203,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   };
   const chooseLanguage=(v,quiet=false,persist=true)=>{
     if(v!=="auto"&&!codes.has(v))return;
-    prefs.language=v;if(persist)save();
+    if(persist)adoptPrefs(save({language:v}),false);else prefs.language=v;
     const value=resolveLanguage();
     if(typeof selectLanguage==="function"){
       languageChangeInside=true;
-      try{selectLanguage(value,quiet)}finally{languageChangeInside=false}
+      try{selectLanguage(value,quiet,!persist)}finally{languageChangeInside=false}
     }
     refreshLabels();
     qs("#innerLanguage").value=prefs.language;
@@ -11305,33 +11324,32 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const command=event.target.closest("[data-is-dialog]");
       if(command){showDialog(command.dataset.isDialog);return}
       if(event.target.closest('[data-is-action="reset-appearance"]')){
-        prefs.theme="kaz";prefs.mode="dark";prefs.accent=null;prefs.bg=null;prefs.fg=null;
-        applyAppearance();showToast(t("Оформление сброшено"));return;
+        changePrefs({theme:"kaz",mode:"dark",accent:null,bg:null,fg:null});showToast(t("Оформление сброшено"));return;
       }
     });
     language.addEventListener("change",()=>chooseLanguage(language.value));
     qs("#innerTheme").addEventListener("change",event=>{
       if(!Object.prototype.hasOwnProperty.call(preset,event.target.value))return;
-      prefs.theme=event.target.value;prefs.accent=null;prefs.bg=null;prefs.fg=null;applyAppearance();
+      changePrefs({theme:event.target.value,accent:null,bg:null,fg:null});
     });
     for(const [key,id] of [["accent","innerAccent"],["bg","innerBg"],["fg","innerFg"]])
-      qs("#"+id).addEventListener("input",event=>{if(/^#[0-9a-fA-F]{6}$/.test(event.target.value)){prefs[key]=event.target.value;applyAppearance()}});
+      qs("#"+id).addEventListener("input",event=>{if(/^#[0-9a-fA-F]{6}$/.test(event.target.value))changePrefs({[key]:event.target.value})});
     qa('input[name="innerMode"]').forEach(el=>el.addEventListener("change",()=>{
-      if(el.checked&&["system","light","dark"].includes(el.value)){prefs.mode=el.value;applyAppearance()}
+      if(el.checked&&["system","light","dark"].includes(el.value))changePrefs({mode:el.value})
     }));
     qa("[data-is-notify]").forEach(el=>{
       el.checked=prefs.notifications[el.dataset.isNotify];
-      el.addEventListener("change",()=>{prefs.notifications[el.dataset.isNotify]=el.checked;save()});
+      el.addEventListener("change",()=>changePrefs({notifications:{[el.dataset.isNotify]:el.checked}}));
     });
     if(typeof matchMedia==="function"){
       themeWatch=matchMedia("(prefers-color-scheme: light)");
-      const onSystemTheme=()=>{if(prefs.mode==="system")applyAppearance(false)};
+      const onSystemTheme=()=>{if(prefs.mode==="system")applyAppearance()};
       if(typeof themeWatch.addEventListener==="function")themeWatch.addEventListener("change",onSystemTheme);
       else themeWatch.addListener?.(onSystemTheme);
     }
     showTab(active);
     refreshUsage();
-    applyAppearance(false);
+    applyAppearance();
     refreshLabels();
     // Passive initialization and OS changes never overwrite a newer preference in another tab.
     chooseLanguage(prefs.language,true,false);
@@ -11339,14 +11357,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(prefs.language==="auto")chooseLanguage("auto",true,false);
     });
     window.addEventListener("storage",event=>{
-      if(event.key!==PREF_KEY)return;
+      if(event.key!==PREF_KEY&&event.key!==null)return;
       try{if(event.storageArea!==localStorage||localStorage.getItem(PREF_KEY)!==event.newValue)return}catch{return}
-      const previousLanguage=prefs.language;
-      prefs=parsePrefs(event.newValue);
-      applyAppearance(false);
-      for(const el of qa("[data-is-notify]"))el.checked=prefs.notifications[el.dataset.isNotify];
-      if(previousLanguage!==prefs.language)chooseLanguage(prefs.language,true,false);
-      else{qs("#innerLanguage").value=prefs.language;refreshLabels()}
+      adoptPrefs(parsePrefs(event.newValue));
     });
   }
   window.KazInternalSettings={
@@ -11358,7 +11371,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       qs('[data-is-tab="'+panel+'"]')?.focus();
     },
     syncLanguage:value=>{
-      if(!languageChangeInside){prefs.language=value;save()}
+      if(!languageChangeInside)adoptPrefs(save({language:value}),false);
       const control=qs("#innerLanguage");
       if(control)control.value=prefs.language;
       // A top-bar language change is an explicit language selection.
@@ -11368,10 +11381,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     onLegacyThemeToggle:isLight=>{
       if(!qs("#internalSettingsRoot .is-workspace"))return;
       // A click on the old theme toggle becomes an explicit light/dark choice.
-      prefs.mode=isLight?"light":"dark";
-      const control=qs('input[name="innerMode"][value="'+prefs.mode+'"]');
-      if(control)control.checked=true;
-      applyAppearance();
+      changePrefs({mode:isLight?"light":"dark"});
     },
     notify:type=>{
       if(prefs.notifications[type])showToast(t(type==="completed"?"Ответ ИИ готов.":"Не удалось выполнить запрос ИИ."));

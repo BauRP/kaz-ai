@@ -222,14 +222,13 @@ function toggleTheme(fromInternalSettings=false){
   if(!fromInternalSettings)window.KazInternalSettings?.onLegacyThemeToggle(state.light);
 }
 const languages={en:"English",ru:"Русский",kk:"Қазақша",pt:"Português",es:"Español",fr:"Français",ar:"العربية",zh:"中文",ko:"한국어",ja:"日本語",de:"Deutsch",it:"Italiano",tr:"Türkçe",pl:"Polski",hi:"हिन्दी",vi:"Tiếng Việt",id:"Bahasa Indonesia"};
-function selectLanguage(value,quiet=false){
+function selectLanguage(value,quiet=false,external=false){
   if(value==="auto"){window.KazInternalSettings?.chooseLanguage("auto",quiet);return}
   if(!Object.prototype.hasOwnProperty.call(languages,value))return;
   state.language=value;
   $$(".language-current").forEach(el=>{el.textContent=languages[value]});
   $$("[data-language]").forEach(el=>el.classList.toggle("selected",el.dataset.language===value));
-  restorePopoverFocus("languageMenu","languageToggle");
-  closePopovers();
+  if(!external){restorePopoverFocus("languageMenu","languageToggle");closePopovers()}
   window.KazI18n?.set(value);
   window.KazInternalSettings?.syncLanguage(value);
   refreshSidebar();
@@ -263,9 +262,9 @@ function selectFont(value,quiet=false,external=false){
 }
 // Synchronize the existing font preference without writing it back or stealing focus.
 window.addEventListener("storage",event=>{
-  if(event.key!=="kaz-ai-font-size-v1")return;
-  try{if(event.storageArea!==localStorage||localStorage.getItem(event.key)!==event.newValue)return}catch{return}
-  selectFont(event.newValue??"normal",true,true);
+  if(event.key!=="kaz-ai-font-size-v1"&&event.key!==null)return;
+  try{if(event.storageArea!==localStorage||localStorage.getItem("kaz-ai-font-size-v1")!==event.newValue)return}catch{return}
+  selectFont(["small","normal","large"].includes(event.newValue)?event.newValue:"normal",true,true);
 });
 function openGoogle(){
   state.dialogTrigger=document.activeElement;

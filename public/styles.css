@@ -992,3 +992,10 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .rich-answer pre,.rich-answer pre code{font-size:1em}
 .rich-answer pre.answer-plain-fallback:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .rich-answer .answer-quote{min-width:0;max-width:100%;overflow-wrap:anywhere}
+
+/* Keep expanded source and long generated links readable in the existing column. */
+.rich-answer a{overflow-wrap:anywhere;word-break:normal}
+.rich-answer .answer-heading,.rich-answer .answer-paragraph{min-width:0;max-width:100%}
+.font-large .session-helper-conflict .session-help,.font-large #sessionHelperBudget{font-size:15px}
+.font-small .session-helper-conflict .session-help,.font-small #sessionHelperBudget{font-size:12px}
+#sessionHelperBudget{max-width:100%;overflow-wrap:anywhere}

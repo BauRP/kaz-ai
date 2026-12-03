@@ -44,6 +44,7 @@ function completionState(result){
   // an audited, complete answer even when partial output_text exists.
   const nonComplete=status=>status!=null&&status!=="completed";
   const incomplete=nonComplete(result?.status)
+    ||(result?.incomplete!==undefined&&result.incomplete!==false)
     ||result?.incomplete_details!=null
     ||isAbnormalFinish(result?.finish_reason)
     ||(Array.isArray(result?.choices)&&result.choices.some(choice=>isAbnormalFinish(choice?.finish_reason)))
@@ -56,7 +57,7 @@ function streamCompletionState(packet){
   const intermediate=["response.created","response.in_progress","response.queued"].includes(packet?.type);
   if(intermediate){
     const allowed=status=>status==null||["queued","in_progress"].includes(status);
-    if(allowed(packet.status)&&allowed(packet.response?.status)&&packet.incomplete_details==null&&packet.response?.incomplete_details==null&&!isAbnormalFinish(packet.finish_reason)&&!(Array.isArray(packet.choices)&&packet.choices.some(choice=>isAbnormalFinish(choice?.finish_reason))))return "pending";
+    if(allowed(packet.status)&&allowed(packet.response?.status)&&(packet.incomplete===undefined||packet.incomplete===false)&&(packet.response?.incomplete===undefined||packet.response.incomplete===false)&&packet.incomplete_details==null&&packet.response?.incomplete_details==null&&!isAbnormalFinish(packet.finish_reason)&&!(Array.isArray(packet.choices)&&packet.choices.some(choice=>isAbnormalFinish(choice?.finish_reason))))return "pending";
     return "incomplete";
   }
   // Item completion is not response completion. An unfinished output item
@@ -182,8 +183,8 @@ function rejectProviderFailure(result){
 }
 function answerText(result){
   rejectProviderFailure(result);
-  if(typeof result?.output_text==="string"&&result.output_text.trim())return result.output_text;
-  if(typeof result?.response==="string"&&result.response.trim())return result.response;
+  if(hasVisibleAnswer(result?.output_text))return result.output_text;
+  if(hasVisibleAnswer(result?.response))return result.response;
   if(Array.isArray(result?.output)){
     const pieces=[];
     for(const item of result.output){
@@ -191,7 +192,7 @@ function answerText(result){
       for(const part of item.content)if((part?.type==="output_text"||part?.type==="text")&&typeof part.text==="string")pieces.push(part.text);
     }
     const combined=pieces.join("\n");
-    if(combined.trim())return combined;
+    if(hasVisibleAnswer(combined))return combined;
   }
   if(typeof result?.choices?.[0]?.message?.content==="string")return result.choices[0].message.content;
   return "";

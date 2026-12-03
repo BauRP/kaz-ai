@@ -244,7 +244,7 @@
   function refreshComposerValidation(){
     const rejected=rejectedComposerDrafts.has(current),input=$("#messageInput");
     if(rejected)input.setAttribute("aria-invalid","true");else input.removeAttribute("aria-invalid");
-    if(abort||composerComposing||rejected||!hasVisibleName(input.value))$("#sendButton").disabled=true;
+    if(abort||composerComposing||rejected||(allowRemote()&&!hasVisibleName(input.value)))$("#sendButton").disabled=true;
   }
   resizeInput=function(){baseResizeInput();refreshComposerValidation();refreshRetryControls()};
   const baseRenderChat=renderChat;
@@ -1130,7 +1130,7 @@
             continue;
           }
           if(event==="preview"){
-            if(finalReceived||typeof packet.text!=="string"||!packet.text.trim()||(packet.message!==undefined&&(typeof packet.message!=="string"||packet.message.length>2000))){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
+            if(finalReceived||typeof packet.text!=="string"||!hasVisibleName(packet.text)||(packet.message!==undefined&&(typeof packet.message!=="string"||packet.message.length>2000))){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
             // Preliminary model work remains visible while the optional audit
             // runs. The final event replaces this preview in the saved chat.
             if(typeof packet?.text==="string"&&packet.text.trim()){
@@ -1151,7 +1151,7 @@
             continue;
           }
           if(event==="review"){
-            if(finalReceived||typeof packet.text!=="string"){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
+            if(finalReceived||typeof packet.text!=="string"||!hasVisibleName(output)){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
             const review=packet.text.slice(0,4500);
             if(review){output+="\n\n---\n\n### Независимая проверка доказательства\n\n"+review;if(output.length>500000){const error=new Error("STREAM_TOO_LONG");error.code="STREAM_TOO_LONG";throw error}onText(output)}
             continue;
@@ -1425,6 +1425,8 @@
   async function runAI(chat,replaceId=null,preparedHistory=null){
     // Never submit an old conversation when the user is now in another chat.
     if(!threads.includes(chat)||current!==chat.id)return;
+    const last=chat.messages.at(-1);
+    if(replaceId?last?.id!==replaceId||last.role!=="assistant"||last.localGreeting||chat.messages.at(-2)?.role!=="user":last?.role!=="user")return;
     if(!allowRemote()){
       showStatus("Предпросмотр: настоящий GPT-OSS 120B ещё не подключён. Сообщения никуда не отправляются.");
       return;
@@ -1709,7 +1711,7 @@
       notify(uiText("Сообщение длиннее 8000 символов. Сократите его перед отправкой."));
       $("#messageInput").focus({preventScroll:true});return;
     }
-    if(!hasVisibleName(text))return;
+    if(!text.trim()||(allowRemote()&&!hasVisibleName(text)))return;
     if(text.length>8000){notify("Сообщение длиннее 8000 символов. Сократите его перед отправкой.");return}
     if(!isMotherName(text)&&!latestFits(text)){
       notify("Запрос слишком большой. Сократите последнее сообщение.");return;
@@ -2312,7 +2314,7 @@
     // A textarea normalizes line endings; validate the same representation.
     text=text.replace(/\r\n?/g,"\n");
     if(text.length>limit)throw new Error("FILE_SIZE");
-    if(!text.trim())throw new Error("FILE_EMPTY");
+    if(!hasVisibleName(text))throw new Error("FILE_EMPTY");
     return text;
   }
   // These text tools only prepare a draft. They never send it automatically.
@@ -2463,7 +2465,7 @@
         let format=n=>n+" B";
         try{const units=new Intl.NumberFormat(lang,{style:"unit",unit:"byte",unitDisplay:"short"});format=n=>units.format(n)}catch{}
         budget.textContent=format(bytes)+" / "+format(50000);budget.dataset.bytes=String(bytes);
-        const missingText=attemptedEmpty&&!field.value.trim();
+        const missingText=attemptedEmpty&&!hasVisibleName(field.value);
         capacity.textContent=(tooLong||rejectedPaste)?uiText("Текст слишком длинный. Сократите описание.")
           :missingText?uiText("Сначала введите текст или описание задачи."):"";
         capacity.hidden=!(tooLong||missingText||rejectedPaste);
@@ -2477,7 +2479,7 @@
         composing=false;positionPending=false;remember();
         updateCapacity();updateClear();
       });
-      field.addEventListener("input",()=>{if(field.value.trim())attemptedEmpty=false;updateCapacity()});
+      field.addEventListener("input",()=>{if(hasVisibleName(field.value))attemptedEmpty=false;updateCapacity()});
       languageSelect?.addEventListener("change",updateCapacity);
       updateCapacity();body.append(budget,capacity);
       // A prepared tool must never overwrite another unsent message. Make
@@ -2615,7 +2617,7 @@
         // source text. Validate using trim, but preserve the original payload.
         if(!stillOwnsDraft()||composing||rejectedPaste||readingFile)return;
         const value=field.value;
-        if(!value.trim()){attemptedEmpty=true;updateCapacity();notify("Сначала введите текст или описание задачи.");field.focus();return}
+        if(!hasVisibleName(value)){attemptedEmpty=true;updateCapacity();notify("Сначала введите текст или описание задачи.");field.focus();return}
         const input=$("#messageInput");
         if(input.value.length){refreshDraftConflict();notify(uiText("В поле сообщения есть черновик. Сначала отправьте или очистите его."));returnDraft.focus();return}
         const prompt=buildPrompt(value);

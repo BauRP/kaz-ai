@@ -272,6 +272,8 @@
         if(remainder.trim())ls.splice(i,0,remainder);
         continue;
       }
+      const under=options.preserveLines&&!special(line)&&ls[i+1]&&/^ {0,3}(=+|-{3,})[ \t]*$/.exec(ls[i+1]);
+      if(under){const title=node(under[1][0]==="="?"h1":"h2","answer-heading");inline(title,line.trim());root.append(title);i+=2;continue}
       const h=head(line);
       if(h){const title=node("h"+h[1].length,"answer-heading");inline(title,h[2]);root.append(title);i++;continue}
       if(rule(line)){root.append(node("hr","answer-divider"));i++;continue}
@@ -333,7 +335,7 @@
         continue;
       }
       const para=[line];i++;
-      while(i<ls.length&&!special(ls[i])&&!(ls[i].includes("|")&&ls[i+1]&&separator(ls[i+1])))para.push(ls[i++]);
+      while(i<ls.length&&!special(ls[i])&&!(ls[i].includes("|")&&ls[i+1]&&separator(ls[i+1]))&&!(options.preserveLines&&ls[i+1]&&/^ {0,3}(=+|-{3,})[ \t]*$/.test(ls[i+1])))para.push(ls[i++]);
       const p=node("p","answer-paragraph");
       // Markdown hard breaks are meaningful in translations, addresses and
       // document signatures. Ordinary wrapped prose still forms one paragraph.

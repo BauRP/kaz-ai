@@ -2234,3 +2234,13 @@ test('invisible-only chat input is rejected before quota or inference',async()=>
   for(const content of ['\u200b\u2060','\ufeff\u200d',' \n\t']){const response=await worker.fetch(post({...good,messages:[{role:'user',content}]}),env);assert.equal(response.status,400)}
   assert.equal(limits,0);assert.equal(calls.length,0);
 });
+
+
+test('explicit incomplete provider flags override otherwise successful terminal packets',async()=>{
+  for(const packet of [{response:'Partial',incomplete:true},{type:'response.completed',response:{status:'completed',incomplete:true,output_text:'Partial'}},{type:'response.in_progress',response:{status:'in_progress',incomplete:true}}]){
+    const {env,calls}=envWithAI(async()=>new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: '+JSON.stringify(packet)+'\n\ndata: [DONE]\n\n'));c.close()}}));
+    const body=await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),env)).text();assert.match(body,/AI_OUTPUT_INCOMPLETE/);assert.doesNotMatch(body,/event: done/);assert.equal(calls.length,1);
+  }
+  const {env}=envWithAI(async()=>({output_text:'Partial',incomplete:true}));
+  assert.equal((await (await worker.fetch(post(good),env)).json()).incomplete,true);
+});

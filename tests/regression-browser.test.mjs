@@ -4771,3 +4771,38 @@ test('document links retain balanced parentheses and list continuation returns t
     });assert.deepEqual(result,{link:'https://example.com/A_(B)',text:'Source after',parent:'Parent continuation',child:'Child',safe:true});
   });
 });
+
+
+test('real chat blocks invisible-only prompts without losing the editable draft',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');let calls=0;
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      calls++;return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:'Complete answer'})});
+    });
+    await page.goto('https://kaz-ai.test/');const field=page.locator('#messageInput');
+    await field.fill('\u200d\u2061\u200c');assert.equal(await page.locator('#sendButton').isDisabled(),true);
+    await field.press('Enter');assert.equal(await field.inputValue(),'\u200d\u2061\u200c');assert.equal(calls,0);
+    await field.fill('Visible question');await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0]?.messages===2);assert.equal(calls,1);
+  });
+});
+test('a review without an actual answer cannot become a completed reply',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');let calls=0;
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      calls++;return route.fulfill({status:200,contentType:'text/event-stream',body:calls===1?'event: review\ndata: {"text":"Review only"}\n\nevent: done\ndata: {}\n\n':'data: {"response":"Complete answer"}\n\nevent: done\ndata: {}\n\n'});
+    });
+    await page.goto('https://kaz-ai.test/');await page.locator('#messageInput').fill('Question');await page.locator('#sendButton').click();
+    await page.locator('#sessionRetry').waitFor({state:'visible'});await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);
+    await page.locator('#sessionRetry').click();await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0].messages===2);assert.equal(calls,2);
+  });
+});
+test('document underlined headings remain headings without changing normal chat dividers',async()=>{
+  await withPage(async page=>{
+    const result=await page.evaluate(()=>{const source='Intro\n\nMain title\n===\nText\n\nSubheading\n---\nBody';const doc=window.KazFormat.render(source,{preserveLines:true}),normal=window.KazFormat.render(source);return {h1:doc.querySelector('h1')?.textContent,h2:doc.querySelector('h2')?.textContent,paragraphs:Array.from(doc.querySelectorAll('p')).map(p=>p.textContent),normalDivider:!!normal.querySelector('hr')}});
+    assert.deepEqual(result,{h1:'Main title',h2:'Subheading',paragraphs:['Intro','Text','Body'],normalDivider:true});
+  });
+});

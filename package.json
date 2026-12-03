@@ -19,7 +19,7 @@
     "verify:reasoning:site": "node scripts/verify-site-reasoning.mjs"
   },
   "devDependencies": {
-    "wrangler": "4.158.0",
+    "wrangler": "4.169.1",
     "playwright-core": "1.65.0"
   },
   "engines": {

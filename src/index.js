@@ -1063,10 +1063,40 @@ function mediaBytes(value,max){
 }
 function mediaImageType(b){
   if(!b)return null;
-  if(b.length>=4&&b[0]===255&&b[1]===216&&b[2]===255&&b.at(-2)===255&&b.at(-1)===217)return "image/jpeg";
-  if(b.length>=24&&[137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v)&&String.fromCharCode(...b.slice(12,16))==="IHDR"){
-    const v=new DataView(b.buffer,b.byteOffset,b.byteLength),w=v.getUint32(16),h=v.getUint32(20);
-    if(w&&h&&w<=4096&&h<=4096&&w*h<=16777216)return "image/png";
+  const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
+  const dimensions=(w,h)=>w>0&&h>0&&w<=4096&&h<=4096&&w*h<=16777216;
+  if(b.length>=12&&b[0]===255&&b[1]===216&&b.at(-2)===255&&b.at(-1)===217){
+    let p=2,hasFrame=false;
+    while(p<b.length-2){
+      if(b[p++]!==255)return null;
+      while(p<b.length&&b[p]===255)p++;
+      const marker=b[p++];
+      if(marker===0xda){
+        if(!hasFrame||p+2>b.length)return null;
+        const size=v.getUint16(p);
+        return size>=6&&p+size<b.length-2?"image/jpeg":null;
+      }
+      if(marker===0xd9||marker===0xd8||marker===0||p+2>b.length)return null;
+      const size=v.getUint16(p);if(size<2||p+size>b.length-2)return null;
+      if([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker)){
+        if(size<8||hasFrame||!dimensions(v.getUint16(p+5),v.getUint16(p+3)))return null;
+        hasFrame=true;
+      }
+      p+=size;
+    }
+    return null;
+  }
+  if(b.length>=45&&[137,80,78,71,13,10,26,10].every((x,i)=>b[i]===x)){
+    let p=8,hasData=false;
+    while(p+12<=b.length){
+      const size=v.getUint32(p),end=p+12+size;if(end>b.length)return null;
+      const type=String.fromCharCode(...b.subarray(p+4,p+8));
+      if(p===8){if(type!=="IHDR"||size!==13||!dimensions(v.getUint32(p+8),v.getUint32(p+12)))return null}
+      else if(type==="IHDR")return null;
+      if(type==="IDAT"&&size)hasData=true;
+      if(type==="IEND")return size===0&&hasData&&end===b.length?"image/png":null;
+      p=end;
+    }
   }
   return null;
 }
@@ -1096,7 +1126,7 @@ async function handleMedia(request,env,url){
     if(kind==="photo"){
       const mime=mediaImageType(bytes);
       if(!mime||!prompt||prompt.length>2000)return codeError("INVALID_REQUEST","Требуется JPEG/PNG и вопрос.",400);
-      opts={messages:[{role:"user",content:[{type:"text",text:prompt},{type:"image_url",image_url:{url:"data:"+mime+";base64,"+p.data}}]}],max_tokens:1024,stream:false};
+      opts={messages:[{role:"user",content:[{type:"text",text:prompt},{type:"image_url",image_url:{url:"data:"+mime+";base64,"+p.data}}]}],max_completion_tokens:1024,stream:false,store:false};
     }else{
       if(!mediaWav(bytes)||p.prompt!==undefined)return codeError("INVALID_REQUEST","Требуется PCM WAV 16 кГц, до 60 секунд.",400);
       opts={audio:p.data,task:"transcribe"};

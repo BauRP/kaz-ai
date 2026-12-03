@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import worker from '../src/index.js';
+import {readFileSync} from 'node:fs';
 
 const TOKEN='safe-example-token-only-for-automated-tests-1234';
 function envWithAI(impl=async () => ({
@@ -2395,7 +2396,7 @@ function mediaPost(body,headers={}){
   return new Request("https://private.example/api/media",{method:"POST",headers:{"Content-Type":"application/json",Origin:"https://private.example",...headers},body:JSON.stringify(body)});
 }
 test("media uses fixed models and shared quota before inference",async()=>{
-  const jpeg=Buffer.from([255,216,255,0,255,217]).toString("base64");
+  const jpeg=readFileSync(new URL("../public/favicon.png",import.meta.url)).toString("base64");
   const {env,calls}=envWithAI(async()=>({image:jpeg}));
   const body={kind:"image",prompt:"test"};
   assert.equal((await worker.fetch(mediaPost(body,{Origin:"https://other.example"}),env)).status,403);
@@ -2406,11 +2407,11 @@ test("media uses fixed models and shared quota before inference",async()=>{
   assert.equal(calls.length,0);
   const response=await worker.fetch(mediaPost(body),env);
   assert.equal(response.status,200);assert.equal(response.headers.get("cache-control"),"no-store");
-  assert.deepEqual(await response.json(),{kind:"image",image:jpeg,mime:"image/jpeg"});
+  assert.deepEqual(await response.json(),{kind:"image",image:jpeg,mime:"image/png"});
   assert.deepEqual(calls,[["@cf/black-forest-labs/flux-1-schnell",{prompt:"test",steps:4}]]);
 });
 test("media photo and audio enforce bounded fixed contracts",async()=>{
-  const jpeg=Buffer.from([255,216,255,0,255,217]).toString("base64");
+  const jpeg=readFileSync(new URL("../public/favicon.png",import.meta.url)).toString("base64");
   const wav=Buffer.alloc(46);wav.write("RIFF",0);wav.writeUInt32LE(38,4);wav.write("WAVEfmt ",8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write("data",36);wav.writeUInt32LE(2,40);
   const {env,calls}=envWithAI(async model=>model.includes("whisper")?{text:"audio text"}:{response:"photo text"});
   assert.equal((await worker.fetch(mediaPost({kind:"audio",data:jpeg}),env)).status,400);
@@ -2419,8 +2420,20 @@ test("media photo and audio enforce bounded fixed contracts",async()=>{
   assert.deepEqual(await (await worker.fetch(mediaPost({kind:"photo",data:jpeg,prompt:"test"}),env)).json(),{kind:"photo",text:"photo text"});
   assert.deepEqual(await (await worker.fetch(mediaPost({kind:"audio",data:wav.toString("base64")}),env)).json(),{kind:"audio",text:"audio text"});
   assert.equal(calls[0][0],"@cf/google/gemma-4-26b-a4b-it");
-  assert.equal(calls[0][1].messages[0].content[1].image_url.url,"data:image/jpeg;base64,"+jpeg);
+  assert.equal(calls[0][1].messages[0].content[1].image_url.url,"data:image/png;base64,"+jpeg);
   assert.deepEqual(calls[1],["@cf/openai/whisper-large-v3-turbo",{audio:wav.toString("base64"),task:"transcribe"}]);
   const malformed=envWithAI(async()=>({success:false,image:jpeg}));
   assert.equal((await worker.fetch(mediaPost({kind:"image",prompt:"test"}),malformed.env)).status,502);
+});
+
+test("media rejects signature-only and oversized images before inference",async()=>{
+  const {env,calls}=envWithAI();
+  const invalid=Buffer.from([255,216,255,0,255,217]).toString("base64");
+  assert.equal((await worker.fetch(mediaPost({kind:"photo",prompt:"test",data:invalid}),env)).status,400);
+  const png=readFileSync(new URL("../public/favicon.png",import.meta.url));
+  const oversized=Buffer.from(png);oversized.writeUInt32BE(4097,16);
+  assert.equal((await worker.fetch(mediaPost({kind:"photo",prompt:"test",data:oversized.toString("base64")}),env)).status,400);
+  assert.equal(calls.length,0);
+  const invalidOutput=envWithAI(async()=>({image:invalid}));
+  assert.equal((await worker.fetch(mediaPost({kind:"image",prompt:"test"}),invalidOutput.env)).status,502);
 });

@@ -13,7 +13,7 @@ async function withDesignPreview(run){
   const chromePath = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find(existsSync);
   const browser = await chromium.launch({
     ...(chromePath ? { executablePath: chromePath } : { channel: 'chrome' }),
-    headless: true, timeout: 12000,
+    headless: true, timeout: 20000,
     args: ['--no-sandbox', '--disable-dev-shm-usage'],
   });
   try {
@@ -3837,5 +3837,58 @@ test("local file is inserted into the existing draft only by explicit confirmati
     await page.locator("#mediaInsert").click();
     assert.equal(await page.locator("#messageInput").inputValue(),"Question\n\nHello file");
     assert.equal(await page.locator("#modalOverlay").isVisible(),false);
+  });
+});
+
+
+test("Word export creates a real DOCX that the local file tool can read back; Excel and CSV use real formats",async()=>{
+  await withDesignPreview(async page=>{
+    await page.locator('[data-screen="tools"]').first().click();
+    await page.locator('[data-feature="tool-37"]').click();
+    await page.locator("#officeText").fill("Казахстан & <test>\nSecond\tcolumn");
+    await page.locator("#officeFormat").selectOption("DOCX");
+    const [word]=await Promise.all([page.waitForEvent("download"),page.locator("#officeDownload").click()]);
+    assert.equal(word.suggestedFilename(),"Kaz-AI.docx");
+    const wordBytes=readFileSync(await word.path());
+    assert.equal(wordBytes.readUInt32LE(0),0x04034b50);
+    assert.ok(wordBytes.includes(Buffer.from("word/document.xml")));
+    assert.ok(wordBytes.includes(Buffer.from("Казахстан &amp; &lt;test&gt;")));
+    await page.locator("#officeText").fill("First\t=1+1\nSecond\t123");
+    await page.locator("#officeFormat").selectOption("XLSX");
+    const [excel]=await Promise.all([page.waitForEvent("download"),page.locator("#officeDownload").click()]);
+    const excelBytes=readFileSync(await excel.path());
+    assert.equal(excel.suggestedFilename(),"Kaz-AI.xlsx");
+    assert.ok(excelBytes.includes(Buffer.from("xl/worksheets/sheet1.xml")));
+    assert.ok(excelBytes.includes(Buffer.from('r="B1" t="inlineStr"')));
+    await page.locator("#officeFormat").selectOption("CSV");
+    const [csv]=await Promise.all([page.waitForEvent("download"),page.locator("#officeDownload").click()]);
+    assert.equal(readFileSync(await csv.path(),"utf8"),"\"First\",\"'=1+1\"\r\n\"Second\",\"123\"");
+    await page.locator("#modalOverlay .modal-ok").click();
+    await page.locator('[data-feature="tool-27"]').click();
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"test.docx",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",buffer:wordBytes});
+    await page.locator("#mediaRun").click();
+    await page.locator("#mediaInsert").waitFor({state:"visible"});
+    assert.equal(await page.locator("#mediaResult").inputValue(),"Казахстан & <test>\nSecond\tcolumn");
+    await page.locator("#mediaInsert").click();
+    assert.equal(await page.locator("#messageInput").inputValue(),"Казахстан & <test>\nSecond\tcolumn");
+  });
+});
+test("photo preview rejects corrupt images and speech refuses remote-only voices",async()=>{
+  await withDesignPreview(async page=>{
+    await page.locator("#attachToggle").click();
+    await page.locator('#attachMenu [data-feature="photo"]').click();
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"bad.png",mimeType:"image/png",buffer:Buffer.from("not png")});
+    await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+    assert.equal(await page.locator("#mediaPhotoPreview").isVisible(),false);
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"valid.png",mimeType:"image/png",buffer:readFileSync(resolve("public/favicon.png"))});
+    await page.locator("#mediaPhotoPreview").waitFor({state:"visible"});
+    await page.locator("#modalOverlay .modal-ok").click();
+    await page.evaluate(()=>{
+      Object.defineProperty(window,"speechSynthesis",{configurable:true,value:{getVoices:()=>[{name:"Remote",lang:"ru-RU",localService:false}],addEventListener(){},removeEventListener(){}}});
+    });
+    await page.locator('[data-screen="tools"]').first().click();
+    await page.locator('[data-feature="tool-33"]').click();
+    assert.equal(await page.locator("#speechVoice option").count(),0);
+    assert.equal(await page.locator("#speechPlay").isDisabled(),true);
   });
 });

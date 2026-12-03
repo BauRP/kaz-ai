@@ -5628,6 +5628,34 @@
   // Current public text integration status, not the historical demo status.
   dictionary["модель GPT-OSS 120B подключена через Cloudflare Workers AI; ответы доступны при наличии серверной настройки и квоты."]={"en":"The GPT-OSS 120B model is integrated through Cloudflare Workers AI; responses are available when the server is configured and quota remains.","kk":"GPT-OSS 120B моделі Cloudflare Workers AI арқылы қосылған; сервер дұрыс бапталған және квота бар кезде жауаптар қолжетімді.","pt":"O modelo GPT-OSS 120B está integrado através do Cloudflare Workers AI; as respostas estão disponíveis quando o servidor está configurado e há cota.","es":"El modelo GPT-OSS 120B está integrado mediante Cloudflare Workers AI; las respuestas están disponibles si el servidor está configurado y queda cuota.","fr":"Le modèle GPT-OSS 120B est intégré via Cloudflare Workers AI ; les réponses sont disponibles si le serveur est configuré et si le quota le permet.","ar":"تم دمج نموذج GPT-OSS 120B عبر Cloudflare Workers AI؛ تتوفر الردود عند تهيئة الخادم وتوفر الحصة.","zh":"GPT-OSS 120B 模型已通过 Cloudflare Workers AI 集成；服务器配置妥当且有剩余额度时可提供回答。","ko":"GPT-OSS 120B 모델은 Cloudflare Workers AI를 통해 연결되어 있으며, 서버 설정과 남은 할당량이 있을 때 응답을 제공합니다.","ja":"GPT-OSS 120B モデルは Cloudflare Workers AI 経由で統合されており、サーバーが設定済みで利用枠が残っている場合に回答を提供します。","de":"Das Modell GPT-OSS 120B ist über Cloudflare Workers AI eingebunden; Antworten sind bei eingerichteten Servern und verfügbarem Kontingent möglich.","it":"Il modello GPT-OSS 120B è integrato tramite Cloudflare Workers AI; le risposte sono disponibili se il server è configurato e la quota non è esaurita.","tr":"GPT-OSS 120B modeli Cloudflare Workers AI üzerinden entegre edilmiştir; sunucu yapılandırıldığında ve kota mevcut olduğunda yanıtlar kullanılabilir.","pl":"Model GPT-OSS 120B jest zintegrowany przez Cloudflare Workers AI; odpowiedzi są dostępne przy skonfigurowanym serwerze i dostępnym limicie.","hi":"GPT-OSS 120B मॉडल Cloudflare Workers AI के माध्यम से जुड़ा है; सर्वर कॉन्फ़िगर होने और कोटा उपलब्ध रहने पर उत्तर मिलते हैं।","vi":"Mô hình GPT-OSS 120B được tích hợp qua Cloudflare Workers AI; câu trả lời khả dụng khi máy chủ đã được cấu hình và còn hạn mức.","id":"Model GPT-OSS 120B terintegrasi melalui Cloudflare Workers AI; respons tersedia jika server telah dikonfigurasi dan kuota masih ada."};
   dictionary["Разделы настроек"]={"en":"Settings sections","kk":"Баптаулар бөлімдері","pt":"Secções das definições","es":"Secciones de ajustes","fr":"Rubriques des paramètres","ar":"أقسام الإعدادات","zh":"设置栏目","ko":"설정 섹션","ja":"設定セクション","de":"Einstellungsbereiche","it":"Sezioni delle impostazioni","tr":"Ayar bölümleri","pl":"Sekcje ustawień","hi":"सेटिंग्स के अनुभाग","vi":"Các mục cài đặt","id":"Bagian pengaturan"};
+  dictionary["Выберите TXT, CSV, MD или DOCX. PDF и старый формат DOC пока не поддерживаются."]={"en":"Choose TXT, CSV, MD or DOCX. PDF and legacy DOC are not yet supported.","kk":"TXT, CSV, MD немесе DOCX таңдаңыз. PDF және ескі DOC форматы әзірше қолжетімсіз."};
+  dictionary["Прочитать файл"]={"en":"Read file","kk":"Файлды оқу"};
+  dictionary["Вставить в сообщение"]={"en":"Insert into message","kk":"Хабарға енгізу"};
+  dictionary["Текст документа"]={"en":"Document text","kk":"Құжат мәтіні"};
+  dictionary["Формат файла"]={"en":"File format","kk":"Файл пішімі"};
+  dictionary["Файл подготовлен."]={"en":"File prepared.","kk":"Файл дайын."};
+  dictionary["Подготовьте текст для TXT или Word. Для Excel и CSV разделяйте столбцы табуляцией, строки переносом. PDF пока не поддерживается."]={"en":"Enter text for TXT or Word. For Excel and CSV, separate columns by tabs and rows by newlines. PDF is not yet supported.","kk":"TXT немесе Word үшін мәтін енгізіңіз. Excel және CSV үшін бағандарды табуляциямен, жолдарды жаңа жолмен бөліңіз. PDF әзірше қолжетімсіз."};
+  dictionary["Озвучивание ответов"]={"en":"Read answers aloud","kk":"Жауаптарды дыбыстау"};
+  dictionary["Озвучивание использует только локальные голоса устройства. Выберите голос и нажмите воспроизведение."]={"en":"Speech uses only local device voices. Select a voice and press play.","kk":"Дыбыстау тек құрылғының жергілікті дауыстарын пайдаланады. Дауысты таңдап, ойнатуды басыңыз."};
+  dictionary["Текст для озвучивания"]={"en":"Text to speak","kk":"Дыбысталатын мәтін"};
+  dictionary["Голос"]={"en":"Voice","kk":"Дауыс"};
+  dictionary["Воспроизвести"]={"en":"Play","kk":"Ойнату"};
+  dictionary["Локальные голоса недоступны."]={"en":"Local voices are unavailable.","kk":"Жергілікті дауыстар қолжетімсіз."};
+  dictionary["Озвучивание завершено."]={"en":"Speech finished.","kk":"Дыбыстау аяқталды."};
+  dictionary["Озвучивание остановлено."]={"en":"Speech stopped.","kk":"Дыбыстау тоқтатылды."};
+  dictionary["Воспроизведение..."]={"en":"Playing...","kk":"Ойнатылуда..."};
+  dictionary["Не удалось озвучить текст."]={"en":"Could not speak the text.","kk":"Мәтінді дыбыстау мүмкін болмады."};
+  dictionary["Некорректный или неподдерживаемый файл DOCX."]={"en":"Invalid or unsupported DOCX file.","kk":"Жарамсыз немесе қолдау көрсетілмейтін DOCX файлы."};
+  dictionary["Прикреплённая фотография"]={"en":"Attached photo","kk":"Тіркелген фотосурет"};
+  dictionary["Результат"]={"en":"Result","kk":"Нәтиже"};
+  dictionary["Описание изображения"]={"en":"Image description","kk":"Сурет сипаттамасы"};
+  dictionary["Вопрос по изображению"]={"en":"Question about image","kk":"Сурет туралы сұрақ"};
+  dictionary["Начать запись"]={"en":"Start recording","kk":"Жазуды бастау"};
+  dictionary["Остановить запись"]={"en":"Stop recording","kk":"Жазуды тоқтату"};
+  dictionary["Распознать"]={"en":"Transcribe","kk":"Мәтінге айналдыру"};
+  dictionary["Отменить запрос"]={"en":"Cancel request","kk":"Сұрауды тоқтату"};
+  dictionary["Обработка..."]={"en":"Processing...","kk":"Өңделуде..."};
+  dictionary["Изображение получено."]={"en":"Image received.","kk":"Сурет алынды."};
   const selectors=[
     ".primary-nav", ".sidebar-header", ".new-chat-button",".sidebar-footer",".sidebar-recent-header",
     "#view-about",

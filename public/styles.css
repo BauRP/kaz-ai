@@ -1073,3 +1073,6 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .media-field{box-sizing:border-box;width:100%;max-width:100%;min-width:0;padding:9px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font:inherit;resize:vertical}
 .media-tool .media-status{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
 .media-picture{max-width:100%;max-height:320px;object-fit:contain;border-radius:8px;margin:auto}
+
+.media-tool select.media-field option{color:#17283d;background:#fff}
+.media-tool textarea.media-field{white-space:pre-wrap}

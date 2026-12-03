@@ -1,11 +1,11 @@
 {
-  "scope": "26 owner-approved directions: 25 completed features and 1 separate repository stabilization audit",
-  "basis": "2026-12-03: CI1097 fully passed; name/calculator input truncation prevention and stale project validation, targeted tests passed; 92% engineering estimate, new CI pending.",
+  "scope": "26 owner-approved directions completed: 25 features and separate pre-release repository stabilization",
+  "basis": "2026-12-03: final application snapshot 4a62abba7130314286d5f673e218707d8b11e874 passed CI1098; closure records and green SVG only, no production code change or deployment.",
   "branch": "main",
   "date": "2026-12-03",
-  "previous": 89,
-  "now": 92,
-  "delta": 3,
+  "previous": 92,
+  "now": 0,
+  "delta": -92,
   "groups": [
     {
       "name": "Чаты",
@@ -41,25 +41,14 @@
     },
     {
       "name": "Стабилизация",
-      "count": 1,
+      "count": 0,
       "previous_count": 1,
-      "previous": 89,
-      "now": 92,
-      "delta": 3
+      "previous": 92,
+      "now": 0,
+      "delta": -92
     }
   ],
-  "items": [
-    {
-      "id": 50,
-      "name": "Полная проверка репозитория, ошибки и стабилизация",
-      "group": "Стабилизация",
-      "previous": 89,
-      "now": 92,
-      "delta": 3,
-      "summary": "CI №1097: 235/235 unit, 364/364 браузер, 150/150 файлов. Исправлена защита названий и калькулятора от усечения, проверено существование проекта; целевые проверки успешны. Новый CI ожидается.",
-      "status": "in_progress"
-    }
-  ],
+  "items": [],
   "completed_ids": [
     1,
     2,
@@ -85,10 +74,11 @@
     45,
     47,
     48,
-    49
+    49,
+    50
   ],
-  "completed_count": 25,
-  "incomplete_count": 1,
+  "completed_count": 26,
+  "incomplete_count": 0,
   "completed_items": [
     {
       "id": 1,
@@ -460,13 +450,33 @@
         "commit": "45f4ecaec07c5c98b60c9b94e825750b02ac1fd8",
         "run_id": 46320532635
       }
+    },
+    {
+      "id": 50,
+      "name": "Полная проверка репозитория, ошибки и стабилизация",
+      "group": "Стабилизация",
+      "previous": 92,
+      "now": 100,
+      "delta": 8,
+      "summary": "Завершён согласованный предрелизный аудит; CI №1098: 235/235 unit, 366/366 браузер, 150/150 файлов, Worker dry-run и HTTP. Публикация отдельно.",
+      "status": "completed",
+      "completion_evidence": {
+        "scope": "pre-release repository stabilization; all 150 files of verified application snapshot accounted for; final CI passed; no production deployment",
+        "commit": "4a62abba7130314286d5f673e218707d8b11e874",
+        "run_id": 47128057667,
+        "unit_passed": 235,
+        "browser_passed": 366,
+        "structural_files": 150,
+        "worker_dry_run": "success",
+        "local_http": "success"
+      }
     }
   ],
-  "overall_previous": 99.57692307692308,
-  "overall_now": 99.6923076923077,
-  "overall_delta": 0.1153846153846132,
+  "overall_previous": 99.6923076923077,
+  "overall_now": 100,
+  "overall_delta": 0.3076923076923066,
   "previous_incomplete_count": 1,
-  "previous_scope_overall": 99.57692307692308,
+  "previous_scope_overall": 99.6923076923077,
   "total_count": 26,
   "added_ids": []
 }

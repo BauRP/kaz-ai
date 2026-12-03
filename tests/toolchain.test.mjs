@@ -35,3 +35,19 @@ test('CI validates syntax, preview, actual browser and Worker compilation',()=>{
   }
   assert.doesNotMatch(workflow,/wrangler deploy\s*$/m);
 });
+
+
+test('dependency updates target main and publication cannot deploy an unconfirmed or stale snapshot',()=>{
+  const dep=readFileSync('.github/dependabot.yml','utf8');
+  assert.equal((dep.match(/target-branch: main/g)||[]).length,2);
+  assert.doesNotMatch(dep,/target-branch: chatgpt\//);
+  const publish=readFileSync('.github/workflows/publish-ai-fix.yml','utf8');
+  assert.ok(publish.includes("github.ref == 'refs/heads/main'"));
+  assert.ok(publish.includes('p.incomplete_count!==0'));
+  assert.ok(publish.includes('i.id===50 && i.now===100'));
+  assert.ok(publish.includes('i.completion_evidence?.run_id'));
+  assert.ok(publish.includes('git ls-remote origin refs/heads/main'));
+  assert.ok(publish.includes('"$CURRENT_MAIN" != "$GITHUB_SHA"'));
+  assert.ok(publish.indexOf('Require completed pre-release stabilization')<publish.indexOf('Install the pinned tooling'));
+  assert.ok(publish.indexOf('main changed during validation')<publish.lastIndexOf('npx wrangler deploy'));
+});

@@ -168,3 +168,18 @@ test('about and capabilities explain separate AI models and Help is a reachable 
   assert.doesNotMatch(help,/<script\b/);
   assert.match(file('_headers'),/\/help\/\*\s+X-Robots-Tag: noindex, follow/);
 });
+
+
+test('public descriptions distinguish integrated text AI, preview and provider processing',()=>{
+  for(const path of ['about','capabilities','questions','privacy','kk','en','ai-chat']){
+    const page=file(path+'/index.html');
+    assert.match(page,/Cloudflare Workers AI/,path);
+    assert.doesNotMatch(page,/настоящие ответы нейросети пока не подключены|реальная модель ещё не подключена|модели не запущены в общедоступной|live public AI responses are not enabled|жалпыға қолжетімді сайтқа әлі қосылған жоқ/);
+  }
+  const privacy=file('privacy/index.html');
+  assert.match(privacy,/контекст беседы и пользовательские инструкции передаются серверу Cloudflare/);
+  assert.match(privacy,/не гарантирует отсутствие обработки или хранения данных самим внешним провайдером/);
+  assert.match(privacy,/только после отправки запроса/);
+  assert.match(privacy,/настройки интерфейса сохраняются локально/);
+  assert.match(privacy,/Автономный предпросмотр не отправляет запросы к модели/);
+});

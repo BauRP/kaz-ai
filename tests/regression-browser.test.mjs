@@ -4430,6 +4430,8 @@ test('open text helper updates request budget when reasoning preference changes'
     const area=page.locator('#sessionBody textarea');await area.fill('Example');
     await page.evaluate(()=>selectReason('medium',true,true));const medium=Number(await page.locator('#sessionHelperBudget').getAttribute('data-bytes'));
     await page.evaluate(()=>selectReason('low',true,true));assert.equal(Number(await page.locator('#sessionHelperBudget').getAttribute('data-bytes')),medium-3);assert.equal(await area.inputValue(),'Example');
+    assert.equal(await page.locator('#sessionHelperBudget').getAttribute('data-effort'),'low');
+    assert.equal(await page.locator('#sessionHelperBudget').getAttribute('aria-description'),await page.evaluate(()=>window.KazI18n.translate('Выбранный уровень рассуждения')+': '+window.KazI18n.translate('Низкий')));
   });
 });
 
@@ -4977,5 +4979,42 @@ test('in-flight reasoning label stays tied to submitted effort after preference 
     assert.equal(await stop.getAttribute('data-effort'),'high');
     assert.equal(await stop.getAttribute('aria-description'),await page.evaluate(()=>window.KazI18n.translate('Выбранный уровень рассуждения')+': '+window.KazI18n.translate('Высокий')));
     await stop.click();assert.equal(await stop.getAttribute('data-effort'),null);
+  });
+});
+
+test('prepared text tool prompts can be edited explicitly without overwriting an unrelated draft',async()=>{
+  await withPage(async page=>{
+    const input=page.locator('#messageInput');
+    for(const id of [22,23,24]){
+      const open=async()=>{await page.locator('#mainNavigation [data-screen="tools"]').click();await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click()};
+      await open();
+      const field=page.locator('#sessionBody textarea'),prepare=page.locator('#sessionBody [data-session="dialog-save"]'),edit=page.locator('#sessionHelperEditPrepared');
+      const source='  Original source '+id+'\n',updated='  Revised source '+id+'\n';
+      await field.fill(source);
+      if(id===22)await page.locator('#sessionBody select').selectOption('ja');
+      await prepare.click();
+      const original=await input.inputValue();
+      assert.ok(original.endsWith(source));
+      await page.evaluate(()=>selectLanguage('de',true));
+      await open();
+      assert.equal(await edit.isVisible(),true);
+      await edit.click();
+      assert.equal(await field.inputValue(),source);
+      assert.equal(await input.inputValue(),original);
+      await field.fill(updated);await field.press('Escape');
+      await open();
+      assert.equal(await field.inputValue(),updated);
+      assert.equal(await input.inputValue(),original);
+      await prepare.click();
+      assert.ok((await input.inputValue()).endsWith(updated));
+      assert.equal(await page.evaluate(()=>window.KazSession.usageSnapshot().requestsAttempted),0);
+      await input.fill('Unrelated unsent message');
+      await open();assert.equal(await edit.count(),0);
+      await field.fill('Other source');await prepare.click();
+      assert.equal(await input.inputValue(),'Unrelated unsent message');
+      await field.fill('');await field.press('Escape');
+      await page.evaluate(()=>showScreen('welcome'));await input.fill('');
+      await page.evaluate(()=>selectLanguage('ru',true));
+    }
   });
 });

@@ -1,11 +1,11 @@
 {
-  "scope": "25 directions total: 6 active and 19 completed. Same-scope before/after.",
-  "basis": "2026-12-03: CI 1073 passed 216 unit/API, 346/347 browser; compact width contract restored. Explicit detailed revisions for 17 locales, active effort and keyboard viewport improvements pending CI. Engineering estimates.",
+  "scope": "25 directions total: 5 active and 20 completed; previous active cohort included direction 44.",
+  "basis": "2026-12-03: CI 1074 passed 217 unit/API, 349 browser, build and HTTP; direction 44 completed. Safe prepared prompt editing, reasoning budget label and keyboard focus improvements pending new CI. Engineering estimates.",
   "branch": "main",
   "date": "2026-12-03",
-  "previous": 79.1,
-  "now": 80.06666666666666,
-  "delta": 0.9666666666666686,
+  "previous": 80.06666666666666,
+  "now": 77.67999999999999,
+  "delta": -2.3866666666666703,
   "groups": [
     {
       "name": "Чаты",
@@ -18,25 +18,25 @@
     {
       "name": "Интеллект",
       "count": 4,
-      "previous": 74.375,
-      "now": 75.625,
-      "delta": 1.25,
+      "previous": 75.625,
+      "now": 77.2875,
+      "delta": 1.6624999999999943,
       "previous_count": 4
     },
     {
       "name": "Настройки",
-      "count": 1,
+      "count": 0,
       "previous": 99.65,
-      "now": 99.65,
-      "delta": 0,
+      "now": 0,
+      "delta": -99.65,
       "previous_count": 1
     },
     {
       "name": "Экран",
       "count": 1,
-      "previous": 77.45,
-      "now": 78.25,
-      "delta": 0.7999999999999972,
+      "previous": 78.25,
+      "now": 79.25,
+      "delta": 1,
       "previous_count": 1
     }
   ],
@@ -45,66 +45,54 @@
       "id": 16,
       "name": "Уровни рассуждения",
       "group": "Интеллект",
-      "previous": 79.5,
-      "now": 80,
-      "delta": 0.5,
-      "summary": "Кнопка остановки сообщает уровень именно выполняемого запроса, независимо от смены настройки и языка.",
+      "previous": 80,
+      "now": 80.65,
+      "delta": 0.6500000000000057,
+      "summary": "Бюджет подготовленного запроса показывает выбранный уровень рассуждения, синхронно с настройкой и языком.",
       "status": "in_progress"
     },
     {
       "id": 22,
       "name": "Переводчик с ИИ",
       "group": "Интеллект",
-      "previous": 71.9,
-      "now": 73.4,
-      "delta": 1.5,
-      "summary": "Явное уточнение перевода с произвольными инструкциями на 17 языках, сохранение исходника и предыдущего результата.",
+      "previous": 73.4,
+      "now": 75.4,
+      "delta": 2,
+      "summary": "Редактирование подготовленного перевода без удаления исходного черновика, смена языка интерфейса не теряет язык перевода.",
       "status": "in_progress"
     },
     {
       "id": 23,
       "name": "Программирование с ИИ",
       "group": "Интеллект",
-      "previous": 74.6,
-      "now": 76.1,
-      "delta": 1.5,
-      "summary": "Явное исправление кода с произвольными инструкциями на 17 языках, сохранение полного предыдущего результата.",
+      "previous": 76.1,
+      "now": 78.1,
+      "delta": 2,
+      "summary": "Повторное открытие и изменение подготовленного исходника до отправки с сохранением пробелов и безопасным подтверждением.",
       "status": "in_progress"
     },
     {
       "id": 24,
       "name": "Подготовка документов",
       "group": "Интеллект",
-      "previous": 71.5,
-      "now": 73,
-      "delta": 1.5,
-      "summary": "Явная правка документа с произвольными инструкциями на 17 языках и сохранение контекста.",
-      "status": "in_progress"
-    },
-    {
-      "id": 44,
-      "name": "Размер текста",
-      "group": "Настройки",
-      "previous": 99.65,
-      "now": 99.65,
-      "delta": 0,
-      "summary": "Критерии предыдущего пакета реализованы; ожидается успешный CI после исправления ширины диалога.",
+      "previous": 73,
+      "now": 75,
+      "delta": 2,
+      "summary": "Правка подготовленного описания документа до отправки; чужие черновики защищены.",
       "status": "in_progress"
     },
     {
       "id": 48,
       "name": "Расширение экрана",
       "group": "Экран",
-      "previous": 77.45,
-      "now": 78.25,
-      "delta": 0.7999999999999972,
-      "summary": "Восстановлена согласованная ширина диалогов; адаптация к уменьшенной видимой области при мобильной клавиатуре.",
+      "previous": 78.25,
+      "now": 79.25,
+      "delta": 1,
+      "summary": "Фокус в текстовом диалоге остаётся в видимой области при уменьшении visualViewport.",
       "status": "in_progress"
     }
   ],
   "completed_ids": [
-    9,
-    15,
     1,
     2,
     3,
@@ -112,50 +100,23 @@
     5,
     6,
     7,
-    25,
-    45,
-    49,
-    41,
+    9,
+    10,
     13,
-    43,
-    42,
-    47,
+    15,
+    25,
     40,
-    10
+    41,
+    42,
+    43,
+    44,
+    45,
+    47,
+    49
   ],
-  "completed_count": 19,
-  "incomplete_count": 6,
+  "completed_count": 20,
+  "incomplete_count": 5,
   "completed_items": [
-    {
-      "id": 9,
-      "name": "Повторить ответ",
-      "group": "Чаты",
-      "previous": 100,
-      "now": 100,
-      "delta": 0,
-      "summary": "Завершено: ручной повтор последнего вопроса/ответа, сохранение прежнего при отказе, остановка, защита устаревшей цели, квота и отсутствие дублирования; CI №1070.",
-      "status": "completed",
-      "completion_evidence": {
-        "commit": "2ac25e0533a3613911da8fe7c5757c8fe04b2ac2",
-        "run_id": 47051227645,
-        "scope": "manual latest-answer retry, preservation on failure, stop and rate-limit recovery; no automatic paid retry"
-      }
-    },
-    {
-      "id": 15,
-      "name": "Обычный чат с GPT-OSS",
-      "group": "Интеллект",
-      "previous": 100,
-      "now": 100,
-      "delta": 0,
-      "summary": "Завершено: отправка, сессионный контекст, поток и JSON, валидация, завершение/ошибка/отмена, сохранение и отображение; CI №1070.",
-      "status": "completed",
-      "completion_evidence": {
-        "commit": "2ac25e0533a3613911da8fe7c5757c8fe04b2ac2",
-        "run_id": 47051227645,
-        "scope": "agreed ordinary chat programmatic transport, session, completion, interruption and error handling; not model quality or availability"
-      }
-    },
     {
       "id": 1,
       "name": "Новый чат",
@@ -262,59 +223,33 @@
       }
     },
     {
-      "id": 25,
-      "name": "Простой калькулятор",
-      "group": "Интеллект",
+      "id": 9,
+      "name": "Повторить ответ",
+      "group": "Чаты",
       "previous": 100,
       "now": 100,
       "delta": 0,
-      "summary": "Базовый автономный калькулятор завершён, проверен и исключён из всех списков незавершённых задач.",
-      "status": "completed"
-    },
-    {
-      "id": 45,
-      "name": "Экспорт истории",
-      "group": "Настройки",
-      "previous": 100,
-      "now": 100,
-      "delta": 0,
-      "summary": "Дополнительные невидимые символы удаляются только из имени файла; линейная фильтрация экспорта. Подтверждено полным CI №987 в согласованном сессионном объёме.",
+      "summary": "Завершено: ручной повтор последнего вопроса/ответа, сохранение прежнего при отказе, остановка, защита устаревшей цели, квота и отсутствие дублирования; CI №1070.",
       "status": "completed",
       "completion_evidence": {
-        "commit": "45f4ecaec07c5c98b60c9b94e825750b02ac1fd8",
-        "run_id": 46320532635,
-        "scope": "agreed session functionality"
+        "commit": "2ac25e0533a3613911da8fe7c5757c8fe04b2ac2",
+        "run_id": 47051227645,
+        "scope": "manual latest-answer retry, preservation on failure, stop and rate-limit recovery; no automatic paid retry"
       }
     },
     {
-      "id": 49,
-      "name": "Интеграция GPT-OSS 120B",
-      "group": "Интеллект",
+      "id": 10,
+      "name": "Остановить ответ",
+      "group": "Чаты",
       "previous": 100,
       "now": 100,
       "delta": 0,
-      "status": "completed",
-      "summary": "Подключение через Cloudflare Workers AI @cf/openai/gpt-oss-120b. Исторически 17.11.2026 шесть реальных вызовов HTTP 200; серверный контракт проверен CI №987. Не включает качество ответов и новую публикацию.",
-      "completion_evidence": {
-        "scope": "model connection only",
-        "historical_live": "PROGRESS.md: 17 ноября 2026, шесть HTTP 200",
-        "commit": "45f4ecaec07c5c98b60c9b94e825750b02ac1fd8",
-        "run_id": 46320532635
-      }
-    },
-    {
-      "id": 41,
-      "name": "Временный чат",
-      "group": "Настройки",
-      "previous": 100,
-      "now": 100,
-      "delta": 0,
-      "summary": "Завершён в согласованном сессионном объёме: изоляция истории, проектов, экспорта и черновиков, отмена и ручной повтор, удаление сообщений и оценок при выходе, отсутствие переноса приватного контекста подтверждены полным CI №1023.",
+      "summary": "Завершено в согласованном программном объёме: отмена SSE/JSON, сетевого ожидания и ревью, защита от запоздавшего ответа, неполные фрагменты и ручной повтор; CI №1063.",
       "status": "completed",
       "completion_evidence": {
-        "commit": "31def38d7365ab3219611cac8fcae21bbe562083",
-        "run_id": 46678069140,
-        "scope": "agreed session functionality"
+        "commit": "c5cd9dbfba89efe516f15ffb2031a27b93c617fa",
+        "run_id": 47040509348,
+        "scope": "agreed programmatic Stop: abort request and response body, cancel server stage waits, ignore late output, retain partial preview and manual retry; no guarantee of stopping already-running provider computation"
       }
     },
     {
@@ -333,18 +268,58 @@
       }
     },
     {
-      "id": 43,
-      "name": "Язык интерфейса",
+      "id": 15,
+      "name": "Обычный чат с GPT-OSS",
+      "group": "Интеллект",
+      "previous": 100,
+      "now": 100,
+      "delta": 0,
+      "summary": "Завершено: отправка, сессионный контекст, поток и JSON, валидация, завершение/ошибка/отмена, сохранение и отображение; CI №1070.",
+      "status": "completed",
+      "completion_evidence": {
+        "commit": "2ac25e0533a3613911da8fe7c5757c8fe04b2ac2",
+        "run_id": 47051227645,
+        "scope": "agreed ordinary chat programmatic transport, session, completion, interruption and error handling; not model quality or availability"
+      }
+    },
+    {
+      "id": 25,
+      "name": "Простой калькулятор",
+      "group": "Интеллект",
+      "previous": 100,
+      "now": 100,
+      "delta": 0,
+      "summary": "Базовый автономный калькулятор завершён, проверен и исключён из всех списков незавершённых задач.",
+      "status": "completed"
+    },
+    {
+      "id": 40,
+      "name": "Личные инструкции",
       "group": "Настройки",
       "previous": 100,
       "now": 100,
       "delta": 0,
-      "summary": "17 языков интерфейса, автоматический выбор, сохранение, арабский без смещения, переводы активного словаря и калькулятора подтверждены CI №1041. Исторические отключённые функции не активированы.",
+      "summary": "Завершено в согласованном сессионном объёме: ввод, применение, восстановление, лимит, передача только применённого текста, защита черновика; CI №1059.",
       "status": "completed",
       "completion_evidence": {
-        "commit": "9460af7dd8c10fd07e541317e376123f4984ed05",
-        "run_id": 46782880511,
-        "scope": "agreed 17-language interface"
+        "commit": "3f52858bf69fc4bc808341a71b60e10f8c839733",
+        "run_id": 47032694511,
+        "scope": "agreed in-tab personal instructions editing, application, restoration, length limit and server transport; no persistent or cloud memory"
+      }
+    },
+    {
+      "id": 41,
+      "name": "Временный чат",
+      "group": "Настройки",
+      "previous": 100,
+      "now": 100,
+      "delta": 0,
+      "summary": "Завершён в согласованном сессионном объёме: изоляция истории, проектов, экспорта и черновиков, отмена и ручной повтор, удаление сообщений и оценок при выходе, отсутствие переноса приватного контекста подтверждены полным CI №1023.",
+      "status": "completed",
+      "completion_evidence": {
+        "commit": "31def38d7365ab3219611cac8fcae21bbe562083",
+        "run_id": 46678069140,
+        "scope": "agreed session functionality"
       }
     },
     {
@@ -363,6 +338,51 @@
       }
     },
     {
+      "id": 43,
+      "name": "Язык интерфейса",
+      "group": "Настройки",
+      "previous": 100,
+      "now": 100,
+      "delta": 0,
+      "summary": "17 языков интерфейса, автоматический выбор, сохранение, арабский без смещения, переводы активного словаря и калькулятора подтверждены CI №1041. Исторические отключённые функции не активированы.",
+      "status": "completed",
+      "completion_evidence": {
+        "commit": "9460af7dd8c10fd07e541317e376123f4984ed05",
+        "run_id": 46782880511,
+        "scope": "agreed 17-language interface"
+      }
+    },
+    {
+      "id": 44,
+      "name": "Размер текста",
+      "group": "Настройки",
+      "previous": 99.65,
+      "now": 100,
+      "delta": 0.3499999999999943,
+      "summary": "Три размера, сохранение предпочтения, черновика и позиции, охват основных экранов и клавиатурная навигация подтверждены CI №1074; направление закрыто.",
+      "status": "completed",
+      "completion_evidence": {
+        "commit": "78c37ac9b9812ab82e75eca8e23a57b82cd77ba5",
+        "run_id": 47065687235,
+        "scope": "three approved text sizes, persistence, draft/reading position and keyboard navigation"
+      }
+    },
+    {
+      "id": 45,
+      "name": "Экспорт истории",
+      "group": "Настройки",
+      "previous": 100,
+      "now": 100,
+      "delta": 0,
+      "summary": "Дополнительные невидимые символы удаляются только из имени файла; линейная фильтрация экспорта. Подтверждено полным CI №987 в согласованном сессионном объёме.",
+      "status": "completed",
+      "completion_evidence": {
+        "commit": "45f4ecaec07c5c98b60c9b94e825750b02ac1fd8",
+        "run_id": 46320532635,
+        "scope": "agreed session functionality"
+      }
+    },
+    {
       "id": 47,
       "name": "внутренности настроек",
       "group": "Настройки",
@@ -378,41 +398,27 @@
       }
     },
     {
-      "id": 40,
-      "name": "Личные инструкции",
-      "group": "Настройки",
+      "id": 49,
+      "name": "Интеграция GPT-OSS 120B",
+      "group": "Интеллект",
       "previous": 100,
       "now": 100,
       "delta": 0,
-      "summary": "Завершено в согласованном сессионном объёме: ввод, применение, восстановление, лимит, передача только применённого текста, защита черновика; CI №1059.",
       "status": "completed",
+      "summary": "Подключение через Cloudflare Workers AI @cf/openai/gpt-oss-120b. Исторически 17.11.2026 шесть реальных вызовов HTTP 200; серверный контракт проверен CI №987. Не включает качество ответов и новую публикацию.",
       "completion_evidence": {
-        "commit": "3f52858bf69fc4bc808341a71b60e10f8c839733",
-        "run_id": 47032694511,
-        "scope": "agreed in-tab personal instructions editing, application, restoration, length limit and server transport; no persistent or cloud memory"
-      }
-    },
-    {
-      "id": 10,
-      "name": "Остановить ответ",
-      "group": "Чаты",
-      "previous": 100,
-      "now": 100,
-      "delta": 0,
-      "summary": "Завершено в согласованном программном объёме: отмена SSE/JSON, сетевого ожидания и ревью, защита от запоздавшего ответа, неполные фрагменты и ручной повтор; CI №1063.",
-      "status": "completed",
-      "completion_evidence": {
-        "commit": "c5cd9dbfba89efe516f15ffb2031a27b93c617fa",
-        "run_id": 47040509348,
-        "scope": "agreed programmatic Stop: abort request and response body, cancel server stage waits, ignore late output, retain partial preview and manual retry; no guarantee of stopping already-running provider computation"
+        "scope": "model connection only",
+        "historical_live": "PROGRESS.md: 17 ноября 2026, шесть HTTP 200",
+        "commit": "45f4ecaec07c5c98b60c9b94e825750b02ac1fd8",
+        "run_id": 46320532635
       }
     }
   ],
-  "overall_previous": 94.984,
-  "overall_now": 95.21600000000001,
-  "overall_delta": 0.23200000000001353,
+  "overall_previous": 95.21600000000001,
+  "overall_now": 95.536,
+  "overall_delta": 0.3199999999999932,
   "previous_incomplete_count": 6,
-  "previous_scope_overall": 94.984,
+  "previous_scope_overall": 95.21600000000001,
   "total_count": 25,
   "added_ids": []
 }

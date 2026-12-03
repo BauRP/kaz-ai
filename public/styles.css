@@ -1048,6 +1048,6 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
    A mobile keyboard may shrink the visual rather than layout viewport. */
 .session-overlay[data-dialog="text-helper"] .session-code-editor{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre;overflow-wrap:normal;word-break:normal;tab-size:4}
 .session-overlay[data-dialog="text-helper"].is-keyboard-viewport{top:var(--kaz-keyboard-top);bottom:auto;height:var(--kaz-keyboard-height);padding-block:8px}
-.session-overlay[data-dialog="text-helper"].is-keyboard-viewport .session-dialog{max-height:100%;overscroll-behavior:contain}
+.session-overlay[data-dialog="text-helper"].is-keyboard-viewport .session-dialog{max-height:100%;overscroll-behavior:contain;scroll-padding-block:8px}
 .session-overlay[data-dialog="text-helper"].is-keyboard-viewport .session-textarea{min-height:70px;max-height:calc(var(--kaz-keyboard-height) * .33)}
 .rich-answer .answer-document-space{white-space:pre-wrap;line-height:inherit}

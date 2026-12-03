@@ -346,7 +346,17 @@
     if(!overlay)return;
     const active=!overlay.hidden&&overlay.dataset.dialog==="text-helper"&&viewport&&Math.abs(viewport.scale-1)<0.01&&viewport.height<window.innerHeight-40;
     overlay.classList.toggle("is-keyboard-viewport",Boolean(active));
-    if(active){overlay.style.setProperty("--kaz-keyboard-top",Math.max(0,viewport.offsetTop)+"px");overlay.style.setProperty("--kaz-keyboard-height",Math.max(1,viewport.height)+"px")}
+    if(active){
+      overlay.style.setProperty("--kaz-keyboard-top",Math.max(0,viewport.offsetTop)+"px");
+      overlay.style.setProperty("--kaz-keyboard-height",Math.max(1,viewport.height)+"px");
+      // Keep the focused control reachable when the software keyboard opens.
+      const dialog=overlay.querySelector(".session-dialog"),focus=document.activeElement;
+      if(dialog?.contains(focus)){
+        const area=dialog.getBoundingClientRect(),control=focus.getBoundingClientRect();
+        if(control.top<area.top+8)dialog.scrollTop+=control.top-area.top-8;
+        else if(control.bottom>area.bottom-8)dialog.scrollTop+=Math.min(control.bottom-area.bottom+8,Math.max(0,control.top-area.top-8));
+      }
+    }
     else{overlay.style.removeProperty("--kaz-keyboard-top");overlay.style.removeProperty("--kaz-keyboard-height")}
   }
   function openDialog(title,paragraph="",build,kind=""){
@@ -2437,10 +2447,13 @@
       const fieldCount=body.querySelector(".session-length-count");fieldCount.id="sessionHelperLength";
       const privateMode=Boolean($("#sessionTemporary")?.checked);
       let rejectedPaste=prior?.rejectedPaste===true;
+      // The original composer is never cleared while editing. A saved modal
+      // revision may replace it only if that exact draft is still present.
+      let replacing=prior?.replacement&&prior.replacement===$("#messageInput").value?prior.replacement:null;
       let prepared=false;
       const stillOwnsDraft=()=>!prepared&&field.isConnected&&!$("#sessionOverlay").hidden&&selected()===owner&&Boolean($("#sessionTemporary")?.checked)===privateMode;
       const remember=()=>{
-        if(stillOwnsDraft())saved.set(kind,{text:field.value,language:languageSelect?.value,rejectedPaste,
+        if(stillOwnsDraft())saved.set(kind,{text:field.value,language:languageSelect?.value,rejectedPaste,replacement:replacing,
           position:positionPending?prior.position:{start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,top:field.scrollTop,left:field.scrollLeft}});
       };
       saveDialogPosition=remember;
@@ -2478,14 +2491,12 @@
       });
       updateClear();body.append(clear);
       const prepare=button("Подготовить запрос","dialog-save",null,"session-primary");
-      function buildPrompt(value){
+      function buildPrompt(value,ui=window.KazI18n?.language||"ru",targetCode=languageSelect?.value){
         let prompt="";
-        const ui=window.KazI18n?.language||"ru";
         // Every supported interface locale can use these tools. Their existing
         // Russian, Kazakh and English prompt wording is retained.
         const promptLocale=["ru","kk","en"].includes(ui)?ui:"en";
         if(kind===22){
-          const targetCode=languageSelect.value;
           const englishNames={
             en:"English",ru:"Russian",kk:"Kazakh",pt:"Portuguese",es:"Spanish",
             fr:"French",ar:"Arabic",zh:"Chinese",ko:"Korean",ja:"Japanese",
@@ -2545,6 +2556,9 @@
         let format=n=>n+" B";
         try{const units=new Intl.NumberFormat(lang,{style:"unit",unit:"byte",unitDisplay:"short"});format=n=>units.format(n)}catch{}
         budget.textContent=format(bytes)+" / "+format(50000);budget.dataset.bytes=String(bytes);
+        budget.dataset.effort=state.reason;
+        const effortLabel=uiText("Выбранный уровень рассуждения")+": "+uiText(REASONS[state.reason].name);
+        budget.title=effortLabel;budget.setAttribute("aria-description",effortLabel);
         const missingText=attemptedEmpty&&!hasVisibleName(field.value);
         capacity.textContent=(tooLong||rejectedPaste)?uiText("Текст слишком длинный. Сократите описание.")
           :missingText?uiText("Сначала введите текст или описание задачи."):"";
@@ -2569,11 +2583,39 @@
       const returnDraft=make("button","session-button");returnDraft.type="button";
       conflict.append(conflictText,returnDraft);body.append(conflict);
       field.setAttribute("aria-describedby",fieldCount.id+" "+capacity.id+" "+budget.id+" "+conflict.id);
+      const editPrepared=make("button","session-button");editPrepared.type="button";editPrepared.id="sessionHelperEditPrepared";
+      // Recognize only our own exact generated header, including the target
+      // language saved at preparation, across interface language changes.
+      const preparedSource=()=>{
+        const draft=$("#messageInput").value;
+        if(!draft||field.value.length||rejectedPaste||composerComposing||rejectedComposerDrafts.has(current))return null;
+        const target=prior?.language||languageSelect?.value;
+        for(const locale of ["ru","kk","en"]){
+          const prefix=buildPrompt("",locale,target);
+          if(prefix&&draft.startsWith(prefix)&&hasVisibleName(draft.slice(prefix.length)))
+            return {draft,source:draft.slice(prefix.length),target};
+        }
+        return null;
+      };
       const refreshDraftConflict=()=>{
-        conflict.hidden=!$("#messageInput").value.length;
+        const input=$("#messageInput");
+        conflict.hidden=!input.value.length||replacing===input.value;
         conflictText.textContent=uiText("В поле сообщения есть черновик. Сначала отправьте или очистите его.");
         returnDraft.textContent=uiText("Вернуться к черновику");
+        if(!conflict.hidden&&preparedSource()){
+          editPrepared.textContent=uiText("Изменить подготовленный запрос");
+          if(!editPrepared.isConnected)conflict.append(editPrepared);
+        }else editPrepared.remove();
       };
+      editPrepared.addEventListener("click",()=>{
+        if(!stillOwnsDraft()||composing||readingFile)return;
+        const source=preparedSource();if(!source)return;
+        replacing=source.draft;
+        if(languageSelect&&source.target)languageSelect.value=source.target;
+        field.value=source.source;
+        field.dispatchEvent(new Event("input",{bubbles:true}));field.focus();remember();refreshDraftConflict();
+      });
+      field.addEventListener("input",refreshDraftConflict);
       returnDraft.addEventListener("click",()=>{
         if(!stillOwnsDraft()||composing)return;
         remember();closeDialog();showScreen(selected()?"chat":"welcome");$("#messageInput").focus();
@@ -2708,7 +2750,7 @@
         const value=field.value;
         if(!hasVisibleName(value)){attemptedEmpty=true;updateCapacity();notify("Сначала введите текст или описание задачи.");field.focus();return}
         const input=$("#messageInput");
-        if(input.value.length){refreshDraftConflict();notify(uiText("В поле сообщения есть черновик. Сначала отправьте или очистите его."));returnDraft.focus();return}
+        if(composerComposing||(input.value.length&&(replacing!==input.value||rejectedComposerDrafts.has(current)))){refreshDraftConflict();notify(uiText("В поле сообщения есть черновик. Сначала отправьте или очистите его."));if(!conflict.hidden)returnDraft.focus();else field.focus();return}
         const prompt=buildPrompt(value);
         if(prompt===null){notify("Выберите язык перевода.");languageSelect?.focus();return}
         if(prompt.length>8000){notify("Текст слишком длинный. Сократите описание.");field.focus();return}

@@ -4313,21 +4313,26 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       body.append(error);
       const save=button(uiText("Сохранить"),"dialog-save",null,"session-primary");
       const cancel=button(uiText("Отменить"),"dialog-close",null,"session-button");
-      let errorKey="",composing=false;
-      field.addEventListener("compositionstart",()=>{composing=true;save.disabled=true});
-      field.addEventListener("compositionend",()=>{composing=false;save.disabled=false;if(errorKey)showError(nameError(value,initial,field.value,field.maxLength))});
+      let errorKey="",composing=false,rejectedPaste=false;
+      const updateSave=()=>{save.disabled=composing||rejectedPaste};
+      field.addEventListener("compositionstart",()=>{composing=true;updateSave()});
+      field.addEventListener("compositionend",()=>{composing=false;updateSave();if(errorKey&&!rejectedPaste)showError(nameError(value,initial,field.value,field.maxLength))});
       const showError=key=>{
         errorKey=key;error.textContent=key?uiText(key):"";error.hidden=!key;
         if(key)field.setAttribute("aria-invalid","true");else field.removeAttribute("aria-invalid");
       };
+      protectTextPaste(field,()=>{
+        rejectedPaste=true;updateSave();
+        showError("Название не должно превышать 100 символов.");
+      });
       save.addEventListener("click",()=>{
-        if(!field.isConnected||composing)return;
+        if(!field.isConnected||composing||rejectedPaste)return;
         const key=nameError(value,initial,field.value,field.maxLength);
         if(key){showError(key);notify(uiText(key));field.focus();return}
         if(onSave(editedName(value,initial,field.value))===false)return;
         closeDialog();
       });
-      field.addEventListener("input",()=>{if(errorKey)showError(nameError(value,initial,field.value,field.maxLength))});
+      field.addEventListener("input",()=>{rejectedPaste=false;updateSave();if(errorKey)showError(nameError(value,initial,field.value,field.maxLength))});
       refreshSessionDialog=()=>{
         if(!field.isConnected)return;
         field.setAttribute("aria-label",uiText(label));
@@ -4592,6 +4597,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       projects.push({id:nextId(),name});renderSessionProjects();
     });return}
     if(action==="rename-project"&&project){textDialog("Название проекта","Название",project.name,name=>{
+      if(!projects.includes(project)){notify(uiText("Чат или проект уже недоступен."));return false}
       if(!projectKey(name)){notify(uiText("Введите название."));return false}
       if(duplicateProject(name,project.id)){notify(uiText("Проект с таким названием уже существует."));return false}
       project.name=name;renderSessionProjects();
@@ -5212,16 +5218,25 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       field.value="(15 + 7) × 2";field.setAttribute("aria-label","Выражение");
       const output=make("output","session-calc-output");output.setAttribute("aria-live","polite");
       const submit=button("Рассчитать","calc-run",null,"session-primary");
-      let result=null,errorKey="",composing=false;
-      field.addEventListener("compositionstart",()=>{composing=true});
-      field.addEventListener("compositionend",()=>{composing=false});
+      let result=null,errorKey="",composing=false,rejectedPaste=false;
+      const updateSubmit=()=>{submit.disabled=composing||rejectedPaste};
+      field.addEventListener("compositionstart",()=>{composing=true;updateSubmit()});
+      field.addEventListener("compositionend",()=>{composing=false;updateSubmit()});
       const renderResult=()=>{
         output.textContent=errorKey?uiText(errorKey):result===null?uiText("Результат появится здесь"):uiText("Ответ:")+" "+result;
       };
       renderResult();
       refreshSessionDialog=()=>{if(output.isConnected)renderResult()};
+      protectTextPaste(field,()=>{
+        rejectedPaste=true;result=null;errorKey="Проверьте математическое выражение.";
+        field.setAttribute("aria-invalid","true");updateSubmit();renderResult();
+      });
+      field.addEventListener("input",()=>{
+        if(!rejectedPaste)return;
+        rejectedPaste=false;errorKey="";field.removeAttribute("aria-invalid");updateSubmit();renderResult();
+      });
       submit.addEventListener("click",()=>{
-        if(composing||!field.isConnected)return;
+        if(composing||rejectedPaste||!field.isConnected)return;
         try{result=window.KazCalculator.format(field.value);errorKey=""}
         catch(e){result=null;errorKey=e.message==="ZERO"?"На ноль делить нельзя.":e.message==="UNSAFE"?"Число слишком большое для точного расчёта.":"Проверьте математическое выражение."}
         renderResult();

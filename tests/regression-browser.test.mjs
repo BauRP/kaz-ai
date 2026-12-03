@@ -5364,3 +5364,52 @@ test('shell feature and Google dialogs stay scrollable and closable in short des
     }
   });
 });
+
+
+test('oversized calculator paste and external drop never calculate truncated or previous text',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    await page.locator('#toolGroups [data-feature="tool-25"]').click();
+    const field=page.locator('#sessionBody input'),submit=page.locator('#sessionBody [data-session="calc-run"]'),out=page.locator('.session-calc-output');
+    for(const kind of ['paste','drop']){
+      await field.fill('2+3');await submit.click();assert.match(await out.innerText(),/5$/);
+      const rejected=await field.evaluate((el,kind)=>{
+        el.select();
+        const data=new DataTransfer();data.setData('text/plain','1+'.repeat(75)+'1');
+        const event=kind==='paste'?new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}):new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data});
+        el.dispatchEvent(event);return event.defaultPrevented;
+      },kind);
+      assert.equal(rejected,true);assert.equal(await field.inputValue(),'2+3');
+      assert.equal(await submit.isDisabled(),true);assert.equal(await field.getAttribute('aria-invalid'),'true');
+      await field.press('Enter');assert.equal(await out.innerText(),'Проверьте математическое выражение.');
+      await page.evaluate(()=>selectLanguage('en',true));assert.equal(await out.innerText(),'Check the mathematical expression.');
+      await field.fill('6*7');assert.equal(await submit.isDisabled(),false);
+      await field.press('Enter');assert.equal(await out.innerText(),'Result: 42');
+      assert.equal(await field.getAttribute('aria-invalid'),null);
+      await page.evaluate(()=>selectLanguage('ru',true));
+    }
+  });
+});
+
+test('oversized name paste cannot save truncated chat or project names',async()=>{
+  await withPage(async page=>{
+    await page.locator('#messageInput').fill('Original chat');await page.locator('#sendButton').click();
+    await page.locator('#mainNavigation [data-screen="history"]').click();
+    await page.locator('#historyList [data-session="rename-chat"]').first().click();
+    const field=page.locator('#sessionBody input'),save=page.locator('#sessionBody [data-session="dialog-save"]');
+    const reject=async kind=>field.evaluate((el,kind)=>{
+      el.select();const data=new DataTransfer();data.setData('text/plain','x'.repeat(101));
+      const event=kind==='paste'?new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}):new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data});
+      el.dispatchEvent(event);return event.defaultPrevented;
+    },kind);
+    assert.equal(await reject('paste'),true);assert.equal(await field.inputValue(),'Original chat');assert.equal(await save.isDisabled(),true);
+    await field.press('Enter');assert.ok(await field.isVisible());
+    await page.evaluate(()=>selectLanguage('en',true));assert.equal(await page.locator('#sessionNameError').innerText(),'The name must not exceed 100 characters.');
+    await field.fill('Corrected chat');await save.click();assert.ok((await page.locator('#historyList').innerText()).includes('Corrected chat'));
+    await page.locator('#mainNavigation [data-screen="projects"]').click();
+    await page.locator('#projectsWorkspace [data-session="new-project"]').first().click();
+    await field.fill('New folder');assert.equal(await reject('drop'),true);assert.equal(await save.isDisabled(),true);assert.equal(await field.inputValue(),'New folder');
+    await field.press('Enter');assert.ok(await field.isVisible());await field.fill('Corrected folder');await save.click();
+    assert.ok((await page.locator('#projectsWorkspace').innerText()).includes('Corrected folder'));
+  });
+});

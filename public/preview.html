@@ -2360,6 +2360,23 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   // Match the same bounded conversation the Worker receives. Store the result mode
   // with each answer so reopening the chat never reclassifies old content.
   const resultFormat=history=>resolveHelperMode(history)||"normal";
+  // Explicit follow-ups use the existing Worker classifier, not a new mode.
+  const toolRevisionPrefixes={
+    translation:{ru:"Исправь перевод:",kk:"Аударманы түзет:",en:"Revise the translation:"},
+    programming:{ru:"Исправь код:",kk:"Кодты түзет:",en:"Fix the code:"},
+    document:{ru:"Исправь документ:",kk:"Құжатты түзет:",en:"Revise the document:"}
+  };
+  function toolRevisionPrefix(kind){
+    const choices=Object.hasOwn(toolRevisionPrefixes,kind)?toolRevisionPrefixes[kind]:null;
+    return choices?(choices[window.KazI18n?.language]||choices.en):"";
+  }
+  function emptyToolRevision(value){
+    const text=value.normalize("NFC").trim().toLowerCase();
+    return Object.values(toolRevisionPrefixes).some(group=>Object.values(group).some(prefix=>{
+      const key=prefix.toLowerCase();return text.startsWith(key)&&!hasVisibleName(text.slice(key.length));
+    }));
+  }
+
   const resultOptions=(kind,chat)=>({literal:kind==="translation",preserveLines:kind==="document",
     // Copying is local but must still belong to the visible conversation.
     canCopy:()=>state.screen==="chat"&&selected()===chat});
@@ -2525,6 +2542,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     }
     const retry=$("#sessionRetry");
     if(retry){retry.disabled=Boolean(abort)||composerComposing;retry.title=abort?uiText("Дождитесь завершения текущего запроса."):""}
+    for(const control of document.querySelectorAll('#chatMessages [data-session="refine-tool-answer"]'))control.disabled=Boolean(abort)||composerComposing;
     for(const control of document.querySelectorAll('#chatMessages [data-session="retry-answer"]')){
       const eligible=control.dataset.retryEligible==="true";
       control.disabled=Boolean(abort)||composerComposing||!eligible;
@@ -2535,7 +2553,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   function refreshComposerValidation(){
     const rejected=rejectedComposerDrafts.has(current),input=$("#messageInput");
     if(rejected)input.setAttribute("aria-invalid","true");else input.removeAttribute("aria-invalid");
-    if(abort||composerComposing||rejected||(allowRemote()&&!hasVisibleName(input.value)))$("#sendButton").disabled=true;
+    if(abort||composerComposing||rejected||emptyToolRevision(input.value)||(allowRemote()&&!hasVisibleName(input.value)))$("#sendButton").disabled=true;
   }
   resizeInput=function(){baseResizeInput();refreshComposerValidation();refreshRetryControls()};
   const baseRenderChat=renderChat;
@@ -3260,6 +3278,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         if(!canRetry)retry.title=uiText("Повторить можно только последний ответ.");
         else if(abort)retry.title=uiText("Дождитесь завершения текущего запроса.");
         actions.append(retry);
+        if(canRetry&&toolRevisionPrefix(message.resultFormat)){
+          const refine=button(uiText("Уточнить результат"),"refine-tool-answer",message.id);
+          refine.disabled=Boolean(abort)||composerComposing;
+          actions.append(refine);
+        }
         bubble.append(actions);
       }
     });
@@ -4082,6 +4105,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       $("#messageInput").focus({preventScroll:true});return;
     }
     if(!text.trim()||(allowRemote()&&!hasVisibleName(text)))return;
+    if(emptyToolRevision(text)){notify(uiText("Сначала введите текст или описание задачи."));$("#messageInput").focus();return}
     if(text.length>8000){notify("Сообщение длиннее 8000 символов. Сократите его перед отправкой.");return}
     if(!isMotherName(text)&&!latestFits(text)){
       notify("Запрос слишком большой. Сократите последнее сообщение.");return;
@@ -4470,8 +4494,18 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       for(const c of threads)if(c.projectId===project.id)c.projectId=null;
       renderSessionProjects();renderHistory();
     });return}
-    if(["download-answer","copy-answer","rate-up","rate-down","retry-answer"].includes(action)&&details.trigger){
+    if(["download-answer","copy-answer","rate-up","rate-down","retry-answer","refine-tool-answer"].includes(action)&&details.trigger){
       if(state.screen!=="chat"||!details.trigger.isConnected||details.trigger.hidden||details.trigger.disabled||!details.trigger.getClientRects().length||!$("#chatMessages").contains(details.trigger)||details.trigger.dataset.id!==id)return;
+    }
+    if(action==="refine-tool-answer"){
+      const chat=selected(),last=chat?.messages.at(-1),input=$("#messageInput");
+      if(state.screen!=="chat"||!last||last.id!==id||last.role!=="assistant"||last.localGreeting||abort||composerComposing)return;
+      const prefix=toolRevisionPrefix(last.resultFormat);if(!prefix)return;
+      if(input.value.length||rejectedComposerDrafts.has(current)){
+        notify(uiText("В поле сообщения есть черновик. Сначала отправьте или очистите его."));input.focus();return;
+      }
+      input.value=prefix+" ";resizeInput();input.focus();input.setSelectionRange(input.value.length,input.value.length);
+      return;
     }
     if(action==="download-answer"){
       const conversation=selected();
@@ -5124,6 +5158,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     dialog.append(close,title,body);overlay.append(dialog);document.body.append(overlay);
     window.visualViewport?.addEventListener("resize",updateTextHelperViewport);
     window.visualViewport?.addEventListener("scroll",updateTextHelperViewport);
+    overlay.addEventListener("focusin",updateTextHelperViewport);
     window.addEventListener("resize",updateTextHelperViewport);
     const stop=button("Остановить","stop",null,"session-stop");
     stop.id="sessionStop";stop.hidden=true;
@@ -5354,7 +5389,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       control.textContent=uiText("Повторить ответ");
     }
     refreshRetryControls();
-    for(const [action,label] of [["copy-answer","Скопировать текст"],["download-answer","Скачать ответ"]])
+    for(const [action,label] of [["copy-answer","Скопировать текст"],["download-answer","Скачать ответ"],["refine-tool-answer","Уточнить результат"]])
       for(const control of document.querySelectorAll('#chatMessages [data-session="'+action+'"]'))control.textContent=uiText(label);
     for(const level of document.querySelectorAll("#chatMessages .session-answer-effort")){
       const reason=REASONS[level.dataset.effort];if(reason)level.textContent=uiText("Выбранный уровень рассуждения")+": "+uiText(reason.name);
@@ -6069,6 +6104,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     "Есть неприменённые изменения":{en:"Unapplied changes",kk:"Қолданылмаған өзгерістер бар",pt:"Alterações não aplicadas",es:"Cambios sin aplicar",fr:"Modifications non appliquées",ar:"تغييرات غير مطبقة",zh:"有未应用的更改",ko:"적용되지 않은 변경 사항",ja:"未適用の変更があります",de:"Nicht angewendete Änderungen",it:"Modifiche non applicate",tr:"Uygulanmamış değişiklikler",pl:"Niezastosowane zmiany",hi:"लागू न किए गए बदलाव",vi:"Có thay đổi chưa áp dụng",id:"Perubahan belum diterapkan"},
     "Восстановить текст":{en:"Restore text",kk:"Мәтінді қалпына келтіру",pt:"Restaurar texto",es:"Restaurar texto",fr:"Restaurer le texte",ar:"استعادة النص",zh:"恢复文本",ko:"텍스트 복원",ja:"テキストを復元",de:"Text wiederherstellen",it:"Ripristina testo",tr:"Metni geri yükle",pl:"Przywróć tekst",hi:"पाठ पुनर्स्थापित करें",vi:"Khôi phục văn bản",id:"Pulihkan teks"},
     "Изменить подготовленный запрос":{en:"Edit prepared prompt",kk:"Дайын сұрауды өңдеу",pt:"Editar solicitação preparada",es:"Editar solicitud preparada",fr:"Modifier la demande préparée",ar:"تعديل الطلب المُعدّ",zh:"编辑已准备的请求",ko:"준비된 요청 수정",ja:"準備したリクエストを編集",de:"Vorbereitete Anfrage bearbeiten",it:"Modifica richiesta preparata",tr:"Hazırlanan isteği düzenle",pl:"Edytuj przygotowane zapytanie",hi:"तैयार अनुरोध संपादित करें",vi:"Chỉnh sửa yêu cầu đã chuẩn bị",id:"Edit permintaan yang disiapkan"},
+    "Уточнить результат":{en:"Refine result",kk:"Нәтижені нақтылау",pt:"Refinar resultado",es:"Ajustar resultado",fr:"Affiner le résultat",ar:"تنقيح النتيجة",zh:"完善结果",ko:"결과 수정",ja:"結果を修正",de:"Ergebnis präzisieren",it:"Perfeziona risultato",tr:"Sonucu düzenle",pl:"Dopracuj wynik",hi:"परिणाम सुधारें",vi:"Tinh chỉnh kết quả",id:"Sempurnakan hasil"},
     "Переписок для экспорта:":{en:"Conversations to export:",kk:"Экспортталатын чаттар:"},
     "Сообщений:":{en:"Messages:",kk:"Хабарламалар:"},
     "Текст скопирован.":{en:"Text copied.",kk:"Мәтін көшірілді.",pt:"Texto copiado.",es:"Texto copiado.",fr:"Texte copié.",ar:"تم نسخ النص.",zh:"文本已复制。",ko:"텍스트를 복사했습니다.",ja:"テキストをコピーしました。",de:"Text kopiert.",it:"Testo copiato.",tr:"Metin kopyalandı.",pl:"Tekst skopiowany.",hi:"पाठ कॉपी हो गया।",vi:"Đã sao chép văn bản.",id:"Teks disalin."},

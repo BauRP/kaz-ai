@@ -5018,3 +5018,43 @@ test('prepared text tool prompts can be edited explicitly without overwriting an
     }
   });
 });
+
+test('text tool refinement prepares explicit follow-up only for the latest result and never sends an empty instruction',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8'),requests=[];
+    await page.route('https://kaz-ai.test/**',async route=>{
+      if(new URL(route.request().url()).pathname==='/api/chat'){
+        requests.push(route.request().postDataJSON());
+        return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:'Complete result'})});
+      }
+      return route.fulfill({status:200,contentType:'text/html',body:html});
+    });
+    await page.goto('https://kaz-ai.test/');
+    const input=page.locator('#messageInput');
+    for(const [id,prefix] of [[22,'Исправь перевод:'],[23,'Исправь код:'],[24,'Исправь документ:']]){
+      await page.locator('#mainNavigation [data-screen="tools"]').click();
+      await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click();
+      await page.locator('#sessionBody textarea').fill('Source '+id);
+      await page.locator('#sessionBody [data-session="dialog-save"]').click();
+      await page.locator('#sendButton').click();
+      await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&document.querySelector('[data-session="refine-tool-answer"]'));
+      const refine=page.locator('[data-session="refine-tool-answer"]');
+      await input.fill('Independent draft');await refine.click();
+      assert.equal(await input.inputValue(),'Independent draft');
+      await input.fill('');await refine.click();
+      assert.equal(await input.inputValue(),prefix+' ');
+      assert.equal(await page.locator('#sendButton').isDisabled(),true);
+      const count=requests.length;
+      await input.press('Enter');assert.equal(requests.length,count);
+      await input.fill(prefix+' Keep the original structure');
+      await page.evaluate(()=>selectReason('high',true,true));
+      await page.locator('#sendButton').click();
+      await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+      assert.equal(requests.length,count+1);
+      assert.equal(requests.at(-1).effort,'high');
+      assert.equal(requests.at(-1).messages.at(-2).content,'Complete result');
+      assert.equal(requests.at(-1).messages.at(-1).content,prefix+' Keep the original structure');
+      assert.equal(await refine.count(),1);
+    }
+  });
+});

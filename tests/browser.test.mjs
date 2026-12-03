@@ -18,6 +18,7 @@ test('real browser: interactive Kaz AI design preview', async () => {
   });
   try {
     const page = await browser.newPage({ locale:'ru-RU', viewport: { width: 1400, height: 900 } });
+    page.setDefaultTimeout(10000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(appUrl);
@@ -75,7 +76,21 @@ test('real browser: interactive Kaz AI design preview', async () => {
     assert.ok((await page.locator('#chatMessages').innerText()).includes('Пример сообщения'));
     assert.deepEqual(errors, []);
 
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+test('real browser: interactive Kaz AI mobile design preview', async () => {
+  const chromePath = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find(existsSync);
+  const browser = await chromium.launch({
+    ...(chromePath ? { executablePath: chromePath } : { channel: 'chrome' }),
+    headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage'],
+  });
+  try {
     const mobile = await browser.newPage({ locale:'ru-RU', viewport: { width: 390, height: 844 }, isMobile: true });
+    mobile.setDefaultTimeout(10000);
     const mobileErrors = [];
     mobile.on('pageerror', e => mobileErrors.push(e.message));
     await mobile.goto(appUrl);
@@ -87,7 +102,6 @@ test('real browser: interactive Kaz AI design preview', async () => {
     assert.equal(await mobile.locator('#reasonMenu').isVisible(), true);
     assert.deepEqual(mobileErrors, []);
     await mobile.close();
-    await page.close();
   } finally {
     await browser.close();
   }

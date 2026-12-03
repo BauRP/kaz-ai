@@ -74,6 +74,23 @@
   // Match the same bounded conversation the Worker receives. Store the result mode
   // with each answer so reopening the chat never reclassifies old content.
   const resultFormat=history=>resolveHelperMode(history)||"normal";
+  // Explicit follow-ups use the existing Worker classifier, not a new mode.
+  const toolRevisionPrefixes={
+    translation:{ru:"Исправь перевод:",kk:"Аударманы түзет:",en:"Revise the translation:"},
+    programming:{ru:"Исправь код:",kk:"Кодты түзет:",en:"Fix the code:"},
+    document:{ru:"Исправь документ:",kk:"Құжатты түзет:",en:"Revise the document:"}
+  };
+  function toolRevisionPrefix(kind){
+    const choices=Object.hasOwn(toolRevisionPrefixes,kind)?toolRevisionPrefixes[kind]:null;
+    return choices?(choices[window.KazI18n?.language]||choices.en):"";
+  }
+  function emptyToolRevision(value){
+    const text=value.normalize("NFC").trim().toLowerCase();
+    return Object.values(toolRevisionPrefixes).some(group=>Object.values(group).some(prefix=>{
+      const key=prefix.toLowerCase();return text.startsWith(key)&&!hasVisibleName(text.slice(key.length));
+    }));
+  }
+
   const resultOptions=(kind,chat)=>({literal:kind==="translation",preserveLines:kind==="document",
     // Copying is local but must still belong to the visible conversation.
     canCopy:()=>state.screen==="chat"&&selected()===chat});
@@ -239,6 +256,7 @@
     }
     const retry=$("#sessionRetry");
     if(retry){retry.disabled=Boolean(abort)||composerComposing;retry.title=abort?uiText("Дождитесь завершения текущего запроса."):""}
+    for(const control of document.querySelectorAll('#chatMessages [data-session="refine-tool-answer"]'))control.disabled=Boolean(abort)||composerComposing;
     for(const control of document.querySelectorAll('#chatMessages [data-session="retry-answer"]')){
       const eligible=control.dataset.retryEligible==="true";
       control.disabled=Boolean(abort)||composerComposing||!eligible;
@@ -249,7 +267,7 @@
   function refreshComposerValidation(){
     const rejected=rejectedComposerDrafts.has(current),input=$("#messageInput");
     if(rejected)input.setAttribute("aria-invalid","true");else input.removeAttribute("aria-invalid");
-    if(abort||composerComposing||rejected||(allowRemote()&&!hasVisibleName(input.value)))$("#sendButton").disabled=true;
+    if(abort||composerComposing||rejected||emptyToolRevision(input.value)||(allowRemote()&&!hasVisibleName(input.value)))$("#sendButton").disabled=true;
   }
   resizeInput=function(){baseResizeInput();refreshComposerValidation();refreshRetryControls()};
   const baseRenderChat=renderChat;
@@ -974,6 +992,11 @@
         if(!canRetry)retry.title=uiText("Повторить можно только последний ответ.");
         else if(abort)retry.title=uiText("Дождитесь завершения текущего запроса.");
         actions.append(retry);
+        if(canRetry&&toolRevisionPrefix(message.resultFormat)){
+          const refine=button(uiText("Уточнить результат"),"refine-tool-answer",message.id);
+          refine.disabled=Boolean(abort)||composerComposing;
+          actions.append(refine);
+        }
         bubble.append(actions);
       }
     });
@@ -1796,6 +1819,7 @@
       $("#messageInput").focus({preventScroll:true});return;
     }
     if(!text.trim()||(allowRemote()&&!hasVisibleName(text)))return;
+    if(emptyToolRevision(text)){notify(uiText("Сначала введите текст или описание задачи."));$("#messageInput").focus();return}
     if(text.length>8000){notify("Сообщение длиннее 8000 символов. Сократите его перед отправкой.");return}
     if(!isMotherName(text)&&!latestFits(text)){
       notify("Запрос слишком большой. Сократите последнее сообщение.");return;
@@ -2184,8 +2208,18 @@
       for(const c of threads)if(c.projectId===project.id)c.projectId=null;
       renderSessionProjects();renderHistory();
     });return}
-    if(["download-answer","copy-answer","rate-up","rate-down","retry-answer"].includes(action)&&details.trigger){
+    if(["download-answer","copy-answer","rate-up","rate-down","retry-answer","refine-tool-answer"].includes(action)&&details.trigger){
       if(state.screen!=="chat"||!details.trigger.isConnected||details.trigger.hidden||details.trigger.disabled||!details.trigger.getClientRects().length||!$("#chatMessages").contains(details.trigger)||details.trigger.dataset.id!==id)return;
+    }
+    if(action==="refine-tool-answer"){
+      const chat=selected(),last=chat?.messages.at(-1),input=$("#messageInput");
+      if(state.screen!=="chat"||!last||last.id!==id||last.role!=="assistant"||last.localGreeting||abort||composerComposing)return;
+      const prefix=toolRevisionPrefix(last.resultFormat);if(!prefix)return;
+      if(input.value.length||rejectedComposerDrafts.has(current)){
+        notify(uiText("В поле сообщения есть черновик. Сначала отправьте или очистите его."));input.focus();return;
+      }
+      input.value=prefix+" ";resizeInput();input.focus();input.setSelectionRange(input.value.length,input.value.length);
+      return;
     }
     if(action==="download-answer"){
       const conversation=selected();
@@ -2838,6 +2872,7 @@
     dialog.append(close,title,body);overlay.append(dialog);document.body.append(overlay);
     window.visualViewport?.addEventListener("resize",updateTextHelperViewport);
     window.visualViewport?.addEventListener("scroll",updateTextHelperViewport);
+    overlay.addEventListener("focusin",updateTextHelperViewport);
     window.addEventListener("resize",updateTextHelperViewport);
     const stop=button("Остановить","stop",null,"session-stop");
     stop.id="sessionStop";stop.hidden=true;
@@ -3068,7 +3103,7 @@
       control.textContent=uiText("Повторить ответ");
     }
     refreshRetryControls();
-    for(const [action,label] of [["copy-answer","Скопировать текст"],["download-answer","Скачать ответ"]])
+    for(const [action,label] of [["copy-answer","Скопировать текст"],["download-answer","Скачать ответ"],["refine-tool-answer","Уточнить результат"]])
       for(const control of document.querySelectorAll('#chatMessages [data-session="'+action+'"]'))control.textContent=uiText(label);
     for(const level of document.querySelectorAll("#chatMessages .session-answer-effort")){
       const reason=REASONS[level.dataset.effort];if(reason)level.textContent=uiText("Выбранный уровень рассуждения")+": "+uiText(reason.name);

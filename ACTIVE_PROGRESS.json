@@ -1,11 +1,11 @@
 {
-  "scope": "25 directions total: 5 active and 20 completed; previous active cohort included direction 44.",
-  "basis": "2026-12-03: CI 1074 passed 217 unit/API, 349 browser, build and HTTP; direction 44 completed. Safe prepared prompt editing, reasoning budget label and keyboard focus improvements pending new CI. Engineering estimates.",
+  "scope": "25 directions total: 5 active and 20 completed; same active cohort.",
+  "basis": "2026-12-03: CI 1075 unit 217/217, browser 349/350 with one broad test timeout. Explicit result refinement and keyboard focus handling; new CI pending.",
   "branch": "main",
   "date": "2026-12-03",
-  "previous": 80.06666666666666,
-  "now": 77.67999999999999,
-  "delta": -2.3866666666666703,
+  "previous": 77.67999999999999,
+  "now": 78.97999999999999,
+  "delta": 1.2999999999999972,
   "groups": [
     {
       "name": "Чаты",
@@ -18,25 +18,25 @@
     {
       "name": "Интеллект",
       "count": 4,
-      "previous": 75.625,
-      "now": 77.2875,
-      "delta": 1.6624999999999943,
+      "previous": 77.2875,
+      "now": 78.7875,
+      "delta": 1.5,
       "previous_count": 4
     },
     {
       "name": "Настройки",
       "count": 0,
-      "previous": 99.65,
+      "previous": 0,
       "now": 0,
-      "delta": -99.65,
-      "previous_count": 1
+      "delta": 0,
+      "previous_count": 0
     },
     {
       "name": "Экран",
       "count": 1,
-      "previous": 78.25,
-      "now": 79.25,
-      "delta": 1,
+      "previous": 79.25,
+      "now": 79.75,
+      "delta": 0.5,
       "previous_count": 1
     }
   ],
@@ -45,9 +45,9 @@
       "id": 16,
       "name": "Уровни рассуждения",
       "group": "Интеллект",
-      "previous": 80,
+      "previous": 80.65,
       "now": 80.65,
-      "delta": 0.6500000000000057,
+      "delta": 0,
       "summary": "Бюджет подготовленного запроса показывает выбранный уровень рассуждения, синхронно с настройкой и языком.",
       "status": "in_progress"
     },
@@ -55,40 +55,40 @@
       "id": 22,
       "name": "Переводчик с ИИ",
       "group": "Интеллект",
-      "previous": 73.4,
-      "now": 75.4,
+      "previous": 75.4,
+      "now": 77.4,
       "delta": 2,
-      "summary": "Редактирование подготовленного перевода без удаления исходного черновика, смена языка интерфейса не теряет язык перевода.",
+      "summary": "Явное уточнение последнего готового перевода с защитой черновика и блокировкой пустой инструкции.",
       "status": "in_progress"
     },
     {
       "id": 23,
       "name": "Программирование с ИИ",
       "group": "Интеллект",
-      "previous": 76.1,
-      "now": 78.1,
+      "previous": 78.1,
+      "now": 80.1,
       "delta": 2,
-      "summary": "Повторное открытие и изменение подготовленного исходника до отправки с сохранением пробелов и безопасным подтверждением.",
+      "summary": "Явное уточнение последнего готового кода с сохранением полного контекста и без автоматической отправки.",
       "status": "in_progress"
     },
     {
       "id": 24,
       "name": "Подготовка документов",
       "group": "Интеллект",
-      "previous": 73,
-      "now": 75,
+      "previous": 75,
+      "now": 77,
       "delta": 2,
-      "summary": "Правка подготовленного описания документа до отправки; чужие черновики защищены.",
+      "summary": "Явное уточнение последнего готового документа с защитой черновика и сохранением контекста.",
       "status": "in_progress"
     },
     {
       "id": 48,
       "name": "Расширение экрана",
       "group": "Экран",
-      "previous": 78.25,
-      "now": 79.25,
-      "delta": 1,
-      "summary": "Фокус в текстовом диалоге остаётся в видимой области при уменьшении visualViewport.",
+      "previous": 79.25,
+      "now": 79.75,
+      "delta": 0.5,
+      "summary": "При переходе фокуса внутри текстового диалога с открытой клавиатурой видимая область обновляется.",
       "status": "in_progress"
     }
   ],
@@ -356,9 +356,9 @@
       "id": 44,
       "name": "Размер текста",
       "group": "Настройки",
-      "previous": 99.65,
+      "previous": 100,
       "now": 100,
-      "delta": 0.3499999999999943,
+      "delta": 0,
       "summary": "Три размера, сохранение предпочтения, черновика и позиции, охват основных экранов и клавиатурная навигация подтверждены CI №1074; направление закрыто.",
       "status": "completed",
       "completion_evidence": {
@@ -414,11 +414,11 @@
       }
     }
   ],
-  "overall_previous": 95.21600000000001,
-  "overall_now": 95.536,
-  "overall_delta": 0.3199999999999932,
-  "previous_incomplete_count": 6,
-  "previous_scope_overall": 95.21600000000001,
+  "overall_previous": 95.536,
+  "overall_now": 95.796,
+  "overall_delta": 0.2600000000000051,
+  "previous_incomplete_count": 5,
+  "previous_scope_overall": 95.536,
   "total_count": 25,
   "added_ids": []
 }

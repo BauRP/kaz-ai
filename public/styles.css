@@ -1023,3 +1023,12 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .session-dialog-body textarea{max-width:100%}
 .rich-answer.answer-translation{white-space:pre-wrap;unicode-bidi:plaintext;tab-size:4}
 .rich-answer.answer-document .answer-paragraph{white-space:pre-wrap;tab-size:4}
+
+/* Compact text applies to editor controls too; keep existing hit areas and geometry. */
+.font-small .session-input,.font-small .session-textarea{font-size:12px}
+.font-small .reason-option small{font-size:10px}
+.font-small .session-length-count{font-size:12px}
+.session-dialog .session-input,.session-dialog .session-textarea{max-width:100%;min-width:0}
+.session-dialog .session-button,.session-dialog .session-primary{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.session-dialog select.session-input{min-height:40px}
+.reason-option small{overflow-wrap:anywhere;white-space:normal}

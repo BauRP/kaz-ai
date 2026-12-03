@@ -361,6 +361,13 @@ document.addEventListener("keydown",event=>{
   // Do not close a feature dialog or menu while text composition is active.
   if(event.isComposing||event.keyCode===229)return;
   const reasonMenu=$("#reasonMenu");
+  const reasonTrigger=$("#reasonToggle");
+  // Open directly from the keyboard without activating a different effort.
+  if(document.activeElement===reasonTrigger&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&["ArrowDown","ArrowUp"].includes(event.key)){
+    if(reasonMenu.hidden)togglePopover("reason",reasonTrigger);
+    const choices=Array.from(reasonMenu.querySelectorAll('button[data-reason]:not([data-reason="deep"]):not([disabled])')).filter(el=>!el.hidden&&el.getClientRects().length);
+    if(choices.length){event.preventDefault();choices[event.key==="ArrowUp"?choices.length-1:0].focus();return}
+  }
   if(!reasonMenu.hidden&&reasonMenu.contains(document.activeElement)&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&["ArrowUp","ArrowDown","Home","End"].includes(event.key)){
     const options=Array.from(reasonMenu.querySelectorAll("button:not([disabled])")).filter(el=>!el.hidden&&el.getClientRects().length);
     const index=options.indexOf(document.activeElement);

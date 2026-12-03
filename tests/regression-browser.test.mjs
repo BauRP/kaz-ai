@@ -4826,3 +4826,60 @@ test('shared browser helper gives each invocation isolated storage',async()=>{
     await page.goto('https://kaz-ai.test/');assert.equal(await page.evaluate(()=>localStorage.getItem('isolation-proof')),null);
   });
 });
+
+test('reasoning opens from trigger arrow keys without altering the selected effort',async()=>{
+  await withPage(async page=>{
+    const trigger=page.locator('#reasonToggle'),low=page.locator('#reasonMenu [data-reason="low"]'),medium=page.locator('#reasonMenu [data-reason="medium"]'),high=page.locator('#reasonMenu [data-reason="high"]');
+    await trigger.focus();await trigger.press('ArrowDown');
+    assert.equal(await low.evaluate(el=>el===document.activeElement),true);
+    assert.equal(await medium.getAttribute('aria-pressed'),'true');
+    await low.press('Escape');assert.equal(await trigger.evaluate(el=>el===document.activeElement),true);
+    await trigger.press('ArrowUp');assert.equal(await high.evaluate(el=>el===document.activeElement),true);
+    assert.equal(await medium.getAttribute('aria-pressed'),'true');
+    await high.press('Enter');assert.equal(await high.getAttribute('aria-pressed'),'true');
+    assert.equal(await trigger.getAttribute('aria-expanded'),'false');
+  });
+});
+test('all three text tools can cancel a pending local file read without losing the draft or sending a request',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    for(const id of [22,23,24]){
+      await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click();
+      const field=page.locator('#sessionBody textarea');
+      const actual=await field.evaluate(async el=>{
+        const old=File.prototype.arrayBuffer;let finish;
+        File.prototype.arrayBuffer=function(){return new Promise(resolve=>{finish=()=>resolve(new TextEncoder().encode('Cancelled source').buffer)})};
+        try{
+          const transfer=new DataTransfer();transfer.items.add(new File(['source'],'source.txt',{type:'text/plain'}));
+          el.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+          const cancel=document.querySelector('#sessionHelperCancelImport');
+          const importer=document.querySelector('#sessionBody .session-helper-file').nextElementSibling;
+          const busy=!cancel.hidden&&importer.disabled;
+          cancel.click();
+          const focused=document.activeElement===el;
+          finish();await new Promise(resolve=>setTimeout(resolve,0));
+          return {busy,focused,hidden:cancel.hidden,ready:!importer.disabled,value:el.value};
+        }finally{File.prototype.arrayBuffer=old}
+      });
+      assert.deepEqual(actual,{busy:true,focused:true,hidden:true,ready:true,value:''});
+      await field.press('Escape');
+    }
+  });
+});
+test('compact text scales all text tool editors and keeps controls inside narrow dialog',async()=>{
+  await withPage(async page=>{
+    await page.setViewportSize({width:360,height:640});
+    await page.evaluate(()=>document.body.classList.add('font-small'));
+    await page.evaluate(()=>showScreen('tools'));
+    for(const id of [22,23,24]){
+      await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click();
+      const field=page.locator('#sessionBody textarea');
+      const actual=await field.evaluate(el=>{
+        const dialog=el.closest('.session-dialog');
+        return {size:getComputedStyle(el).fontSize,fit:el.getBoundingClientRect().width<=dialog.getBoundingClientRect().width,selects:[...dialog.querySelectorAll('select.session-input')].every(s=>getComputedStyle(s).fontSize==='12px')};
+      });
+      assert.deepEqual(actual,{size:'12px',fit:true,selects:true});
+      await field.press('Escape');
+    }
+  });
+});

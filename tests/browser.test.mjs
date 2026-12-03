@@ -2100,14 +2100,17 @@ test('tools show accurate localized readiness and accessible labels after langua
     if(await page.locator('#sidebarPrimary[data-action="leave-settings"]').isVisible())await page.locator('#sidebarPrimary').click();
     await page.locator('.sidebar [data-screen="tools"]').click();
     assert.match(await page.locator('#toolGroups [data-feature="tool-1"]').getAttribute('aria-label'),/Working$/);
-    assert.match(await page.locator('#toolGroups [data-feature="tool-15"]').getAttribute('aria-label'),/Partly working$/);
+    assert.match(await page.locator('#toolGroups [data-feature="tool-15"]').getAttribute('aria-label'),/, Working$/);
+    assert.match(await page.locator('#toolGroups [data-feature="tool-22"]').getAttribute('aria-label'),/, Partly working$/);
     assert.match(await page.locator('#toolGroups [data-feature="tool-17"]').getAttribute('aria-label'),/Planned$/);
-    assert.equal(await page.locator('#toolGroups [data-feature="tool-15"] small').textContent(),'Partly working');
+    assert.equal(await page.locator('#toolGroups [data-feature="tool-15"] small').textContent(),'Working');
+    assert.equal(await page.locator('#toolGroups [data-feature="tool-22"] small').textContent(),'Partly working');
     await page.locator('#languageToggle').click();
     await page.locator('#languageMenu [data-language="kk"]').click();
     assert.equal(await page.locator('#toast').textContent(),'Интерфейс тілі: Қазақша');
     assert.match(await page.locator('#toolGroups [data-feature="tool-1"]').getAttribute('aria-label'),/Жұмыс істейді$/);
-    assert.match(await page.locator('#toolGroups [data-feature="tool-15"]').getAttribute('aria-label'),/Ішінара$/);
+    assert.match(await page.locator('#toolGroups [data-feature="tool-15"]').getAttribute('aria-label'),/Жұмыс істейді$/);
+    assert.match(await page.locator('#toolGroups [data-feature="tool-22"]').getAttribute('aria-label'),/Ішінара$/);
     assert.match(await page.locator('#toolGroups [data-feature="tool-17"]').getAttribute('aria-label'),/Жоспарда$/);
     assert.deepEqual(errors,[]);
   }finally{await browser.close()}

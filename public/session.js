@@ -2560,7 +2560,10 @@
       const importButton=make("button","session-button",uiText("Загрузить текстовый файл"));importButton.type="button";
       picker.setAttribute("aria-label",uiText("Загрузить текстовый файл"));
       importButton.title=uiText("Можно перетащить или вставить текстовый файл из буфера обмена.");
-      body.append(picker,importButton);
+      // An explicit cancel invalidates the local asynchronous read without closing the draft.
+      const cancelImport=make("button","session-button",uiText("Отмена"));cancelImport.type="button";
+      cancelImport.id="sessionHelperCancelImport";cancelImport.hidden=true;
+      body.append(picker,importButton,cancelImport);
       // File-reading feedback remains visible after the transient toast.
       const importError=make("p","session-help session-name-error");importError.id="sessionHelperImportError";
       importError.setAttribute("role","alert");importError.hidden=true;body.append(importError);
@@ -2574,6 +2577,8 @@
       const setFileReading=value=>{
         readingFile=value;
         importButton.disabled=value;
+        cancelImport.hidden=!value;
+        cancelImport.textContent=uiText("Отмена");
         importButton.textContent=uiText(value?"Читаю текстовый файл…":"Загрузить текстовый файл");
         if(value)importButton.setAttribute("aria-busy","true");else importButton.removeAttribute("aria-busy");
         updateCapacity();
@@ -2590,6 +2595,10 @@
       const invalidateFileRead=()=>{
         ++importSequence;setFileReading(false);
       };
+      cancelImport.addEventListener("click",()=>{
+        if(!stillOwnsDraft()||composing||!readingFile)return;
+        invalidateFileRead();showImportError("");field.focus();
+      });
       const rejectFileSelection=()=>{
         if(!stillOwnsDraft()||composing)return;
         invalidateFileRead();

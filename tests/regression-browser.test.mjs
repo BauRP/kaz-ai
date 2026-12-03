@@ -449,15 +449,16 @@ test('completed local ratings and interface languages show working status withou
     await page.locator('.sidebar [data-screen="tools"]').click();
     for(const [locale,working,partial] of [['ru','Работает','Частично'],['en','Working','Partly working']]){
       await page.evaluate(locale=>selectLanguage(locale,true),locale);
-      for(const id of [13,43])assert.equal(await page.locator('#toolGroups [data-feature="tool-'+id+'"] small').innerText(),working);
-      assert.equal(await page.locator('#toolGroups [data-feature="tool-40"] small').innerText(),partial);
+      for(const id of [13,40,43])assert.equal(await page.locator('#toolGroups [data-feature="tool-'+id+'"] small').innerText(),working);
+      assert.equal(await page.locator('#toolGroups [data-feature="tool-22"] small').innerText(),partial);
       assert.match(await page.locator('#toolGroups [data-feature="tool-13"] p').innerText(),locale==='ru'?/только в этой вкладке/:/this tab only/);
       assert.match(await page.locator('#toolGroups [data-feature="tool-43"] p').innerText(),/17/);
     }
     await page.evaluate(()=>selectLanguage('kk',true));
     const rating=await page.locator('#toolGroups [data-feature="tool-13"] small').innerText();
     assert.equal(rating,await page.evaluate(()=>window.KazI18n.translate('Работает')));
-    assert.equal(await page.locator('#toolGroups [data-feature="tool-40"] small').innerText(),await page.evaluate(()=>window.KazI18n.translate('Частично')));
+    assert.equal(await page.locator('#toolGroups [data-feature="tool-40"] small').innerText(),await page.evaluate(()=>window.KazI18n.translate('Работает')));
+    assert.equal(await page.locator('#toolGroups [data-feature="tool-22"] small').innerText(),await page.evaluate(()=>window.KazI18n.translate('Частично')));
   });
 });
 
@@ -4655,5 +4656,20 @@ test('detached instruction editor cannot overwrite the current draft',async()=>{
     await area.evaluate(el=>{window.detachedInstructionEditor=el});await page.keyboard.press('Escape');await tool.click();await area.fill('Current draft');
     await page.evaluate(()=>{const old=window.detachedInstructionEditor;old.value='Stale draft';old.dispatchEvent(new Event('input',{bubbles:true}));old.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}));delete window.detachedInstructionEditor});
     await page.keyboard.press('Escape');await tool.click();assert.equal(await area.inputValue(),'Current draft');
+  });
+});
+
+
+test('mixed error and final stream packet cannot save a completed answer',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');let calls=0;
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      calls++;return route.fulfill({status:200,contentType:'text/event-stream',body:calls===1?'event: final\ndata: {"text":"Incorrect success","error":{"message":"Provider failed"}}\n\nevent: done\ndata: {}\n\n':'data: {"response":"Complete answer"}\n\nevent: done\ndata: {}\n\n'});
+    });
+    await page.goto('https://kaz-ai.test/');await page.locator('#messageInput').fill('Question');await page.locator('#sendButton').click();
+    await page.locator('#sessionRetry').waitFor({state:'visible'});await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);await page.locator('#sessionRetry').click();
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0].messages===2);assert.equal(calls,2);
   });
 });

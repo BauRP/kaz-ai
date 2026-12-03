@@ -1,42 +1,42 @@
 {
-  "scope": "25 directions total: 10 active and 15 completed. Same-scope overall before/after.",
-  "basis": "2026-12-03: CI 1058 passed; request cancellation and editor ownership/focus; 17-language text refinements; targeted syntax/classifier checks, new CI pending.",
+  "scope": "25 directions total: 9 active and 16 completed. Same-scope overall before/after; active averages reflect cohort changes.",
+  "basis": "2026-12-03: CI 1059 confirmed agreed local instructions closure; mixed error packets, cancellation races, text editor IME and pixel reading anchor, 51 explicit multilingual refinements; new full CI pending.",
   "branch": "main",
   "date": "2026-12-03",
-  "previous": 80.518,
-  "now": 80.953,
-  "delta": 0.4350000000000023,
+  "previous": 80.953,
+  "now": 79.42777777777778,
+  "delta": -1.5252222222222258,
   "groups": [
     {
       "name": "Чаты",
       "count": 2,
-      "previous": 94.225,
-      "now": 94.65,
-      "delta": 0.42500000000001137,
+      "previous": 94.65,
+      "now": 95.05,
+      "delta": 0.3999999999999915,
       "previous_count": 2
     },
     {
       "name": "Интеллект",
       "count": 5,
-      "previous": 71.63000000000001,
-      "now": 72.13,
-      "delta": 0.4999999999999858,
+      "previous": 72.13,
+      "now": 72.65,
+      "delta": 0.5200000000000102,
       "previous_count": 5
     },
     {
       "name": "Настройки",
-      "count": 2,
-      "previous": 94.86500000000001,
-      "now": 95.24000000000001,
-      "delta": 0.375,
+      "count": 1,
+      "previous": 95.24000000000001,
+      "now": 92.05,
+      "delta": -3.190000000000012,
       "previous_count": 2
     },
     {
       "name": "Экран",
       "count": 1,
-      "previous": 68.85,
-      "now": 69.1,
-      "delta": 0.25,
+      "previous": 69.1,
+      "now": 69.45,
+      "delta": 0.3500000000000085,
       "previous_count": 1
     }
   ],
@@ -45,80 +45,70 @@
       "id": 9,
       "name": "Повторить ответ",
       "group": "Чаты",
-      "previous": 93.7,
-      "now": 93.9,
-      "delta": 0.20000000000000284,
-      "summary": "Отмена серверного запроса не подтверждает старый ответ; повтор остаётся ручным.",
+      "previous": 93.9,
+      "now": 94.25,
+      "delta": 0.3499999999999943,
+      "summary": "Смешанные пакеты ошибки/успеха не замещают ответ, ручной повтор сохранён.",
       "status": "in_progress"
     },
     {
       "id": 10,
       "name": "Остановить ответ",
       "group": "Чаты",
-      "previous": 94.75,
-      "now": 95.4,
-      "delta": 0.6500000000000057,
-      "summary": "AbortSignal серверного запроса закрывает поток и прекращает последующие стадии.",
+      "previous": 95.4,
+      "now": 95.85,
+      "delta": 0.44999999999998863,
+      "summary": "Отмена при отказе сервера/лимитера не превращается в другую ошибку.",
       "status": "in_progress"
     },
     {
       "id": 15,
       "name": "Обычный чат с GPT-OSS",
       "group": "Интеллект",
-      "previous": 94.19,
-      "now": 94.69,
-      "delta": 0.5,
-      "summary": "Отмена до квоты и во время SSE предотвращает лишние вызовы и ложное завершение.",
+      "previous": 94.69,
+      "now": 95.14,
+      "delta": 0.45000000000000284,
+      "summary": "Противоречивые пакеты SSE/JSON и повторные типы событий отклоняются.",
       "status": "in_progress"
     },
     {
       "id": 16,
       "name": "Уровни рассуждения",
       "group": "Интеллект",
-      "previous": 72.61,
-      "now": 72.91,
-      "delta": 0.29999999999999716,
-      "summary": "Привязка серверного сигнала отмены ко всем трём уровням.",
+      "previous": 72.91,
+      "now": 73.11,
+      "delta": 0.20000000000000284,
+      "summary": "Проверка целостности ответа на всех трёх уровнях.",
       "status": "in_progress"
     },
     {
       "id": 22,
       "name": "Переводчик с ИИ",
       "group": "Интеллект",
-      "previous": 64.25,
-      "now": 64.85,
-      "delta": 0.5999999999999943,
-      "summary": "Единицы измерения на всех 17 языках, устаревшая позиция не заменяет новый ввод.",
+      "previous": 64.85,
+      "now": 65.5,
+      "delta": 0.6500000000000057,
+      "summary": "Сохраняются списки на 17 языках, итоговый IME ввод и восстановление выделения.",
       "status": "in_progress"
     },
     {
       "id": 23,
       "name": "Программирование с ИИ",
       "group": "Интеллект",
-      "previous": 65.55,
-      "now": 66.1,
-      "delta": 0.5499999999999972,
-      "summary": "Уточнение регрессионных тестов на всех 17 языках.",
+      "previous": 66.1,
+      "now": 66.75,
+      "delta": 0.6500000000000057,
+      "summary": "Объяснение буквальных сообщений ошибок на 17 языках, сохранение IME черновика.",
       "status": "in_progress"
     },
     {
       "id": 24,
       "name": "Подготовка документов",
       "group": "Интеллект",
-      "previous": 61.55,
-      "now": 62.1,
-      "delta": 0.5500000000000043,
-      "summary": "Уточнение поля получателя на всех 17 языках.",
-      "status": "in_progress"
-    },
-    {
-      "id": 40,
-      "name": "Личные инструкции",
-      "group": "Настройки",
-      "previous": 97.83,
-      "now": 98.58,
-      "delta": 0.75,
-      "summary": "Отсоединённый редактор не изменяет черновик, счётчик обновляется после IME.",
+      "previous": 62.1,
+      "now": 62.75,
+      "delta": 0.6499999999999986,
+      "summary": "Поле срока на 17 языках без вымышленных дат, сохранение IME черновика.",
       "status": "in_progress"
     },
     {
@@ -126,19 +116,19 @@
       "name": "Размер текста",
       "group": "Настройки",
       "previous": 91.9,
-      "now": 91.9,
-      "delta": 0,
-      "summary": "В этом цикле самостоятельная реализация размера текста не менялась.",
+      "now": 92.05,
+      "delta": 0.14999999999999147,
+      "summary": "Различены пропорциональное удержание при изменении шрифта и абсолютное при росте ответа.",
       "status": "in_progress"
     },
     {
       "id": 48,
       "name": "Расширение экрана",
       "group": "Экран",
-      "previous": 68.85,
-      "now": 69.1,
-      "delta": 0.25,
-      "summary": "Возврат фокуса в перестроенный каталог инструментов без прокрутки.",
+      "previous": 69.1,
+      "now": 69.45,
+      "delta": 0.3500000000000085,
+      "summary": "Читаемое место не сдвигается пропорционально росту потокового ответа; удержание при финальной отрисовке.",
       "status": "in_progress"
     }
   ],
@@ -157,10 +147,11 @@
     13,
     43,
     42,
-    47
+    47,
+    40
   ],
-  "completed_count": 15,
-  "incomplete_count": 10,
+  "completed_count": 16,
+  "incomplete_count": 9,
   "completed_items": [
     {
       "id": 1,
@@ -382,13 +373,28 @@
         "run_id": 47026180418,
         "scope": "agreed local settings sections, appearance, language, usage, notifications and informational unavailable account/billing/security actions; no accounts or payments"
       }
+    },
+    {
+      "id": 40,
+      "name": "Личные инструкции",
+      "group": "Настройки",
+      "previous": 98.58,
+      "now": 100,
+      "delta": 1.4200000000000017,
+      "summary": "Завершено в согласованном сессионном объёме: ввод, применение, восстановление, лимит, передача только применённого текста, защита черновика; CI №1059.",
+      "status": "completed",
+      "completion_evidence": {
+        "commit": "3f52858bf69fc4bc808341a71b60e10f8c839733",
+        "run_id": 47032694511,
+        "scope": "agreed in-tab personal instructions editing, application, restoration, length limit and server transport; no persistent or cloud memory"
+      }
     }
   ],
-  "overall_previous": 92.20720000000001,
-  "overall_now": 92.3812,
-  "overall_delta": 0.17399999999999238,
+  "overall_previous": 92.3812,
+  "overall_now": 92.594,
+  "overall_delta": 0.21279999999998722,
   "previous_incomplete_count": 10,
-  "previous_scope_overall": 92.20720000000001,
+  "previous_scope_overall": 92.3812,
   "total_count": 25,
   "added_ids": []
 }

@@ -2838,14 +2838,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     return {chat,following,bubble,top:area.scrollTop,offset:rect?rect.top-top:0,
       fraction:rect&&rect.top<top&&rect.height>0?Math.min(1,(top-rect.top)/rect.height):0};
   }
-  function refreshTextLayout(position){
+  function refreshTextLayout(position,proportional=true){
     updateLongPromptButtons();
     const area=$("#mainContent");
     if(!position||!area||state.screen!=="chat"||selected()!==position.chat)return;
     if(position.following){area.scrollTop=area.scrollHeight;return}
     if(position.bubble?.isConnected&&$("#chatMessages").contains(position.bubble)){
       const rect=position.bubble.getBoundingClientRect(),top=area.getBoundingClientRect().top;
-      const offset=position.offset<0?-position.fraction*rect.height:position.offset;
+      const offset=proportional&&position.offset<0?-position.fraction*rect.height:position.offset;
       area.scrollTop+=rect.top-top-offset;
     }else area.scrollTop=position.top;
   }
@@ -3179,7 +3179,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           if(boundary>1_000_000){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
           const frame=buffer.slice(0,boundary);buffer=buffer.slice(boundary+2);
           const lines=frame.split("\n");
-          const event=lines.find(line=>line.startsWith("event:"))?.slice(6).trim()||"message";
+          const eventLines=lines.filter(line=>line.startsWith("event:"));
+          if(eventLines.length>1){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
+          const event=eventLines[0]?.slice(6).trim()||"message";
           const data=lines.filter(line=>line.startsWith("data:")).map(line=>line.slice(5).trimStart()).join("\n");
           if(event==="done"){
             if(finished||preview||data!=="{}"){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
@@ -3200,6 +3202,15 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           catch{const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
           if(!packet||typeof packet!=="object"||Array.isArray(packet)){
             const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error;
+          }
+          if(event==="error"||packet?.error){
+            const rawMessage=packet.message??packet.error?.message;
+            const message=typeof rawMessage==="string"&&rawMessage.length<=2000?rawMessage:"Ошибка ответа";
+            const error=new Error(message);
+            error.code=typeof packet.code==="string"&&/^[A-Z_]{1,80}$/.test(packet.code)?packet.code:"AI_UNAVAILABLE";
+            if(typeof packet.incidentId==="string"&&/^[a-f0-9]{12}$/.test(packet.incidentId))
+              error.incidentId=packet.incidentId;
+            throw error;
           }
           if(event==="progress"){
             if(finalReceived||typeof packet.message!=="string"||packet.message.length>2000){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
@@ -3233,15 +3244,6 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
             const review=packet.text.slice(0,4500);
             if(review){output+="\n\n---\n\n### Независимая проверка доказательства\n\n"+review;if(output.length>500000){const error=new Error("STREAM_TOO_LONG");error.code="STREAM_TOO_LONG";throw error}onText(output)}
             continue;
-          }
-          if(event==="error"||packet?.error){
-            const rawMessage=packet.message??packet.error?.message;
-            const message=typeof rawMessage==="string"&&rawMessage.length<=2000?rawMessage:"Ошибка ответа";
-            const error=new Error(message);
-            error.code=typeof packet.code==="string"&&/^[A-Z_]{1,80}$/.test(packet.code)?packet.code:"AI_UNAVAILABLE";
-            if(typeof packet.incidentId==="string"&&/^[a-f0-9]{12}$/.test(packet.incidentId))
-              error.incidentId=packet.incidentId;
-            throw error;
           }
           if((packet.response!==undefined&&typeof packet.response!=="string")
             ||(packet.choices!==undefined&&(!Array.isArray(packet.choices)||packet.choices.some(choice=>!choice||typeof choice!=="object"||Array.isArray(choice))))
@@ -3325,6 +3327,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     if(/^(?:make it more concise|make it easier to understand|make it more detailed|сделай его лаконичнее|объясни его проще|сделай его подробнее|оны қысқаша жаз|оны түсініктірек жаз|оны толығырақ жаз|torne-o mais conciso|torne-o mais claro|torne-o mais detalhado|hazlo más breve|hazlo más claro|hazlo más detallado|rends-le plus court|rends-le plus clair|rends-le plus détaillé|اجعله أقصر|اجعله أوضح|اجعله أكثر تفصيلا|把它写得更简洁|把它写得更清楚|把它写得更详细|더 짧게 써 줘|더 명확하게 써 줘|더 자세히 써 줘|もっと短くして|もっとわかりやすくして|もっと詳しくして|mach es kürzer|mach es verständlicher|mach es ausführlicher|rendilo più breve|rendilo più chiaro|rendilo più dettagliato|onu daha kısa yap|onu daha anlaşılır yap|onu daha ayrıntılı yap|skróć to|napisz to jaśniej|opisz to dokładniej|इसे छोटा करो|इसे स्पष्ट करो|इसे विस्तार से लिखो|viết nó ngắn hơn|viết nó rõ hơn|viết nó chi tiết hơn|buat itu lebih singkat|buat itu lebih jelas|buat itu lebih terperinci)$/u.test(q))return true;
     if(/^(?:make it shorter and clearer|make it longer and more detailed|сделай короче и понятнее|сделай длиннее и подробнее|қысқа әрі түсінікті жаз|ұзақ әрі толық жаз|torne-o mais curto e claro|torne-o mais longo e detalhado|hazlo más breve y claro|hazlo más largo y detallado|rends-le plus court et plus clair|rends-le plus long et plus détaillé|اجعله أقصر وأوضح|اجعله أطول وأكثر تفصيلا|把它写得更简短清楚|把它写得更长更详细|더 짧고 명확하게 써 줘|더 길고 자세하게 써 줘|もっと短くわかりやすくして|もっと長く詳しくして|mach es kürzer und verständlicher|mach es länger und ausführlicher|rendilo più breve e chiaro|rendilo più lungo e dettagliato|onu daha kısa ve anlaşılır yap|onu daha uzun ve ayrıntılı yap|skróć to i napisz jaśniej|napisz to dłużej i dokładniej|इसे छोटा और स्पष्ट करो|इसे लंबा और विस्तृत करो|viết nó ngắn gọn và rõ ràng hơn|viết nó dài và chi tiết hơn|buat itu lebih singkat dan jelas|buat itu lebih panjang dan terperinci)$/u.test(q))return true;
     if(helperLanguageRevision(q,kind))return true;
+    if(kind==="translation"&&["preserve the original bullet lists","сохрани исходные маркированные списки","бастапқы таңбалы тізімдерді сақта","preserve as listas com marcadores originais","conserva las listas con viñetas originales","conserve les listes à puces d’origine","حافظ على القوائم النقطية الأصلية","保留原文的项目符号列表","원문의 글머리 기호 목록을 유지해","原文の箇条書きを維持して","behalte die ursprünglichen aufzählungen bei","mantieni gli elenchi puntati originali","özgün madde işaretli listeleri koru","zachowaj oryginalne listy punktowane","मूल बुलेट सूचियाँ बनाए रखो","giữ nguyên danh sách dấu đầu dòng của bản gốc","pertahankan daftar berpoin asli"].includes(q))return true;
+    if(kind==="document"&&["add a deadline field to the document","добавь поле срока в документ","құжатқа мерзім өрісін қос","adicione um campo de prazo ao documento","añade un campo de plazo al documento","ajoute un champ de délai au document","أضف حقل الموعد النهائي إلى المستند","给文档添加截止日期字段","문서에 마감일 필드를 추가해","文書に期限欄を追加して","füge dem dokument ein fristfeld hinzu","aggiungi un campo scadenza al documento","belgeye son tarih alanı ekle","dodaj pole terminu do dokumentu","दस्तावेज़ में समय सीमा का स्थान जोड़ो","thêm trường thời hạn vào tài liệu","tambahkan kolom tenggat pada dokumen"].includes(q))return true;
+    if(kind==="programming"&&["explain the error messages in the code","объясни сообщения об ошибках в коде","кодтағы қате хабарларын түсіндір","explique as mensagens de erro no código","explica los mensajes de error del código","explique les messages d’erreur du code","اشرح رسائل الخطأ في الكود","解释代码中的错误消息","코드의 오류 메시지를 설명해","コードのエラーメッセージを説明して","erkläre die fehlermeldungen im code","spiega i messaggi di errore nel codice","koddaki hata mesajlarını açıkla","wyjaśnij komunikaty błędów w kodzie","कोड के त्रुटि संदेश समझाओ","giải thích các thông báo lỗi trong mã","jelaskan pesan kesalahan dalam kode"].includes(q))return true;
     // Explicit, narrow refinements of the current complete result.
     if(kind==="translation"&&["preserve the original units of measurement","сохрани исходные единицы измерения","бастапқы өлшем бірліктерін сақта","preserve as unidades de medida originais","conserva las unidades de medida originales","conserve les unités de mesure d’origine","حافظ على وحدات القياس الأصلية","保留原文的计量单位","원문의 측정 단위를 유지해","原文の測定単位を維持して","behalte die ursprünglichen maßeinheiten bei","mantieni le unità di misura originali","özgün ölçü birimlerini koru","zachowaj oryginalne jednostki miary","मूल माप इकाइयाँ बनाए रखो","giữ nguyên đơn vị đo của bản gốc","pertahankan satuan ukuran asli"].includes(q))return true;
     if(kind==="document"&&["add a recipient field to the document","добавь поле получателя в документ","құжатқа алушы өрісін қос","adicione um campo de destinatário ao documento","añade un campo de destinatario al documento","ajoute un champ destinataire au document","أضف حقل المستلم إلى المستند","给文档添加收件人字段","문서에 수신자 필드를 추가해","文書に宛先欄を追加して","füge dem dokument ein empfängerfeld hinzu","aggiungi un campo destinatario al documento","belgeye alıcı alanı ekle","dodaj pole odbiorcy do dokumentu","दस्तावेज़ में प्राप्तकर्ता का स्थान जोड़ो","thêm trường người nhận vào tài liệu","tambahkan kolom penerima pada dokumen"].includes(q))return true;
@@ -3581,12 +3586,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
             answerSpan.replaceChildren(window.KazFormat.render(value,formatting));
           }else answerSpan.textContent=value;
           if(following)area.scrollTop=area.scrollHeight;
-          else if(reading)refreshTextLayout(reading);
+          else if(reading)refreshTextLayout(reading,false);
           showStatus(status||"ИИ отвечает…");
         },controller.signal);
         if(abort!==controller||controller.signal.aborted)return;
+        const finalPosition=captureTextLayout();
         if(window.KazFormat?.render)answerSpan.replaceChildren(window.KazFormat.render(streamed,formatting));
         else answerSpan.textContent=streamed;
+        if(finalPosition)refreshTextLayout(finalPosition,false);
         data={text:streamed};
       }else{
         data=await readAIJson(response,controller.signal);
@@ -3630,6 +3637,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         return;
       }
       if(abort!==controller||controller.signal.aborted||!threads.includes(chat))return;
+      if(data?.error){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
       if(!data||typeof data.text!=="string"||!data.text.trim())throw new Error("EMPTY_RESPONSE");
       if((data.effort!==undefined&&data.effort!==effort)
         ||(data.incomplete!==undefined&&typeof data.incomplete!=="boolean")){
@@ -4419,7 +4427,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         if(stillOwnsDraft())saved.set(kind,{text:field.value,language:languageSelect?.value,rejectedPaste,
           position:positionPending?prior.position:{start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,top:field.scrollTop}});
       };
-      saveDialogPosition=()=>{if(!positionPending)remember()};
+      saveDialogPosition=remember;
       // A translation selector can receive initial focus. Do not replace the
       // saved editor position with a default position before its first focus.
       const position=prior?.position;
@@ -4447,7 +4455,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           remember();updateCapacity();updateClear();return;
         }
         if(field.value.length){
-          const previous={text:field.value,rejected:rejectedPaste,start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,top:field.scrollTop};
+          const previous={text:field.value,rejected:rejectedPaste,...(positionPending?position:{start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,top:field.scrollTop})};
           field.value="";field.dispatchEvent(new Event("input",{bubbles:true}));clearedText=previous;updateClear();field.focus();return;
         }
         field.dispatchEvent(new Event("input",{bubbles:true}));updateClear();field.focus();
@@ -4530,7 +4538,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         prepare.disabled=tooLong||composing||rejectedPaste||readingFile;
       };
       field.addEventListener("compositionstart",()=>{composing=true;revision++;updateCapacity();updateClear()});
-      field.addEventListener("compositionend",()=>{composing=false;updateCapacity();updateClear()});
+      field.addEventListener("compositionend",()=>{
+        if(!stillOwnsDraft())return;
+        composing=false;positionPending=false;remember();
+        updateCapacity();updateClear();
+      });
       field.addEventListener("input",()=>{if(field.value.trim())attemptedEmpty=false;updateCapacity()});
       languageSelect?.addEventListener("change",updateCapacity);
       updateCapacity();body.append(budget,capacity);
@@ -4836,8 +4848,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     }
     // Ratings are complete within the local-tab scope, not model feedback.
     // Personal instructions and the AI-dependent tools retain partial status.
-    const working=new Set([1,2,3,4,5,6,7,13,25,41,42,43,44,45]);
-    const partial=new Set([9,10,15,16,22,23,24,40]);
+    const working=new Set([1,2,3,4,5,6,7,13,25,40,41,42,43,44,45]);
+    const partial=new Set([9,10,15,16,22,23,24]);
     for(const card of document.querySelectorAll("#toolGroups [data-feature^='tool-']")){
       const id=Number(card.dataset.feature.slice(5));
       const status=card.querySelector("small");

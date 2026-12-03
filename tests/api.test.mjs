@@ -2168,3 +2168,10 @@ test('abort during visitor rate check skips shared quota check and inference',as
   const response=await worker.fetch(new Request(post(good),{signal:controller.signal}),env);
   assert.equal(response.status,499);assert.equal(shared,0);assert.equal(calls.length,0);
 });
+
+
+test('cancelled provider failure is not misclassified as an unavailable model',async()=>{
+  const controller=new AbortController();const {env,calls}=envWithAI(async()=>{controller.abort();throw Error('Provider failed')});
+  const response=await worker.fetch(new Request(post(good),{signal:controller.signal}),env);
+  assert.equal(response.status,499);assert.equal((await response.json()).code,'AI_PROVIDER_ABORTED');assert.equal(calls.length,1);
+});

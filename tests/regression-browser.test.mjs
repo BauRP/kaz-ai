@@ -5311,3 +5311,56 @@ test('calculator Enter does not evaluate during IME composition or legacy confir
     assert.match(await output.textContent(),/5$/);
   });
 });
+
+
+test('static tooltips and settings region names follow every supported language without altering user text',async()=>{
+  await withPage(async page=>{
+    const source='Разделы настроек';
+    await page.locator('#messageInput').fill(source);
+    for(const lang of ['en','kk','pt','es','fr','ar','zh','ko','ja','de','it','tr','pl','hi','vi','id','ru']){
+      await page.evaluate(l=>selectLanguage(l,true),lang);
+      const actual=await page.evaluate(()=>{
+        const t=window.KazI18n.translate;
+        return [
+          ['[data-action="toggle-theme"]','title','Переключить тему'],
+          ['.mic-button','title','Голосовой ввод — позже'],
+          ['#settingsNavigation','aria-label','Разделы настроек'],
+          ['#internalSettingsRoot','aria-label','Разделы настроек']
+        ].map(([selector,attr,key])=>[document.querySelector(selector).getAttribute(attr),t(key),key]);
+      });
+      for(const [value,expected,key] of actual){
+        assert.equal(value,expected,lang+': '+key);
+        if(lang!=='ru')assert.notEqual(value,key,lang);
+      }
+      assert.equal(await page.locator('#messageInput').inputValue(),source);
+      assert.equal(await page.locator('html').getAttribute('dir'),'ltr');
+    }
+  });
+});
+
+test('shell feature and Google dialogs stay scrollable and closable in short desktop and mobile viewports',async()=>{
+  await withPage(async page=>{
+    for(const size of [{width:844,height:260},{width:390,height:260}]){
+      await resizeAndWaitForLayout(page,size);
+      await page.locator('#attachToggle').click();
+      await page.locator('#attachMenu [data-feature="file"]').click();
+      const feature=page.locator('#modalOverlay .feature-modal');
+      const bounds=await feature.evaluate(el=>({top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom,overflow:getComputedStyle(el).overflowY}));
+      assert.ok(bounds.top>=0&&bounds.bottom<=size.height+1,JSON.stringify(bounds));
+      assert.equal(bounds.overflow,'auto');
+      await feature.locator('.modal-ok').click();
+      assert.equal(await page.locator('#modalOverlay').isVisible(),false);
+      if(size.width<=760)await page.locator('[data-action="toggle-sidebar"]').click();
+      await page.locator('.sidebar .google-button').click();
+      const google=page.locator('#googleOverlay .google-dialog');
+      const geometry=await google.evaluate(el=>({top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom,scroll:el.scrollHeight,client:el.clientHeight,overflow:getComputedStyle(el).overflowY}));
+      assert.ok(geometry.top>=0&&geometry.bottom<=size.height+1,JSON.stringify(geometry));
+      assert.ok(geometry.scroll>geometry.client);
+      assert.equal(geometry.overflow,'auto');
+      await google.locator('.google-cancel').click();
+      assert.equal(await page.locator('#googleOverlay').isVisible(),false);
+      if(size.width<=760&&await page.locator('#sidebar').evaluate(el=>el.classList.contains('open')))
+        await page.locator('.sidebar [data-action="close-sidebar"]').click();
+    }
+  });
+});

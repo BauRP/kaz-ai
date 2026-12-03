@@ -4806,3 +4806,41 @@ test('document underlined headings remain headings without changing normal chat 
     assert.deepEqual(result,{h1:'Main title',h2:'Subheading',paragraphs:['Intro','Text','Body'],normalDivider:true});
   });
 });
+
+
+test('removing the source from a prepared tool prompt keeps the draft and makes no request',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');let calls=0;
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      calls++;return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:'Reply'})});
+    });
+    await page.goto('https://kaz-ai.test/');
+    const field=page.locator('#messageInput');
+    for(const header of ['Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.','Help with programming. Ask for missing details. Explain simply and format code clearly. Task:','Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:']){
+      const source=header+'\n\n\u200b';await field.fill(source);await page.locator('#sendButton').click();assert.equal(await field.inputValue(),source);assert.equal(calls,0);
+    }
+    await field.fill('Normal question');await page.locator('#sendButton').click();await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0]?.messages===2);assert.equal(calls,1);
+  });
+});
+test('focused stream table retains its focus through completion after a code block gains download action',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8'),tick=String.fromCharCode(96).repeat(3);
+    await page.route('https://kaz-ai.test/**',route=>route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.addInitScript(first=>{
+      const original=window.fetch.bind(window);
+      window.fetch=(url,options)=>{
+        if(!String(url).endsWith('/api/chat'))return original(url,options);
+        const encoder=new TextEncoder();
+        return Promise.resolve(new Response(new ReadableStream({start(c){
+          c.enqueue(encoder.encode('data: '+JSON.stringify({response:first})+'\n\n'));
+          window.finishStreamTable=()=>{c.enqueue(encoder.encode('data: '+JSON.stringify({response:'\n\nFinal paragraph'})+'\n\nevent: done\ndata: {}\n\n'));c.close()};
+        }}),{headers:{'content-type':'text/event-stream'}}));
+      };
+    },tick+'js\nconst x=1;\n'+tick+'\n\n| A | B |\n| --- | --- |\n| First | Second |');
+    await page.goto('https://kaz-ai.test/');await page.locator('#messageInput').fill('Question');await page.locator('#sendButton').click();
+    const table=page.locator('#chatMessages .answer-table-scroll');await table.waitFor();await table.focus();
+    await page.evaluate(()=>window.finishStreamTable());await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0]?.messages===2);
+    assert.equal(await table.evaluate(el=>el===document.activeElement),true);
+  });
+});

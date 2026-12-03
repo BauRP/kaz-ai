@@ -439,6 +439,13 @@ function missingHelperResult(messages){
   const fromSource=mode==="translation"&&helperLanguageRevision(normalized,mode);
   return !fromSource&&messages.at(-2)?.role!=="assistant";
 }
+function missingHelperSource(messages){
+  if(!resolveHelperMode(messages))return false;
+  const task=messages.findLast(m=>m.role==="user"&&helperKind(m.content));
+  if(!task)return false;
+  const boundary=task.content.search(/\r?\n\r?\n/u);
+  return boundary<0||!hasVisibleAnswer(task.content.slice(boundary));
+}
 function auditKind(input){
   const question=input.messages.at(-1)?.content||"";
   const helper=resolveHelperMode(input.messages);
@@ -849,7 +856,12 @@ function streamedAIResponse(env,messages,effort,auditMode=null,incidentId=newInc
                 const frame=sseTail.slice(0,idx);
                 sseTail=sseTail.slice(idx+2);
                 if(!frame.trim())continue;
-                const data=frame.split("\n").filter(line=>line.startsWith("data:")).map(line=>line.slice(5).trimStart()).join("\n");
+                const lines=frame.split("\n");
+                const namedFailure=lines.some(line=>line.startsWith("event:")&&["error","response.failed","response.cancelled","response.incomplete"].includes(line.slice(6).trim()));
+                const data=lines.filter(line=>line.startsWith("data:")).map(line=>line.slice(5).trimStart()).join("\n");
+                if(namedFailure&&(!data||data==="[DONE]")){
+                  const error=new Error("Cloudflare SSE model error");error.code="AI_MODEL_STREAM_ERROR";throw error;
+                }
                 if(!data){
                   continue; // Provider metadata stays private; our own heartbeat is active.
                 }
@@ -869,7 +881,7 @@ function streamedAIResponse(env,messages,effort,auditMode=null,incidentId=newInc
                   const error=new Error("Invalid upstream SSE packet");error.code="AI_STREAM_INVALID";throw error;
                 }
                 rejectProviderFailure(packet);
-                if(frame.split("\n").some(line=>line.startsWith("event:")&&line.slice(6).trim()==="error")||packet.type==="error"){
+                if(namedFailure||packet.type==="error"){
                   const error=new Error("Cloudflare SSE model error");
                   error.code=providerCode(packet)||"AI_MODEL_STREAM_ERROR";
                   throw error;
@@ -1046,6 +1058,8 @@ export default {
     const helperStart=input.messages.findLastIndex(m=>m.role==="user"&&helperKind(m.content));
     if(helperStart>0)input.messages=input.messages.slice(helperStart);
     // Reject a revision without its required result before using rate counters or AI.
+    if(missingHelperSource(input.messages))
+      return codeError("INVALID_REQUEST","Сначала введите текст или описание задачи.",400);
     if(missingHelperResult(input.messages))
       return codeError("INVALID_REQUEST","Сначала получите полный ответ.",400);
     if(typeof env.KAZ_AI_ACCESS_KEY!=="string"||env.KAZ_AI_ACCESS_KEY.length<24

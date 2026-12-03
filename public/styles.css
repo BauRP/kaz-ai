@@ -999,3 +999,9 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .font-large .session-helper-conflict .session-help,.font-large #sessionHelperBudget{font-size:15px}
 .font-small .session-helper-conflict .session-help,.font-small #sessionHelperBudget{font-size:12px}
 #sessionHelperBudget{max-width:100%;overflow-wrap:anywhere}
+
+/* Retry remains readable at the selected font size and in narrow chat columns. */
+.font-large .session-retry{font-size:15px}
+.font-small .session-retry{font-size:12px}
+.session-retry{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.status-banner{min-width:0;max-width:100%;overflow-wrap:anywhere}

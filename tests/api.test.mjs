@@ -2244,3 +2244,17 @@ test('explicit incomplete provider flags override otherwise successful terminal 
   const {env}=envWithAI(async()=>({output_text:'Partial',incomplete:true}));
   assert.equal((await (await worker.fetch(post(good),env)).json()).incomplete,true);
 });
+
+
+test('named provider failure without payload or with DONE cannot complete a visible answer',async()=>{
+  for(const frame of ['event: error\n\n','event: error\ndata: [DONE]\n\n','event: response.failed\ndata: {"response":"Failed"}\n\n','event: response.cancelled\n\n']){
+    const {env,calls}=envWithAI(async()=>new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: {"response":"Visible fragment"}\n\n'+frame+'data: [DONE]\n\n'));c.close()}}));
+    const body=await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),env)).text();assert.match(body,/event: error/);assert.doesNotMatch(body,/event: done/);assert.equal(calls.length,1);
+  }
+});
+test('explicit text tool with empty or invisible source is rejected before quota or inference',async()=>{
+  const headers=['Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.','Help with programming. Ask for missing details. Explain simply and format code clearly. Task:','Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:'];
+  const {env,calls}=envWithAI();let limits=0;env.CHAT_IP_LIMITER.limit=async()=>{limits++;return {success:true}};
+  for(const header of headers)for(const source of ['','\n\n\u200b\u2060','\r\n\r\n \t']){const response=await worker.fetch(post({...good,messages:[{role:'user',content:header+source}]}),env);assert.equal(response.status,400)}
+  assert.equal(limits,0);assert.equal(calls.length,0);
+});

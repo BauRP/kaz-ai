@@ -92,8 +92,7 @@
     incompleteByThread.set(chat,bubble);
     const answer=bubble.querySelector(".session-stream-answer");
     if(answer){
-      if(window.KazFormat?.render)answer.replaceChildren(window.KazFormat.render(text,resultOptions(bubble.dataset.resultFormat,chat)));
-      else answer.textContent=text;
+      repaintStreamAnswer(answer,text,resultOptions(bubble.dataset.resultFormat,chat));
     }
     bubble.querySelector(".session-stream-interrupted")?.remove();
     const warning=stopped
@@ -789,22 +788,36 @@
   }
   // Rich answer controls and expanded prompts are not delegated session actions.
   // Keep their focus and horizontal reading position on a same-chat redraw.
-  function captureTranscriptFocus(transcript){
+  const richControlSelectors=[".session-message-expand",".answer-code-copy:not(.answer-code-download)",".answer-code-download",".answer-code-block pre",".answer-table-scroll", "pre.answer-plain-fallback[tabindex]"];
+  function captureRichFocus(root,resolveRoot=()=>root){
     const active=document.activeElement;
-    const bubble=active?.closest?.("[data-message-id]");
-    if(!bubble||!transcript.contains(bubble))return captureListFocus(transcript);
-    const selector=".session-message-expand,.answer-code-copy,.answer-code-block pre,.answer-table-scroll,pre.answer-plain-fallback[tabindex]";
-    const controls=Array.from(bubble.querySelectorAll(selector));
-    const index=controls.indexOf(active);
-    if(index<0)return captureListFocus(transcript);
-    const id=bubble.dataset.messageId,offset=active.scrollLeft,tag=active.tagName,css=active.className;
+    if(!active||!root.contains(active))return null;
+    const selector=richControlSelectors.find(value=>active.matches(value));
+    if(!selector)return null;
+    const index=Array.from(root.querySelectorAll(selector)).indexOf(active);
+    if(index<0)return null;
+    const offset=active.scrollLeft,tag=active.tagName,css=active.className;
     return ()=>{
-      const nextBubble=Array.from(transcript.children).find(el=>el.dataset.messageId===id);
-      const next=nextBubble?.querySelectorAll(selector)[index];
+      // Do not steal focus from an element the user chose while reading.
+      if(document.activeElement!==active&&document.activeElement!==document.body)return;
+      const next=resolveRoot()?.querySelectorAll(selector)[index];
       if(next&&next.tagName===tag&&next.className===css&&!next.hidden&&!next.disabled&&next.getClientRects().length){
         next.scrollLeft=offset;next.focus({preventScroll:true});
       }
     };
+  }
+  function captureTranscriptFocus(transcript){
+    const active=document.activeElement;
+    const bubble=active?.closest?.("[data-message-id]");
+    if(!bubble||!transcript.contains(bubble))return captureListFocus(transcript);
+    const id=bubble.dataset.messageId;
+    return captureRichFocus(bubble,()=>Array.from(transcript.children).find(el=>el.dataset.messageId===id))||captureListFocus(transcript);
+  }
+  function repaintStreamAnswer(answer,value,options){
+    const restore=captureRichFocus(answer);
+    if(window.KazFormat?.render)answer.replaceChildren(window.KazFormat.render(value,options));
+    else answer.textContent=value;
+    restore?.();
   }
   function renderSessionChat(){
     // A completed/retried answer redraws the transcript. Preserve the reader's
@@ -1310,8 +1323,15 @@
     const fromSource=mode==="translation"&&helperLanguageRevision(normalized,mode);
     return !fromSource&&messages.at(-2)?.role!=="assistant";
   }
+  function missingHelperSource(messages){
+    if(!resolveHelperMode(messages))return false;
+    const task=messages.findLast(m=>m.role==="user"&&helperKind(m.content));
+    if(!task)return false;
+    const boundary=task.content.search(/\r?\n\r?\n/u);
+    return boundary<0||!hasVisibleName(task.content.slice(boundary));
+  }
   function buildRequestHistory(messages,effort,instructions){
-    if(missingHelperResult(messages))return null;
+    if(missingHelperSource(messages)||missingHelperResult(messages))return null;
     // Scope before applying the byte/turn budget. Earlier unrelated questions
     // must not consume space or displace the active text task header.
     const taskStart=messages.findLastIndex(m=>m.role==="user"&&isExplicitTextTask(m.content));
@@ -1511,9 +1531,7 @@
           const area=$("#mainContent");
           const following=state.screen==="chat"&&area.scrollHeight-area.scrollTop-area.clientHeight<130;
           const reading=state.screen==="chat"&&!following?captureTextLayout():null;
-          if(value&&window.KazFormat?.render){
-            answerSpan.replaceChildren(window.KazFormat.render(value,formatting));
-          }else answerSpan.textContent=value;
+          repaintStreamAnswer(answerSpan,value,formatting);
           if(following)area.scrollTop=area.scrollHeight;
           else if(reading)refreshTextLayout(reading,false);
           showStatus(status||"ИИ отвечает…");
@@ -1521,8 +1539,7 @@
         if(abort!==controller||controller.signal.aborted)return;
         if(streamed!==lastRenderedValue){
           const finalPosition=captureTextLayout();
-          if(window.KazFormat?.render)answerSpan.replaceChildren(window.KazFormat.render(streamed,formatting));
-          else answerSpan.textContent=streamed;
+          repaintStreamAnswer(answerSpan,streamed,formatting);
           if(finalPosition)refreshTextLayout(finalPosition,false);
         }
         data={text:streamed};
@@ -1601,6 +1618,9 @@
       }else{
         if(threads.includes(chat))chat.messages.push({id:nextId(),role:"assistant",content:data.text,effort,resultFormat:kind});
       }
+      // Give the transient answer its final ID before the same-chat redraw.
+      // Focus and reading anchors can then follow the actual saved message.
+      if(streamingBubble&&chat.messages.at(-1)?.role==="assistant")streamingBubble.dataset.messageId=chat.messages.at(-1).id;
       if(activeStreamingBubble===streamingBubble)activeStreamingBubble=null;
       if(current===chat.id){
         const viewport=$("#mainContent"),outsideChat=state.screen!=="chat",previousTop=viewport.scrollTop;
@@ -1721,6 +1741,10 @@
     let preparedHistory=null;
     if(!familyGreeting&&allowRemote()){
       const projected=[...remoteHistory(previous?.messages||[]),{role:"user",content:text}];
+      if(missingHelperSource(projected)){
+        notify(uiText("Сначала введите текст или описание задачи."));
+        $("#messageInput").focus();return;
+      }
       if(missingHelperResult(projected)){
         notify(uiText("Сначала получите полный ответ. Черновик уточнения сохранён."));
         $("#messageInput").focus();return;

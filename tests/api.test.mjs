@@ -2258,3 +2258,23 @@ test('explicit text tool with empty or invisible source is rejected before quota
   for(const header of headers)for(const source of ['','\n\n\u200b\u2060','\r\n\r\n \t']){const response=await worker.fetch(post({...good,messages:[{role:'user',content:header+source}]}),env);assert.equal(response.status,400)}
   assert.equal(limits,0);assert.equal(calls.length,0);
 });
+
+test('empty localized tool revisions cannot bypass the client or spend quota on either transport',async()=>{
+  const {env,calls}=envWithAI();let limits=0;
+  env.CHAT_IP_LIMITER.limit=async()=>{limits++;return {success:true}};
+  env.CHAT_GLOBAL_LIMITER.limit=async()=>{limits++;return {success:true}};
+  const groups=[
+    ['Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.','Исправь перевод','修改译文','Revise the translation'],
+    ['Help with programming. Ask for missing details. Explain simply and format code clearly. Task:','Fix the code','Korrigiere den code','コードを修正して'],
+    ['Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:','Құжатты түзет','Revise the document','صحح المستند']
+  ];
+  for(const [header,...prefixes] of groups)for(const prefix of prefixes)for(const suffix of [':','：...',' : \u200b','：？']){
+    const messages=[{role:'user',content:header+'\n\nOriginal source'},{role:'assistant',content:'Complete result'},{role:'user',content:prefix+suffix}];
+    for(const Accept of ['application/json','text/event-stream']){
+      const response=await worker.fetch(post({...good,messages},TOKEN,{Accept}),env);
+      assert.equal(response.status,400,prefix+suffix);
+      assert.equal((await response.json()).code,'INVALID_REQUEST');
+    }
+  }
+  assert.equal(limits,0);assert.equal(calls.length,0);
+});

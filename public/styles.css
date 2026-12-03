@@ -1051,3 +1051,9 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .session-overlay[data-dialog="text-helper"].is-keyboard-viewport .session-dialog{max-height:100%;overscroll-behavior:contain;scroll-padding-block:8px}
 .session-overlay[data-dialog="text-helper"].is-keyboard-viewport .session-textarea{min-height:70px;max-height:calc(var(--kaz-keyboard-height) * .33)}
 .rich-answer .answer-document-space{white-space:pre-wrap;line-height:inherit}
+
+/* The chat composer follows the keyboard-reduced visual viewport only. */
+.app-shell.is-composer-keyboard-viewport{height:var(--kaz-composer-viewport-height);max-height:var(--kaz-composer-viewport-height);top:var(--kaz-composer-viewport-top);min-height:0}
+.app-shell.is-composer-keyboard-viewport .composer textarea{max-height:min(120px,calc(var(--kaz-composer-viewport-height) * .27))}
+.app-shell.is-composer-keyboard-viewport .composer-note{display:none}
+.app-shell.is-composer-keyboard-viewport .composer-region{padding-bottom:4px;padding-top:4px}

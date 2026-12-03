@@ -82,14 +82,6 @@
     const prefix=explicitPrefixes[kind][index<0?0:index];
     return prefix[0].toUpperCase()+prefix.slice(1)+":";
   }
-  function emptyToolRevision(value){
-    const text=value.normalize("NFC").trim().replace(/\s+/gu," ").toLowerCase();
-    const colon=text.search(/[:：]/u);
-    if(colon<0)return false;
-    const prefix=text.slice(0,colon).trim();
-    return Object.values(explicitPrefixes).some(group=>group.includes(prefix))
-      &&!/[\p{L}\p{N}\p{S}]/u.test(text.slice(colon+1));
-  }
 
   const resultOptions=(kind,chat)=>({literal:kind==="translation",preserveLines:kind==="document",
     // Copying is local but must still belong to the visible conversation.
@@ -389,6 +381,33 @@
       }
     }
     else{overlay.style.removeProperty("--kaz-keyboard-top");overlay.style.removeProperty("--kaz-keyboard-height")}
+  }
+  // When a software keyboard resizes only the visual viewport, the fixed
+  // height shell must follow it while the composer is focused. Do not
+  // interfere with pinch zoom, modal dialogs or the normal desktop layout.
+  function updateComposerViewport(){
+    const shell=$(".app-shell"),viewport=window.visualViewport;
+    if(!shell)return;
+    const active=Boolean(viewport&&Math.abs(viewport.scale-1)<.01&&viewport.height<window.innerHeight-40
+      &&(state.screen==="chat"||state.screen==="welcome")
+      &&$("#sessionOverlay")?.hidden&&$("#modalOverlay")?.hidden&&$("#googleOverlay")?.hidden
+      &&$("#composerRegion")?.contains(document.activeElement));
+    const height=active?Math.max(1,viewport.height)+"px":"";
+    const top=active?Math.max(0,viewport.offsetTop)+"px":"";
+    if(shell.classList.contains("is-composer-keyboard-viewport")===active
+      &&shell.style.getPropertyValue("--kaz-composer-viewport-height")===height
+      &&shell.style.getPropertyValue("--kaz-composer-viewport-top")===top)return;
+    const position=captureTextLayout();
+    shell.classList.toggle("is-composer-keyboard-viewport",active);
+    if(active){
+      shell.style.setProperty("--kaz-composer-viewport-height",height);
+      shell.style.setProperty("--kaz-composer-viewport-top",top);
+    }else{
+      shell.style.removeProperty("--kaz-composer-viewport-height");
+      shell.style.removeProperty("--kaz-composer-viewport-top");
+    }
+    resizeInput();
+    if(position)refreshTextLayout(position,false);
   }
   function openDialog(title,paragraph="",build,kind=""){
     modalReturn=document.activeElement;
@@ -1342,6 +1361,14 @@
     });
   }
   const explicitPrefixes={"translation":["revise the translation","исправь перевод","аударманы түзет","revise a tradução","corrige la traducción","corrige la traduction","صحح الترجمة","修改译文","번역을 수정해","翻訳を修正して","korrigiere die übersetzung","correggi la traduzione","çeviriyi düzelt","popraw tłumaczenie","अनुवाद सुधारो","sửa bản dịch","perbaiki terjemahan"],"programming":["fix the code","исправь код","кодты түзет","corrija o código","corrige el código","corrige le code","صحح الكود","修正代码","코드를 수정해","コードを修正して","korrigiere den code","correggi il codice","kodu düzelt","popraw kod","कोड सुधारो","sửa mã","perbaiki kode"],"document":["revise the document","исправь документ","құжатты түзет","revise o documento","corrige el documento","corrige le document","صحح المستند","修改文档","문서를 수정해","文書を修正して","überarbeite das dokument","correggi il documento","belgeyi düzelt","popraw dokument","दस्तावेज़ सुधारो","sửa tài liệu","perbaiki dokumen"]};
+  function emptyToolRevision(value){
+    const text=value.normalize("NFC").trim().replace(/\s+/gu," ").toLowerCase();
+    const colon=text.search(/[:：]/u);
+    if(colon<0)return false;
+    const prefix=text.slice(0,colon).trim();
+    return Object.values(explicitPrefixes).some(group=>group.includes(prefix))
+      &&!/[\p{L}\p{N}\p{S}]/u.test(text.slice(colon+1));
+  }
   function isHelperRevision(question,kind){
     const q=String(question||"").normalize("NFC").trim().replace(/\s+/gu," ").replace(/[.!?。؟！।]+$/u,"").toLowerCase();
     if(/^(?:make (?:it|the answer) (?:shorter|longer|clearer)|shorten it|rewrite it|revise it|сделай (?:его |это |ответ )?(?:короче|длиннее|понятнее)|сократи (?:его|ответ|текст)|перепиши (?:его|это|ответ)|қысқарт|қысқаша жаз|қайта жаз)$/u.test(q))return true;
@@ -2235,6 +2262,13 @@
       if(input.value.length||rejectedComposerDrafts.has(current)){
         notify(uiText("В поле сообщения есть черновик. Сначала отправьте или очистите его."));input.focus();return;
       }
+      // A minimal one-byte instruction must fit together with the original
+      // task and the full previous result; never silently truncate either.
+      const projected=[...remoteHistory(chat.messages),{role:"user",content:prefix+" x"}];
+      if(!buildRequestHistory(projected,state.reason,personalInstructions)){
+        notify(uiText("Уточнение не помещается вместе с исходной задачей. Сократите текст или подготовьте новый запрос."));
+        input.focus();return;
+      }
       input.value=prefix+" ";resizeInput();input.focus();input.setSelectionRange(input.value.length,input.value.length);
       return;
     }
@@ -2891,6 +2925,10 @@
     window.visualViewport?.addEventListener("scroll",updateTextHelperViewport);
     overlay.addEventListener("focusin",updateTextHelperViewport);
     window.addEventListener("resize",updateTextHelperViewport);
+    window.visualViewport?.addEventListener("resize",updateComposerViewport);
+    window.visualViewport?.addEventListener("scroll",updateComposerViewport);
+    window.addEventListener("resize",updateComposerViewport);
+    document.addEventListener("focusin",updateComposerViewport);
     const stop=button("Остановить","stop",null,"session-stop");
     stop.id="sessionStop";stop.hidden=true;
     $("#sendButton").parentElement.insertBefore(stop,$("#sendButton"));
@@ -3077,6 +3115,7 @@
     const viewport=$("#mainContent");
     if(state.screen==="history"||state.screen==="projects")listPositions.set(state.screen,viewport.scrollTop);
     baseShowScreen(name);
+    updateComposerViewport();
     // The composer may have been measured while hidden in settings/tools.
     // Restore the actual visible dimensions, then the conversation position.
     if(name==="chat"||name==="welcome"){resizeInput();measureLongPrompts()}

@@ -5069,3 +5069,54 @@ test('text tool refinement prepares explicit follow-up only for the latest resul
     }
   });
 });
+
+test('the chat composer stays in the keyboard visual viewport and preserves the draft through focus and zoom changes',async()=>{
+  await withPage(async page=>{
+    await page.setViewportSize({width:390,height:844});
+    await page.addInitScript(()=>{
+      const viewport=new EventTarget();
+      Object.assign(viewport,{scale:1,height:844,offsetTop:0});
+      Object.defineProperty(window,'visualViewport',{configurable:true,value:viewport});
+      window.__composerViewport=viewport;
+    });
+    await page.reload();
+    const field=page.locator('#messageInput');
+    const draft='Original chat draft\n'+('Long line\n'.repeat(20));
+    await field.fill(draft);await field.focus();
+    await page.evaluate(()=>{Object.assign(window.__composerViewport,{height:350,offsetTop:20});window.__composerViewport.dispatchEvent(new Event('resize'))});
+    await page.waitForFunction(()=>document.querySelector('.app-shell').classList.contains('is-composer-keyboard-viewport'));
+    const box=await page.locator('#composerRegion').boundingBox();
+    const send=await page.locator('#sendButton').boundingBox();
+    assert.ok(box.y>=19&&box.y+box.height<=371,JSON.stringify(box));
+    assert.ok(send.y>=19&&send.y+send.height<=371,JSON.stringify(send));
+    assert.equal(await field.inputValue(),draft);
+    await page.evaluate(()=>{window.__composerViewport.scale=1.5;window.__composerViewport.dispatchEvent(new Event('resize'))});
+    assert.equal(await page.locator('.app-shell').evaluate(el=>el.classList.contains('is-composer-keyboard-viewport')),false);
+    await page.evaluate(()=>{Object.assign(window.__composerViewport,{scale:1,height:844,offsetTop:0});window.__composerViewport.dispatchEvent(new Event('resize'))});
+    assert.equal(await field.inputValue(),draft);
+    assert.equal(await page.locator('.app-shell').evaluate(el=>el.style.getPropertyValue('--kaz-composer-viewport-height')),'');
+  });
+});
+test('a tool result too long for a complete refinement is never silently truncated or sent',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');let calls=0;
+    await page.route('https://kaz-ai.test/**',async route=>{
+      if(new URL(route.request().url()).pathname==='/api/chat'){
+        calls++;
+        return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:'A'.repeat(20001)})});
+      }
+      return route.fulfill({status:200,contentType:'text/html',body:html});
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    await page.locator('#toolGroups [data-feature="tool-22"]').click();
+    await page.locator('#sessionBody textarea').fill('Original source');
+    await page.locator('#sessionBody [data-session="dialog-save"]').click();
+    await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&document.querySelector('[data-session="refine-tool-answer"]'));
+    await page.locator('[data-session="refine-tool-answer"]').click();
+    assert.equal(await page.locator('#messageInput').inputValue(),'');
+    assert.equal(calls,1);
+    assert.equal(await page.locator('.rich-answer').textContent(),'A'.repeat(20001));
+  });
+});

@@ -1,11 +1,11 @@
 {
   "scope": "25 directions total: 5 active and 20 completed; same active cohort.",
-  "basis": "2026-12-03: CI 1076 green, 217 unit/API and 352 browser, build/HTTP. Localized refinement grammar, next-retry effort and keyboard focus improved; next CI pending.",
+  "basis": "2026-12-03: CI 1077 green. Server-side empty refinement guard, preflight complete refinement context and mobile composer visual viewport; next CI pending.",
   "branch": "main",
   "date": "2026-12-03",
-  "previous": 78.97999999999999,
-  "now": 80.22,
-  "delta": 1.240000000000009,
+  "previous": 80.22,
+  "now": 82.02000000000001,
+  "delta": 1.8000000000000114,
   "groups": [
     {
       "name": "Чаты",
@@ -18,9 +18,9 @@
     {
       "name": "Интеллект",
       "count": 4,
-      "previous": 78.7875,
-      "now": 80.2125,
-      "delta": 1.4250000000000114,
+      "previous": 80.2125,
+      "now": 81.7125,
+      "delta": 1.5,
       "previous_count": 4
     },
     {
@@ -34,9 +34,9 @@
     {
       "name": "Экран",
       "count": 1,
-      "previous": 79.75,
-      "now": 80.25,
-      "delta": 0.5,
+      "previous": 80.25,
+      "now": 83.25,
+      "delta": 3,
       "previous_count": 1
     }
   ],
@@ -45,50 +45,50 @@
       "id": 16,
       "name": "Уровни рассуждения",
       "group": "Интеллект",
-      "previous": 80.65,
+      "previous": 81.85,
       "now": 81.85,
-      "delta": 1.1999999999999886,
-      "summary": "Перед повтором виден выбранный уровень, метаданные обновляются при смене настройки и языка; прежний ответ сохраняет исходный уровень.",
+      "delta": 0,
+      "summary": "Три рабочих уровня, оба транспорта, метаданные потока и повтора подтверждены CI; завершение статуса каталога следующим пакетом.",
       "status": "in_progress"
     },
     {
       "id": 22,
       "name": "Переводчик с ИИ",
       "group": "Интеллект",
-      "previous": 77.4,
-      "now": 78.9,
-      "delta": 1.5,
-      "summary": "Уточнение перевода на всех 17 языках, единый словарь с сервером и запрет пустой инструкции с пунктуацией.",
+      "previous": 78.9,
+      "now": 80.9,
+      "delta": 2,
+      "summary": "Сервер отклоняет пустые уточнения на всех языках; проверяется вместимость полного контекста до подготовки правки.",
       "status": "in_progress"
     },
     {
       "id": 23,
       "name": "Программирование с ИИ",
       "group": "Интеллект",
-      "previous": 80.1,
-      "now": 81.6,
-      "delta": 1.5,
-      "summary": "Уточнение кода на всех 17 языках, единый классификатор и защита от отправки пустых правок.",
+      "previous": 81.6,
+      "now": 83.6,
+      "delta": 2,
+      "summary": "Защита серверного уточнения от пустого запроса и проверка полного предыдущего кода до подготовки правки.",
       "status": "in_progress"
     },
     {
       "id": 24,
       "name": "Подготовка документов",
       "group": "Интеллект",
-      "previous": 77,
-      "now": 78.5,
-      "delta": 1.5,
-      "summary": "Уточнение документов на всех 17 языках с сохранением режима и блокировкой пустых правок.",
+      "previous": 78.5,
+      "now": 80.5,
+      "delta": 2,
+      "summary": "Проверка вместимости полного документа и исходника до подготовки уточнения, пустые запросы отклоняются сервером.",
       "status": "in_progress"
     },
     {
       "id": 48,
       "name": "Расширение экрана",
       "group": "Экран",
-      "previous": 79.75,
-      "now": 80.25,
-      "delta": 0.5,
-      "summary": "Фокус в клавиатурной области прокручивается с учётом высоты элемента: короткие поля видны целиком, высокий редактор сохраняет начало.",
+      "previous": 80.25,
+      "now": 83.25,
+      "delta": 3,
+      "summary": "Основной композитор следует уменьшенной видимой области при мобильной клавиатуре, сохраняет черновик и позицию чтения, не вмешивается в масштабирование.",
       "status": "in_progress"
     }
   ],
@@ -414,11 +414,11 @@
       }
     }
   ],
-  "overall_previous": 95.796,
-  "overall_now": 96.044,
-  "overall_delta": 0.24799999999999045,
+  "overall_previous": 96.044,
+  "overall_now": 96.404,
+  "overall_delta": 0.35999999999999943,
   "previous_incomplete_count": 5,
-  "previous_scope_overall": 95.796,
+  "previous_scope_overall": 96.044,
   "total_count": 25,
   "added_ids": []
 }

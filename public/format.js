@@ -10,6 +10,18 @@
       return href.startsWith("//")||!["https:","http:"].includes(url.protocol)?null:url.href;
     }catch{return null}
   }
+  function linkDestination(source,start){
+    let depth=0,value="";
+    const limit=Math.min(source.length,start+700);
+    for(let i=start;i<limit;i++){
+      const ch=source[i];
+      if(ch==="\\"&&"()\\".includes(source[i+1]||"")&&i+1<limit){value+=source[++i];continue}
+      if(ch==="("){depth++;value+=ch;continue}
+      if(ch===")"){if(depth===0)return {value:value.trim(),end:i};depth--;value+=ch;continue}
+      value+=ch;
+    }
+    return null;
+  }
   function mathValue(input){
     const map={cdot:"·",times:"×",div:"÷",leq:"≤",geq:"≥",neq:"≠",approx:"≈",
       infty:"∞",pi:"π",alpha:"α",beta:"β",theta:"θ",sum:"∑",prod:"∏",
@@ -72,10 +84,10 @@
         plain+=s.slice(i,openEnd);i=openEnd;continue;
       }
       if(s[i]==="["&&depth<3){
-        const m=s.indexOf("](",i+1),end=m>=0?s.indexOf(")",m+2):-1;
-        if(m>i+1&&end>m+2&&end-i<700){
-          const url=safeUrl(s.slice(m+2,end).trim());
-          if(url){flush();const a=node("a");a.href=url;a.target="_blank";a.rel="noopener noreferrer nofollow";inline(a,s.slice(i+1,m),depth+1);p.append(a);i=end+1;continue}
+        const m=s.indexOf("](",i+1),destination=m>i+1&&m-i<700?linkDestination(s,m+2):null;
+        if(destination?.value&&destination.end-i<700){
+          const url=safeUrl(destination.value);
+          if(url){flush();const a=node("a");a.href=url;a.target="_blank";a.rel="noopener noreferrer nofollow";inline(a,s.slice(i+1,m),depth+1);p.append(a);i=destination.end+1;continue}
         }
       }
       if(pair("**","**","strong")||pair("~~","~~","del")||pair("*","*","em"))continue;
@@ -281,9 +293,13 @@
         const stack=[];
         while(i<ls.length){
           if(!item(ls[i])){
-            const level=stack.at(-1),continuation=/^( +)(\S.*)$/.exec(ls[i]);
-            if(!level?.last||!continuation||continuation[1].length<=level.indent||special(ls[i]))break;
-            const paragraph=node("p","answer-list-continuation");inline(paragraph,continuation[2]);level.last.append(paragraph);i++;continue;
+            const continuation=/^( +)(\S.*)$/.exec(ls[i]);
+            if(!continuation||special(ls[i]))break;
+            // A continuation after a nested list may belong to its ancestor.
+            const index=stack.findLastIndex(level=>level.last&&continuation[1].length>level.indent);
+            if(index<0)break;
+            stack.length=index+1;
+            const paragraph=node("p","answer-list-continuation");inline(paragraph,continuation[2]);stack[index].last.append(paragraph);i++;continue;
           }
           const source=ls[i++],match=/^( {0,6}|\s{0,6})([-*+]|\d+[.)])\s+(.*)$/.exec(source);
           if(!match){const literal=node("p","answer-paragraph");literal.textContent=source;root.append(literal);continue}

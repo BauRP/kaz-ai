@@ -83,7 +83,7 @@
     return Object.hasOwn(extensions,key)?extensions[key]:"txt";
   }
   function retainIncomplete(chat,bubble,text,stopped=false){
-    if(!chat||!bubble||!text.trim())return false;
+    if(!chat||!bubble||!hasVisibleName(text))return false;
     const previous=incompleteByThread.get(chat);
     if(previous&&previous!==bubble)previous.remove();
     const reading=captureTextLayout();
@@ -244,7 +244,7 @@
   function refreshComposerValidation(){
     const rejected=rejectedComposerDrafts.has(current),input=$("#messageInput");
     if(rejected)input.setAttribute("aria-invalid","true");else input.removeAttribute("aria-invalid");
-    if(abort||composerComposing||rejected)$("#sendButton").disabled=true;
+    if(abort||composerComposing||rejected||!hasVisibleName(input.value))$("#sendButton").disabled=true;
   }
   resizeInput=function(){baseResizeInput();refreshComposerValidation();refreshRetryControls()};
   const baseRenderChat=renderChat;
@@ -793,7 +793,7 @@
     const active=document.activeElement;
     const bubble=active?.closest?.("[data-message-id]");
     if(!bubble||!transcript.contains(bubble))return captureListFocus(transcript);
-    const selector=".session-message-expand,.answer-code-copy,.answer-code-block pre,.answer-table-scroll";
+    const selector=".session-message-expand,.answer-code-copy,.answer-code-block pre,.answer-table-scroll,pre.answer-plain-fallback[tabindex]";
     const controls=Array.from(bubble.querySelectorAll(selector));
     const index=controls.indexOf(active);
     if(index<0)return captureListFocus(transcript);
@@ -1115,6 +1115,14 @@
           if((packet.model!==undefined&&packet.model!=="gpt-oss-120b")||(packet.effort!==undefined&&packet.effort!==effort)){
             const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error;
           }
+          if(event!=="preview"&&packet.incomplete!==undefined&&packet.incomplete!==false){
+            const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error;
+          }
+          if(event==="message"&&(packet.incomplete_details!=null||
+            (packet.finish_reason!=null&&packet.finish_reason!=="stop")||
+            (Array.isArray(packet.choices)&&packet.choices.some(choice=>choice?.finish_reason!=null&&choice.finish_reason!=="stop")))){
+            const error=new Error("AI_OUTPUT_INCOMPLETE");error.code="AI_OUTPUT_INCOMPLETE";throw error;
+          }
           if(event==="progress"){
             if(finalReceived||typeof packet.message!=="string"||packet.message.length>2000){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
             const message=packet.message;
@@ -1136,7 +1144,7 @@
             if(finalReceived){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
             finalReceived=true;
             if(packet.incomplete!==undefined&&packet.incomplete!==false){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
-            if(typeof packet?.text!=="string"||!packet.text.trim())throw new Error("EMPTY_RESPONSE");
+            if(typeof packet?.text!=="string"||!hasVisibleName(packet.text))throw new Error("EMPTY_RESPONSE");
             if(packet.text.length>500000){const error=new Error("STREAM_TOO_LONG");error.code="STREAM_TOO_LONG";throw error}
             output=packet.text;preview="";
             onText(output);
@@ -1269,6 +1277,9 @@
     if(kind==="translation"&&["preserve the original placeholders","сохрани исходные заполнители","бастапқы толтырғыштарды сақта","preserve os marcadores de posição originais","conserva los marcadores de posición originales","conserve les espaces réservés d’origine","حافظ على العناصر النائبة الأصلية","保留原始占位符","원래 자리 표시자를 유지해","元のプレースホルダーを維持して","behalte die ursprünglichen platzhalter bei","mantieni i segnaposto originali","özgün yer tutucuları koru","zachowaj oryginalne symbole zastępcze","मूल प्लेसहोल्डर बनाए रखो","giữ nguyên các chỗ giữ chỗ gốc","pertahankan placeholder asli"].includes(q))return true;
     if(kind==="document"&&["add an assumptions section to the document","добавь раздел предположений в документ","құжатқа болжамдар бөлімін қос","adicione uma seção de premissas ao documento","añade una sección de supuestos al documento","ajoute une section d’hypothèses au document","أضف قسم الافتراضات إلى المستند","给文档添加假设章节","문서에 가정 섹션을 추가해","文書に前提条件の節を追加して","füge dem dokument einen abschnitt mit annahmen hinzu","aggiungi una sezione sulle ipotesi al documento","belgeye varsayımlar bölümü ekle","dodaj sekcję założeń do dokumentu","दस्तावेज़ में मान्यताओं का अनुभाग जोड़ो","thêm phần giả định vào tài liệu","tambahkan bagian asumsi pada dokumen"].includes(q))return true;
     if(kind==="programming"&&["preserve the original file names","сохрани исходные имена файлов","бастапқы файл атауларын сақта","preserve os nomes de arquivo originais","conserva los nombres de archivo originales","conserve les noms de fichiers d’origine","حافظ على أسماء الملفات الأصلية","保留原始文件名","원래 파일 이름을 유지해","元のファイル名を維持して","behalte die ursprünglichen dateinamen bei","mantieni i nomi dei file originali","özgün dosya adlarını koru","zachowaj oryginalne nazwy plików","मूल फ़ाइल नाम बनाए रखो","giữ nguyên tên tệp gốc","pertahankan nama berkas asli"].includes(q))return true;
+    if(kind==="translation"&&["preserve the original numbers","сохрани исходные числа","бастапқы сандарды сақта","preserve os números originais","conserva los números originales","conserve les nombres d’origine","حافظ على الأرقام الأصلية","保留原始数字","원래 숫자를 유지해","元の数字を維持して","behalte die ursprünglichen zahlen bei","mantieni i numeri originali","özgün sayıları koru","zachowaj oryginalne liczby","मूल संख्याएँ बनाए रखो","giữ nguyên các số gốc","pertahankan angka asli"].includes(q))return true;
+    if(kind==="document"&&["add a risks section to the document","добавь раздел рисков в документ","құжатқа тәуекелдер бөлімін қос","adicione uma seção de riscos ao documento","añade una sección de riesgos al documento","ajoute une section sur les risques au document","أضف قسم المخاطر إلى المستند","给文档添加风险章节","문서에 위험 섹션을 추가해","文書にリスクの節を追加して","füge dem dokument einen risikoabschnitt hinzu","aggiungi una sezione sui rischi al documento","belgeye riskler bölümü ekle","dodaj sekcję ryzyka do dokumentu","दस्तावेज़ में जोखिमों का अनुभाग जोड़ो","thêm phần rủi ro vào tài liệu","tambahkan bagian risiko pada dokumen"].includes(q))return true;
+    if(kind==="programming"&&["explain the time and space complexity of the code","объясни временную и пространственную сложность кода","кодтың уақыттық және кеңістіктік күрделілігін түсіндір","explique a complexidade de tempo e espaço do código","explica la complejidad temporal y espacial del código","explique la complexité temporelle et spatiale du code","اشرح التعقيد الزمني والمكاني للكود","解释代码的时间和空间复杂度","코드의 시간 및 공간 복잡도를 설명해","コードの時間計算量と空間計算量を説明して","erkläre die zeit- und speicherkomplexität des codes","spiega la complessità temporale e spaziale del codice","kodun zaman ve alan karmaşıklığını açıkla","wyjaśnij złożoność czasową i pamięciową kodu","कोड की समय और स्थान जटिलता समझाओ","giải thích độ phức tạp thời gian và không gian của mã","jelaskan kompleksitas waktu dan ruang kode"].includes(q))return true;
     const patterns={
       translation:/^(?:correct the translation|revise the translation|fix the translation|исправь перевод|уточни перевод|отредактируй перевод|аударманы түзет|аударманы қысқарт)$/u,
       document:/^(?:revise the document|edit the document|shorten the document|отредактируй документ|исправь документ|сократи документ|құжатты түзет|құжатты қысқарт)$/u,
@@ -1698,7 +1709,7 @@
       notify(uiText("Сообщение длиннее 8000 символов. Сократите его перед отправкой."));
       $("#messageInput").focus({preventScroll:true});return;
     }
-    if(!text.trim())return;
+    if(!hasVisibleName(text))return;
     if(text.length>8000){notify("Сообщение длиннее 8000 символов. Сократите его перед отправкой.");return}
     if(!isMotherName(text)&&!latestFits(text)){
       notify("Запрос слишком большой. Сократите последнее сообщение.");return;

@@ -4743,3 +4743,31 @@ test('very long formatted text preserves newlines and uses readable fallback',as
     assert.deepEqual(result,{same:true,fallback:true,whiteSpace:'pre-wrap'});
   });
 });
+
+
+test('incomplete native metadata cannot be acknowledged as a completed browser reply',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');let calls=0;
+    const invalid=[{response:'Bad',incomplete:true},{response:'Bad',finish_reason:'length'},{choices:[{delta:{content:'Bad'},finish_reason:'stop'},{finish_reason:'length'}]}];
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      const packet=invalid[calls++]||{response:'Complete answer'};return route.fulfill({status:200,contentType:'text/event-stream',body:'data: '+JSON.stringify(packet)+'\n\nevent: done\ndata: {}\n\n'});
+    });
+    await page.goto('https://kaz-ai.test/');await page.locator('#messageInput').fill('Question');await page.locator('#sendButton').click();
+    for(let i=0;i<3;i++){
+      await page.locator('#sessionRetry').waitFor({state:'visible'});await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+      assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);
+      await page.locator('#sessionRetry').click();
+    }
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0].messages===2);assert.equal(calls,4);
+  });
+});
+test('document links retain balanced parentheses and list continuation returns to the parent',async()=>{
+  await withPage(async page=>{
+    const result=await page.evaluate(()=>{
+      const root=window.KazFormat.render('[Source](https://example.com/A_(B)) after\n\n1. Parent\n   - Child\n   Parent continuation\n2. Next');
+      const bad=window.KazFormat.render('[bad](javascript:alert(1))');
+      return {link:root.querySelector('a')?.getAttribute('href'),text:root.querySelector('p')?.textContent,parent:root.querySelector('ol > li > p')?.textContent,child:root.querySelector('ul > li')?.textContent,safe:bad.querySelector('a')===null};
+    });assert.deepEqual(result,{link:'https://example.com/A_(B)',text:'Source after',parent:'Parent continuation',child:'Child',safe:true});
+  });
+});

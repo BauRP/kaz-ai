@@ -986,3 +986,9 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .rich-answer .answer-code-toolbar{flex-wrap:wrap;min-width:0;gap:.5em}
 .rich-answer .answer-code-toolbar>span{min-width:0;overflow-wrap:anywhere}
 .rich-answer .answer-code-copy{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+
+/* Scale headings and code text with the conversation, and preserve keyboard focus in large tables. */
+.rich-answer h1.answer-heading{font-size:1.45em}
+.rich-answer pre,.rich-answer pre code{font-size:1em}
+.rich-answer pre.answer-plain-fallback:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.rich-answer .answer-quote{min-width:0;max-width:100%;overflow-wrap:anywhere}

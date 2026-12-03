@@ -2217,3 +2217,20 @@ test('invisible-only streamed output never starts review or completes',async()=>
   const {env,calls}=envWithAI(async()=>new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: '+JSON.stringify({response:'\u200b\u2060\ufeff'})+'\n\ndata: [DONE]\n\n'));c.close()}}));
   const body=await (await worker.fetch(post({...good,messages},TOKEN,{Accept:'text/event-stream'}),env)).text();assert.match(body,/AI_MODEL_EMPTY/);assert.doesNotMatch(body,/event: done/);assert.equal(calls.length,1);
 });
+
+
+test('single authoritative Responses output item recovers missing suffix and rejects contradictions',async()=>{
+  for(const [delta,final,conflict] of [['First','First and last',false],['Old','New',true],['Old','\u200b',true],['','Only final',false]]){
+    const packets=[...(delta?[{type:'response.output_text.delta',delta}]:[]),{type:'response.completed',response:{status:'completed',output:[{type:'message',status:'completed',content:[{type:'output_text',text:final}]}]}}];
+    const {env,calls}=envWithAI(async()=>new ReadableStream({start(c){c.enqueue(new TextEncoder().encode(packets.map(p=>'data: '+JSON.stringify(p)+'\n\n').join('')+'data: [DONE]\n\n'));c.close()}}));
+    const body=await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),env)).text();
+    if(conflict){assert.match(body,/AI_OUTPUT_INCOMPLETE/);assert.doesNotMatch(body,/event: done/)}
+    else{assert.match(body,/event: done/);const pieces=body.split('\n').filter(l=>l.startsWith('data: ')).map(l=>JSON.parse(l.slice(6))).map(p=>p.response||'');assert.equal(pieces.join(''),final)}
+    assert.equal(calls.length,1);
+  }
+});
+test('invisible-only chat input is rejected before quota or inference',async()=>{
+  const {env,calls}=envWithAI();let limits=0;env.CHAT_IP_LIMITER.limit=async()=>{limits++;return {success:true}};
+  for(const content of ['\u200b\u2060','\ufeff\u200d',' \n\t']){const response=await worker.fetch(post({...good,messages:[{role:'user',content}]}),env);assert.equal(response.status,400)}
+  assert.equal(limits,0);assert.equal(calls.length,0);
+});

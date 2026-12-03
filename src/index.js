@@ -175,7 +175,8 @@ async function readLimitedBody(request){
 const hasVisibleAnswer=value=>typeof value==="string"&&Boolean(value.normalize("NFKC").replace(/\p{Default_Ignorable_Code_Point}/gu,"").trim());
 function providerFailure(result){
   return [result,result?.response].find(item=>item&&typeof item==="object"&&
-    (item.error||item.success===false||(Array.isArray(item.errors)&&item.errors.length)))||null;
+    (Boolean(item.error)||(item.success!==undefined&&item.success!==true)
+      ||(item.errors!=null&&(!Array.isArray(item.errors)||item.errors.length>0))))||null;
 }
 function rejectProviderFailure(result){
   const failure=providerFailure(result);
@@ -1116,9 +1117,11 @@ export default {
     try{
       const individual=await env.CHAT_IP_LIMITER.limit({key:"ip:"+visitor});
       if(cancelled())return aborted();
+      if(typeof individual?.success!=="boolean")throw new Error("Invalid visitor limiter result");
       if(!individual.success)return codeError("AI_RATE_LIMITED","Слишком много запросов за короткое время.",429);
       const shared=await env.CHAT_GLOBAL_LIMITER.limit({key:"public-chat"});
       if(cancelled())return aborted();
+      if(typeof shared?.success!=="boolean")throw new Error("Invalid shared limiter result");
       if(!shared.success)return codeError("AI_RATE_LIMITED","Слишком много запросов за короткое время.",429);
     }catch{
       if(cancelled())return aborted();

@@ -1,11 +1,11 @@
 {
   "scope": "26 owner-approved directions: 25 completed features and 1 separate repository stabilization audit",
-  "basis": "2026-12-03: CI1093 unit and both new regressions passed; one smoke timed out, split without weakening. Shell dialog focus corrected, targeted JS checks passed; 82% engineering estimate, full CI pending.",
+  "basis": "2026-12-03: CI1094 fully passed; server provider envelopes and rate limiter result validation tightened, targeted checks passed, full new CI pending. 85% engineering estimate.",
   "branch": "main",
   "date": "2026-12-03",
-  "previous": 80,
-  "now": 82,
-  "delta": 2,
+  "previous": 82,
+  "now": 85,
+  "delta": 3,
   "groups": [
     {
       "name": "Чаты",
@@ -43,9 +43,9 @@
       "name": "Стабилизация",
       "count": 1,
       "previous_count": 1,
-      "previous": 80,
-      "now": 82,
-      "delta": 2
+      "previous": 82,
+      "now": 85,
+      "delta": 3
     }
   ],
   "items": [
@@ -53,10 +53,10 @@
       "id": 50,
       "name": "Полная проверка репозитория, ошибки и стабилизация",
       "group": "Стабилизация",
-      "previous": 80,
-      "now": 82,
-      "delta": 2,
-      "summary": "CI №1093: 231/231 unit, 359/360 браузер, обе новые регрессии успешны, один smoke отменён по тайм-ауту. Smoke разделён без ослабления, исправлен фокус диалогов, целевые проверки пройдены. Новый полный CI ожидается.",
+      "previous": 82,
+      "now": 85,
+      "delta": 3,
+      "summary": "CI №1094 успешен: 231/231 unit, 362/362 браузер. Исправлена валидация серверных success/errors и результата обоих ограничителей, целевые проверки пройдены. Новый CI ожидается; аудит продолжается.",
       "status": "in_progress"
     }
   ],
@@ -462,11 +462,11 @@
       }
     }
   ],
-  "overall_previous": 99.23076923076923,
-  "overall_now": 99.3076923076923,
-  "overall_delta": 0.0769230769230802,
+  "overall_previous": 99.3076923076923,
+  "overall_now": 99.42307692307692,
+  "overall_delta": 0.1153846153846132,
   "previous_incomplete_count": 1,
-  "previous_scope_overall": 99.23076923076923,
+  "previous_scope_overall": 99.3076923076923,
   "total_count": 26,
   "added_ids": []
 }

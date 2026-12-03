@@ -2346,3 +2346,46 @@ test('malformed or contradictory reviewer pass reports do not certify a draft on
     if(streaming){assert.match(body,/event: final/);assert.match(body,/event: done/)}
   }
 });
+
+
+test('malformed provider success and errors fields cannot certify JSON or SSE output',async()=>{
+  const invalid=[{success:null},{success:1},{success:'false'},{success:{}},{errors:'provider failure'},{errors:{}},{errors:false},{errors:0}];
+  for(const extra of invalid)for(const nested of [false,true]){
+    const result=nested?{output_text:'Must not be saved',response:{...extra}}:{output_text:'Must not be saved',...extra};
+    const {env,calls}=envWithAI(async()=>result);
+    const json=await worker.fetch(post(good),env);
+    assert.ok(json.status>=400);
+    assert.equal((await json.json()).text,undefined);
+    assert.equal(calls.length,1);
+    const packet=nested?{type:'response.completed',response:{status:'completed',output_text:'Partial answer',...extra}}:{response:'Partial answer',...extra};
+    const {env:streamEnv}=envWithAI(async()=>new ReadableStream({start(c){
+      c.enqueue(new TextEncoder().encode('data: {"response":"Partial answer"}\n\ndata: '+JSON.stringify(packet)+'\n\ndata: [DONE]\n\n'));c.close();
+    }}));
+    const body=await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),streamEnv)).text();
+    assert.match(body,/event: error/);assert.doesNotMatch(body,/event: done/);
+  }
+  for(const extra of [{},{success:true,errors:[]},{success:true,errors:null,error:null}]){
+    const {env}=envWithAI(async()=>({output_text:'Valid answer',...extra}));
+    const response=await worker.fetch(post(good),env);
+    assert.equal(response.status,200);assert.equal((await response.json()).text,'Valid answer');
+    const {env:streamEnv}=envWithAI(async()=>new ReadableStream({start(c){
+      c.enqueue(new TextEncoder().encode('data: '+JSON.stringify({response:'Valid answer',...extra})+'\n\ndata: [DONE]\n\n'));c.close();
+    }}));
+    assert.match(await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),streamEnv)).text(),/event: done/);
+  }
+});
+
+test('invalid Cloudflare limiter results fail closed before using inference',async()=>{
+  for(const invalid of [null,undefined,{}, {success:null},{success:'false'},{success:1},{success:[]},{success:{}}]){
+    for(const which of ['visitor','shared']){
+      const {env,calls}=envWithAI();let sharedCalls=0;
+      env.CHAT_IP_LIMITER.limit=async()=>which==='visitor'?invalid:{success:true};
+      env.CHAT_GLOBAL_LIMITER.limit=async()=>{sharedCalls++;return invalid};
+      const response=await worker.fetch(post(good),env);
+      assert.equal(response.status,503);
+      assert.equal((await response.json()).code,'AI_UNAVAILABLE');
+      assert.equal(calls.length,0);
+      assert.equal(sharedCalls,which==='visitor'?0:1);
+    }
+  }
+});

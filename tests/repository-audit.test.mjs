@@ -79,3 +79,35 @@ test('repository audit reads and structurally checks every tracked file',()=>{
   console.log('Repository audit: '+(files.length-failures.length)+'/'+files.length+' structural checks passed');
   assert.deepEqual(failures,[],'Tracked file audit failures');
 });
+
+
+test('historical progress snapshots retain unique directions and valid recorded arithmetic',()=>{
+  const snapshots=files.filter(path=>/^progress\/.*\.json$/.test(path));
+  assert.ok(snapshots.length>=52,'Historical progress snapshots must not disappear');
+  const near=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<1e-8;
+  for(const path of snapshots){
+    const archive=JSON.parse(readFileSync(resolve(root,path),'utf8'));
+    const items=[...archive.items,...(archive.completed_items||[])];
+    assert.ok(items.length>0,path);
+    assert.equal(new Set(items.map(i=>i.id)).size,items.length,'Duplicate archived direction: '+path);
+    for(const i of items){
+      assert.ok(Number.isInteger(i.id)&&i.id>0&&typeof i.name==='string'&&i.name.trim()&&typeof i.group==='string'&&i.group.trim(),path);
+      assert.ok(Number.isFinite(i.previous)&&Number.isFinite(i.now)&&i.previous>=0&&i.previous<=100&&i.now>=0&&i.now<=100,path+' direction '+i.id);
+      assert.ok(near(i.delta,i.now-i.previous),path+' delta '+i.id);
+    }
+    assert.ok(near(archive.delta,archive.now-archive.previous),path+' overall delta');
+  }
+});
+
+test('green progress assets describe their actual completed direction without executable markup',()=>{
+  const progress=JSON.parse(readFileSync(resolve(root,'ACTIVE_PROGRESS.json'),'utf8'));
+  const expected=new Map(progress.completed_items.map(i=>[i.id===25?'progress/completed-calculator-name.svg':'progress/completed-'+i.id+'-name.svg',i.name]));
+  expected.set('progress/completed-calculator-100.svg','100%');
+  expected.set('progress/completed-calculator-done.svg','Готово');
+  for(const [path,label] of expected){
+    assert.ok(files.includes(path),'Missing progress asset '+path);
+    const svg=readFileSync(resolve(root,path),'utf8');
+    assert.ok(svg.includes(label)&&svg.includes('aria-label=')&&svg.includes('role="img"')&&svg.includes('fill="#16a34a"'),path);
+    assert.doesNotMatch(svg,/<script\b|onload=|href=/i,path);
+  }
+});

@@ -39,9 +39,18 @@ try{
   assert.equal(help.status,200);
   assert.match(help.headers.get('x-robots-tag')||'',/noindex/);
   assert.match(await help.text(),/Помощь/);
-  const missing=await get('/not-a-real-kaz-ai-page-12345');
-  assert.equal(missing.status,404,'Nonexistent routes cannot be a soft-404 homepage');
-  assert.match(await missing.text(),/Страница не найдена/);
+  for(const path of ['/not-a-real-kaz-ai-page-12345','/not-a-real-kaz-ai-parent-12345/missing-page']){
+    const missing=await get(path);
+    assert.equal(missing.status,404,'Nonexistent routes cannot be a soft-404 homepage: '+path);
+    const html=await missing.text();
+    assert.match(html,/Страница не найдена/);
+    for(const target of ['/info.css','/favicon.svg','/']){
+      assert.ok(html.includes('href="'+target+'"'),'Missing root-relative 404 link '+target);
+      assert.equal(new URL(target,missing.url).origin,origin);
+    }
+    assert.doesNotMatch(html,/href="\.\//,'Nested error pages must not resolve links relative to missing paths');
+  }
+  for(const path of ['/info.css','/favicon.svg'])assert.equal((await get(path)).status,200,'404 resource reachable: '+path);
   const robots=await get('/robots.txt');
   assert.equal(robots.status,200);
   const robotsText=await robots.text();

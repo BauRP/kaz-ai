@@ -1,11 +1,11 @@
 {
   "scope": "26 owner-approved directions: 25 completed features and 1 separate repository stabilization audit",
-  "basis": "2026-12-03: CI1084 passed; targeted security and diagnostic hardening, partial client/server semantic audit; 50% engineering estimate.",
+  "basis": "2026-12-03: CI1087 passed; archive and progress asset review plus nested 404 fixes; 65% engineering estimate; semantic review of large modules pending.",
   "branch": "main",
   "date": "2026-12-03",
-  "previous": 42,
-  "now": 50,
-  "delta": 8,
+  "previous": 50,
+  "now": 65,
+  "delta": 15,
   "groups": [
     {
       "name": "Чаты",
@@ -43,9 +43,9 @@
       "name": "Стабилизация",
       "count": 1,
       "previous_count": 1,
-      "previous": 42,
-      "now": 50,
-      "delta": 8
+      "previous": 50,
+      "now": 65,
+      "delta": 15
     }
   ],
   "items": [
@@ -53,10 +53,10 @@
       "id": 50,
       "name": "Полная проверка репозитория, ошибки и стабилизация",
       "group": "Стабилизация",
-      "previous": 42,
-      "now": 50,
-      "delta": 8,
-      "summary": "CI №1084 подтвердил предыдущие исправления. Аудит серверных ограничений и диагностических журналов, клиентской упаковки контекста, локальных настроек, калькулятора, точного графового расчёта и двух live-диагностик. Исправлены утечка произвольных кодов в журнал и ложные успехи диагностики, добавлены регрессии. Новый CI ожидается.",
+      "previous": 50,
+      "now": 65,
+      "delta": 15,
+      "summary": "CI №1087 полностью успешен; все 52 архивных JSON и 27 SVG прогресса содержательно проверены по применимым контрактам. Исправлены ссылки вложенной 404, подпись SVG калькулятора и устаревшие сведения в README/ROADMAP/SEO_AUDIT. Добавлены регрессии; новый CI ожидается. Глубокий аудит крупных модулей и ресурсов продолжается.",
       "status": "in_progress"
     }
   ],
@@ -462,11 +462,11 @@
       }
     }
   ],
-  "overall_previous": 97.76923076923077,
-  "overall_now": 98.07692307692308,
-  "overall_delta": 0.3076923076923077,
+  "overall_previous": 98.07692307692308,
+  "overall_now": 98.65384615384616,
+  "overall_delta": 0.5769230769230769,
   "previous_incomplete_count": 1,
-  "previous_scope_overall": 97.76923076923077,
+  "previous_scope_overall": 98.07692307692308,
   "total_count": 26,
   "added_ids": []
 }

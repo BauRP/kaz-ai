@@ -183,3 +183,14 @@ test('public descriptions distinguish integrated text AI, preview and provider p
   assert.match(privacy,/настройки интерфейса сохраняются локально/);
   assert.match(privacy,/Автономный предпросмотр не отправляет запросы к модели/);
 });
+
+
+test('404 page uses origin-root links at any missing path depth',()=>{
+  const page=file('404.html');
+  for(const target of ['/info.css','/favicon.svg','/']){
+    assert.ok(page.includes('href="'+target+'"'));
+    assert.equal(new URL(target,'https://kazai-check.example.test/missing/nested/path').pathname,target);
+  }
+  assert.doesNotMatch(page,/href="\.\//);
+  assert.match(page,/<meta name="robots" content="noindex,follow">/);
+});

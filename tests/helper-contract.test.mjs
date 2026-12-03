@@ -138,3 +138,23 @@ test('explicit tool-specific edits accept detailed instructions in all 17 langua
     }
   }
 });
+
+test('all localized refinement prefixes use the same recognized syntax and reject punctuation-only input',()=>{
+  const client=readFileSync('public/session.js','utf8'),server=readFileSync('src/index.js','utf8');
+  const ui=client.slice(client.indexOf('  const revisionLocaleOrder='),client.indexOf('  const resultOptions='));
+  const get=(source,end)=>new Function(source.slice(source.indexOf('function isProgrammingHelper(question)'),source.indexOf(end))+'\n'+ui+'\nreturn {revisionLocaleOrder,toolRevisionPrefix,emptyToolRevision,isHelperRevision};')();
+  const c=get(client,'function buildRequestHistory(messages'),s=get(server,'function auditKind(input)');
+  assert.equal(c.revisionLocaleOrder.length,17);
+  for(const kind of ['translation','programming','document'])for(const locale of c.revisionLocaleOrder){
+    const prefix=c.toolRevisionPrefix(kind,locale);
+    assert.ok(prefix.endsWith(':'));
+    assert.equal(prefix,s.toolRevisionPrefix(kind,locale));
+    for(const empty of ['', ' ', '...','？','\u200b']){
+      assert.equal(c.emptyToolRevision(prefix+empty),true,prefix+empty);
+      assert.equal(c.emptyToolRevision(prefix.replace(':','：')+empty),true,prefix+empty);
+    }
+    assert.equal(c.emptyToolRevision(prefix+' Keep values'),false);
+    assert.equal(c.isHelperRevision(prefix+' Keep values',kind),true);
+    assert.equal(s.isHelperRevision(prefix+' Keep values',kind),true);
+  }
+});

@@ -2360,21 +2360,21 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   // Match the same bounded conversation the Worker receives. Store the result mode
   // with each answer so reopening the chat never reclassifies old content.
   const resultFormat=history=>resolveHelperMode(history)||"normal";
-  // Explicit follow-ups use the existing Worker classifier, not a new mode.
-  const toolRevisionPrefixes={
-    translation:{ru:"Исправь перевод:",kk:"Аударманы түзет:",en:"Revise the translation:"},
-    programming:{ru:"Исправь код:",kk:"Кодты түзет:",en:"Fix the code:"},
-    document:{ru:"Исправь документ:",kk:"Құжатты түзет:",en:"Revise the document:"}
-  };
-  function toolRevisionPrefix(kind){
-    const choices=Object.hasOwn(toolRevisionPrefixes,kind)?toolRevisionPrefixes[kind]:null;
-    return choices?(choices[window.KazI18n?.language]||choices.en):"";
+  // The same 17-language table supplies UI prefixes and classification.
+  const revisionLocaleOrder=["en","ru","kk","pt","es","fr","ar","zh","ko","ja","de","it","tr","pl","hi","vi","id"];
+  function toolRevisionPrefix(kind,locale=window.KazI18n?.language){
+    if(!Object.hasOwn(explicitPrefixes,kind))return "";
+    const index=revisionLocaleOrder.indexOf(locale);
+    const prefix=explicitPrefixes[kind][index<0?0:index];
+    return prefix[0].toUpperCase()+prefix.slice(1)+":";
   }
   function emptyToolRevision(value){
-    const text=value.normalize("NFC").trim().toLowerCase();
-    return Object.values(toolRevisionPrefixes).some(group=>Object.values(group).some(prefix=>{
-      const key=prefix.toLowerCase();return text.startsWith(key)&&!hasVisibleName(text.slice(key.length));
-    }));
+    const text=value.normalize("NFC").trim().replace(/\s+/gu," ").toLowerCase();
+    const colon=text.search(/[:：]/u);
+    if(colon<0)return false;
+    const prefix=text.slice(0,colon).trim();
+    return Object.values(explicitPrefixes).some(group=>group.includes(prefix))
+      &&!/[\p{L}\p{N}\p{S}]/u.test(text.slice(colon+1));
   }
 
   const resultOptions=(kind,chat)=>({literal:kind==="translation",preserveLines:kind==="document",
@@ -2540,14 +2540,22 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(effort){const label=uiText("Выбранный уровень рассуждения")+": "+uiText(effort.name);stop.setAttribute("aria-description",label);stop.title=label}
       else{stop.removeAttribute("aria-description");stop.removeAttribute("data-effort");stop.removeAttribute("title")}
     }
+    const nextEffort=uiText("Выбранный уровень рассуждения")+": "+uiText(REASONS[state.reason].name);
     const retry=$("#sessionRetry");
-    if(retry){retry.disabled=Boolean(abort)||composerComposing;retry.title=abort?uiText("Дождитесь завершения текущего запроса."):""}
+    if(retry){
+      retry.disabled=Boolean(abort)||composerComposing;
+      retry.title=abort?uiText("Дождитесь завершения текущего запроса."):nextEffort;
+      if(retry.disabled)retry.removeAttribute("aria-description");
+      else retry.setAttribute("aria-description",nextEffort);
+    }
     for(const control of document.querySelectorAll('#chatMessages [data-session="refine-tool-answer"]'))control.disabled=Boolean(abort)||composerComposing;
     for(const control of document.querySelectorAll('#chatMessages [data-session="retry-answer"]')){
       const eligible=control.dataset.retryEligible==="true";
       control.disabled=Boolean(abort)||composerComposing||!eligible;
       control.title=!eligible?uiText("Повторить можно только последний ответ.")
-        :abort?uiText("Дождитесь завершения текущего запроса."):"";
+        :abort?uiText("Дождитесь завершения текущего запроса."):control.disabled?"":nextEffort;
+      if(control.disabled)control.removeAttribute("aria-description");
+      else control.setAttribute("aria-description",nextEffort);
     }
   }
   function refreshComposerValidation(){
@@ -2658,7 +2666,12 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(dialog?.contains(focus)){
         const area=dialog.getBoundingClientRect(),control=focus.getBoundingClientRect();
         if(control.top<area.top+8)dialog.scrollTop+=control.top-area.top-8;
-        else if(control.bottom>area.bottom-8)dialog.scrollTop+=Math.min(control.bottom-area.bottom+8,Math.max(0,control.top-area.top-8));
+        else if(control.bottom>area.bottom-8){
+          const available=area.height-16;
+          dialog.scrollTop+=control.height>available
+            ?Math.max(0,control.top-area.top-8)
+            :control.bottom-area.bottom+8;
+        }
       }
     }
     else{overlay.style.removeProperty("--kaz-keyboard-top");overlay.style.removeProperty("--kaz-keyboard-height")}
@@ -3277,6 +3290,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         retry.disabled=!canRetry||Boolean(abort)||composerComposing;
         if(!canRetry)retry.title=uiText("Повторить можно только последний ответ.");
         else if(abort)retry.title=uiText("Дождитесь завершения текущего запроса.");
+        else if(!retry.disabled){
+          const label=uiText("Выбранный уровень рассуждения")+": "+uiText(REASONS[state.reason].name);
+          retry.title=label;retry.setAttribute("aria-description",label);
+        }
         actions.append(retry);
         if(canRetry&&toolRevisionPrefix(message.resultFormat)){
           const refine=button(uiText("Уточнить результат"),"refine-tool-answer",message.id);
@@ -3610,6 +3627,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       return revisionLanguages.has(language)||Object.hasOwn(russianCases,language);
     });
   }
+  const explicitPrefixes={"translation":["revise the translation","исправь перевод","аударманы түзет","revise a tradução","corrige la traducción","corrige la traduction","صحح الترجمة","修改译文","번역을 수정해","翻訳を修正して","korrigiere die übersetzung","correggi la traduzione","çeviriyi düzelt","popraw tłumaczenie","अनुवाद सुधारो","sửa bản dịch","perbaiki terjemahan"],"programming":["fix the code","исправь код","кодты түзет","corrija o código","corrige el código","corrige le code","صحح الكود","修正代码","코드를 수정해","コードを修正して","korrigiere den code","correggi il codice","kodu düzelt","popraw kod","कोड सुधारो","sửa mã","perbaiki kode"],"document":["revise the document","исправь документ","құжатты түзет","revise o documento","corrige el documento","corrige le document","صحح المستند","修改文档","문서를 수정해","文書を修正して","überarbeite das dokument","correggi il documento","belgeyi düzelt","popraw dokument","दस्तावेज़ सुधारो","sửa tài liệu","perbaiki dokumen"]};
   function isHelperRevision(question,kind){
     const q=String(question||"").normalize("NFC").trim().replace(/\s+/gu," ").replace(/[.!?。؟！।]+$/u,"").toLowerCase();
     if(/^(?:make (?:it|the answer) (?:shorter|longer|clearer)|shorten it|rewrite it|revise it|сделай (?:его |это |ответ )?(?:короче|длиннее|понятнее)|сократи (?:его|ответ|текст)|перепиши (?:его|это|ответ)|қысқарт|қысқаша жаз|қайта жаз)$/u.test(q))return true;
@@ -3668,7 +3686,6 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     };
     // Explicit tool-specific edit followed by a colon and actual instructions.
   // Keep the original result and constraints, but never revive an abandoned tool.
-  const explicitPrefixes={"translation":["revise the translation","исправь перевод","аударманы түзет","revise a tradução","corrige la traducción","corrige la traduction","صحح الترجمة","修改译文","번역을 수정해","翻訳を修正して","korrigiere die übersetzung","correggi la traduzione","çeviriyi düzelt","popraw tłumaczenie","अनुवाद सुधारो","sửa bản dịch","perbaiki terjemahan"],"programming":["fix the code","исправь код","кодты түзет","corrija o código","corrige el código","corrige le code","صحح الكود","修正代码","코드를 수정해","コードを修正して","korrigiere den code","correggi il codice","kodu düzelt","popraw kod","कोड सुधारो","sửa mã","perbaiki kode"],"document":["revise the document","исправь документ","құжатты түзет","revise o documento","corrige el documento","corrige le document","صحح المستند","修改文档","문서를 수정해","文書を修正して","überarbeite das dokument","correggi il documento","belgeyi düzelt","popraw dokument","दस्तावेज़ सुधारो","sửa tài liệu","perbaiki dokumen"]};
   const colon=q.search(/[:：]/u);
   if(colon>0&&(explicitPrefixes[kind]||[]).includes(q.slice(0,colon).trim())&&/[\p{L}\p{N}\p{S}]/u.test(q.slice(colon+1)))return true;
   return Boolean(patterns[kind]?.test(q));
@@ -5366,7 +5383,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   window.KazSession={usageSnapshot:()=>({requestsAttempted,requestsSucceeded,requestsFailed,requestsStopped}),snapshot:()=>({
     threads:threads.map(c=>({id:c.id,title:c.title,messages:c.messages.length,pinned:c.pinned,temporary:c.temporary,projectId:c.projectId})),
     projects:projects.map(p=>({id:p.id,name:p.name})),active:current,draftCount:drafts.size
-  }),compute,sendMessage,captureTextLayout,refreshTextLayout,preserveSidebarReading,refreshRequestBudget:()=>refreshSessionDialog(),refreshLocale:()=>{
+  }),compute,sendMessage,captureTextLayout,refreshTextLayout,preserveSidebarReading,refreshRequestBudget:()=>{refreshSessionDialog();refreshRetryControls()},refreshLocale:()=>{
     renderHistory();
     renderSessionProjects();
     // The Stop/Retry and temporary-chat controls are created after the

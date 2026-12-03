@@ -362,6 +362,7 @@ function helperLanguageRevision(q,kind){
     return revisionLanguages.has(language)||Object.hasOwn(russianCases,language);
   });
 }
+const explicitPrefixes={"translation":["revise the translation","исправь перевод","аударманы түзет","revise a tradução","corrige la traducción","corrige la traduction","صحح الترجمة","修改译文","번역을 수정해","翻訳を修正して","korrigiere die übersetzung","correggi la traduzione","çeviriyi düzelt","popraw tłumaczenie","अनुवाद सुधारो","sửa bản dịch","perbaiki terjemahan"],"programming":["fix the code","исправь код","кодты түзет","corrija o código","corrige el código","corrige le code","صحح الكود","修正代码","코드를 수정해","コードを修正して","korrigiere den code","correggi il codice","kodu düzelt","popraw kod","कोड सुधारो","sửa mã","perbaiki kode"],"document":["revise the document","исправь документ","құжатты түзет","revise o documento","corrige el documento","corrige le document","صحح المستند","修改文档","문서를 수정해","文書を修正して","überarbeite das dokument","correggi il documento","belgeyi düzelt","popraw dokument","दस्तावेज़ सुधारो","sửa tài liệu","perbaiki dokumen"]};
 function isHelperRevision(question,kind){
   const q=String(question||"").normalize("NFC").trim().replace(/\s+/gu," ").replace(/[.!?。؟！।]+$/u,"").toLowerCase();
   if(/^(?:make (?:it|the answer) (?:shorter|longer|clearer)|shorten it|rewrite it|revise it|сделай (?:его |это |ответ )?(?:короче|длиннее|понятнее)|сократи (?:его|ответ|текст)|перепиши (?:его|это|ответ)|қысқарт|қысқаша жаз|қайта жаз)$/u.test(q))return true;
@@ -420,7 +421,6 @@ function isHelperRevision(question,kind){
   };
   // Explicit tool-specific edit followed by a colon and actual instructions.
   // Keep the original result and constraints, but never revive an abandoned tool.
-  const explicitPrefixes={"translation":["revise the translation","исправь перевод","аударманы түзет","revise a tradução","corrige la traducción","corrige la traduction","صحح الترجمة","修改译文","번역을 수정해","翻訳を修正して","korrigiere die übersetzung","correggi la traduzione","çeviriyi düzelt","popraw tłumaczenie","अनुवाद सुधारो","sửa bản dịch","perbaiki terjemahan"],"programming":["fix the code","исправь код","кодты түзет","corrija o código","corrige el código","corrige le code","صحح الكود","修正代码","코드를 수정해","コードを修正して","korrigiere den code","correggi il codice","kodu düzelt","popraw kod","कोड सुधारो","sửa mã","perbaiki kode"],"document":["revise the document","исправь документ","құжатты түзет","revise o documento","corrige el documento","corrige le document","صحح المستند","修改文档","문서를 수정해","文書を修正して","überarbeite das dokument","correggi il documento","belgeyi düzelt","popraw dokument","दस्तावेज़ सुधारो","sửa tài liệu","perbaiki dokumen"]};
   const colon=q.search(/[:：]/u);
   if(colon>0&&(explicitPrefixes[kind]||[]).includes(q.slice(0,colon).trim())&&/[\p{L}\p{N}\p{S}]/u.test(q.slice(colon+1)))return true;
   return Boolean(patterns[kind]?.test(q));

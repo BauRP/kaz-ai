@@ -1,11 +1,11 @@
 {
   "scope": "25 directions total: 5 active and 20 completed; same active cohort.",
-  "basis": "2026-12-03: CI 1075 unit 217/217, browser 349/350 with one broad test timeout. Explicit result refinement and keyboard focus handling; new CI pending.",
+  "basis": "2026-12-03: CI 1076 green, 217 unit/API and 352 browser, build/HTTP. Localized refinement grammar, next-retry effort and keyboard focus improved; next CI pending.",
   "branch": "main",
   "date": "2026-12-03",
-  "previous": 77.67999999999999,
-  "now": 78.97999999999999,
-  "delta": 1.2999999999999972,
+  "previous": 78.97999999999999,
+  "now": 80.22,
+  "delta": 1.240000000000009,
   "groups": [
     {
       "name": "Чаты",
@@ -18,9 +18,9 @@
     {
       "name": "Интеллект",
       "count": 4,
-      "previous": 77.2875,
-      "now": 78.7875,
-      "delta": 1.5,
+      "previous": 78.7875,
+      "now": 80.2125,
+      "delta": 1.4250000000000114,
       "previous_count": 4
     },
     {
@@ -34,8 +34,8 @@
     {
       "name": "Экран",
       "count": 1,
-      "previous": 79.25,
-      "now": 79.75,
+      "previous": 79.75,
+      "now": 80.25,
       "delta": 0.5,
       "previous_count": 1
     }
@@ -46,49 +46,49 @@
       "name": "Уровни рассуждения",
       "group": "Интеллект",
       "previous": 80.65,
-      "now": 80.65,
-      "delta": 0,
-      "summary": "Бюджет подготовленного запроса показывает выбранный уровень рассуждения, синхронно с настройкой и языком.",
+      "now": 81.85,
+      "delta": 1.1999999999999886,
+      "summary": "Перед повтором виден выбранный уровень, метаданные обновляются при смене настройки и языка; прежний ответ сохраняет исходный уровень.",
       "status": "in_progress"
     },
     {
       "id": 22,
       "name": "Переводчик с ИИ",
       "group": "Интеллект",
-      "previous": 75.4,
-      "now": 77.4,
-      "delta": 2,
-      "summary": "Явное уточнение последнего готового перевода с защитой черновика и блокировкой пустой инструкции.",
+      "previous": 77.4,
+      "now": 78.9,
+      "delta": 1.5,
+      "summary": "Уточнение перевода на всех 17 языках, единый словарь с сервером и запрет пустой инструкции с пунктуацией.",
       "status": "in_progress"
     },
     {
       "id": 23,
       "name": "Программирование с ИИ",
       "group": "Интеллект",
-      "previous": 78.1,
-      "now": 80.1,
-      "delta": 2,
-      "summary": "Явное уточнение последнего готового кода с сохранением полного контекста и без автоматической отправки.",
+      "previous": 80.1,
+      "now": 81.6,
+      "delta": 1.5,
+      "summary": "Уточнение кода на всех 17 языках, единый классификатор и защита от отправки пустых правок.",
       "status": "in_progress"
     },
     {
       "id": 24,
       "name": "Подготовка документов",
       "group": "Интеллект",
-      "previous": 75,
-      "now": 77,
-      "delta": 2,
-      "summary": "Явное уточнение последнего готового документа с защитой черновика и сохранением контекста.",
+      "previous": 77,
+      "now": 78.5,
+      "delta": 1.5,
+      "summary": "Уточнение документов на всех 17 языках с сохранением режима и блокировкой пустых правок.",
       "status": "in_progress"
     },
     {
       "id": 48,
       "name": "Расширение экрана",
       "group": "Экран",
-      "previous": 79.25,
-      "now": 79.75,
+      "previous": 79.75,
+      "now": 80.25,
       "delta": 0.5,
-      "summary": "При переходе фокуса внутри текстового диалога с открытой клавиатурой видимая область обновляется.",
+      "summary": "Фокус в клавиатурной области прокручивается с учётом высоты элемента: короткие поля видны целиком, высокий редактор сохраняет начало.",
       "status": "in_progress"
     }
   ],
@@ -414,11 +414,11 @@
       }
     }
   ],
-  "overall_previous": 95.536,
-  "overall_now": 95.796,
-  "overall_delta": 0.2600000000000051,
+  "overall_previous": 95.796,
+  "overall_now": 96.044,
+  "overall_delta": 0.24799999999999045,
   "previous_incomplete_count": 5,
-  "previous_scope_overall": 95.536,
+  "previous_scope_overall": 95.796,
   "total_count": 25,
   "added_ids": []
 }

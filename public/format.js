@@ -353,6 +353,8 @@
   }
   function render(value,options={}){
     const result=node("div","rich-answer"),input=String(value??"");
+    if(options.literal)result.classList.add("answer-translation");
+    else if(options.preserveLines)result.classList.add("answer-document");
     if(options.literal||input.length>240000){result.classList.add("answer-plain-fallback");result.textContent=input;return result}
     try{blocks(result,input,0,{...options,codeIndex:0})}catch{result.classList.add("answer-plain-fallback");result.replaceChildren(document.createTextNode(input))}
     return result;

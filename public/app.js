@@ -360,6 +360,15 @@ document.addEventListener("keydown",event=>{
   // Escape confirms or cancels a character in many Kazakh/Asian input methods.
   // Do not close a feature dialog or menu while text composition is active.
   if(event.isComposing||event.keyCode===229)return;
+  const reasonMenu=$("#reasonMenu");
+  if(!reasonMenu.hidden&&reasonMenu.contains(document.activeElement)&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&["ArrowUp","ArrowDown","Home","End"].includes(event.key)){
+    const options=Array.from(reasonMenu.querySelectorAll("button:not([disabled])")).filter(el=>!el.hidden&&el.getClientRects().length);
+    const index=options.indexOf(document.activeElement);
+    if(index>=0&&options.length){
+      const next=event.key==="Home"?0:event.key==="End"?options.length-1:(index+(event.key==="ArrowUp"?-1:1)+options.length)%options.length;
+      event.preventDefault();options[next].focus({preventScroll:true});return;
+    }
+  }
   if(event.key==="Escape"){
     if(!$("#googleOverlay").hidden){closeGoogle();return}
     if(!$("#modalOverlay").hidden){closeModal();return}

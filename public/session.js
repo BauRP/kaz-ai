@@ -78,7 +78,7 @@
     // Copying is local but must still belong to the visible conversation.
     canCopy:()=>state.screen==="chat"&&selected()===chat});
   function codeExtension(language){
-    const extensions={javascript:"js",js:"js",typescript:"ts",ts:"ts",python:"py",py:"py",java:"java",kotlin:"kt",kt:"kt",c:"c",cpp:"cpp","c++":"cpp",csharp:"cs","c#":"cs",cs:"cs",go:"go",rust:"rs",rs:"rs",sql:"sql",json:"json",yaml:"yaml",yml:"yaml",xml:"xml",html:"html",css:"css",bash:"sh",sh:"sh",shell:"sh",markdown:"md",md:"md",text:"txt",plaintext:"txt",jsx:"jsx",tsx:"tsx",mjs:"mjs",cjs:"cjs",swift:"swift",ruby:"rb",rb:"rb",php:"php",dart:"dart",lua:"lua",r:"r",racket:"rkt",scala:"scala",groovy:"groovy",gradle:"gradle",toml:"toml",ini:"ini",powershell:"ps1",ps1:"ps1",bat:"bat",batch:"bat",vue:"vue",svelte:"svelte",scss:"scss",sass:"sass",less:"less",dockerfile:"dockerfile",makefile:"mk",latex:"tex",tex:"tex",csv:"csv",tsv:"tsv",diff:"diff",patch:"patch"};
+    const extensions={javascript:"js",js:"js",typescript:"ts",ts:"ts",python:"py",py:"py",java:"java",kotlin:"kt",kt:"kt",c:"c",cpp:"cpp","c++":"cpp",csharp:"cs","c#":"cs",cs:"cs",fsharp:"fs","f#":"fs",fs:"fs",fsx:"fsx",vb:"vb",go:"go",rust:"rs",rs:"rs",sql:"sql",json:"json",yaml:"yaml",yml:"yaml",xml:"xml",html:"html",css:"css",bash:"sh",sh:"sh",shell:"sh",markdown:"md",md:"md",text:"txt",plaintext:"txt",jsx:"jsx",tsx:"tsx",mjs:"mjs",cjs:"cjs",swift:"swift",ruby:"rb",rb:"rb",php:"php",dart:"dart",lua:"lua",r:"r",racket:"rkt",scala:"scala",groovy:"groovy",gradle:"gradle",toml:"toml",ini:"ini",powershell:"ps1",ps1:"ps1",bat:"bat",batch:"bat",vue:"vue",svelte:"svelte",scss:"scss",sass:"sass",less:"less",dockerfile:"dockerfile",makefile:"mk",latex:"tex",tex:"tex",csv:"csv",tsv:"tsv",diff:"diff",patch:"patch",rst:"rst",properties:"properties",srt:"srt",vtt:"vtt",log:"log"};
     const key=String(language||"").toLowerCase();
     return Object.hasOwn(extensions,key)?extensions[key]:"txt";
   }
@@ -2556,7 +2556,7 @@
       });
       refreshDraftConflict();
       const picker=make("input","session-helper-file");picker.type="file";picker.hidden=true;
-      picker.accept="text/*,.txt,.md,.csv,.json,.xml,.html,.css,.js,.ts,.py,.java,.kt,.c,.cpp,.h,.hpp,.rs,.go,.sql,.sh,.yaml,.yml,.log,.jsx,.tsx,.mjs,.cjs,.swift,.rb,.php,.dart,.lua,.r,.rkt,.scala,.groovy,.gradle,.toml,.ini,.ps1,.bat,.vue,.svelte,.scss,.sass,.less,.dockerfile,.mk,.tex,.tsv,.diff,.patch,.rst,.properties,.srt,.vtt";
+      picker.accept="text/*,.txt,.md,.csv,.json,.xml,.html,.css,.js,.ts,.py,.java,.kt,.c,.cpp,.h,.hpp,.cs,.fs,.fsx,.vb,.rs,.go,.sql,.sh,.yaml,.yml,.log,.jsx,.tsx,.mjs,.cjs,.swift,.rb,.php,.dart,.lua,.r,.rkt,.scala,.groovy,.gradle,.toml,.ini,.ps1,.bat,.vue,.svelte,.scss,.sass,.less,.dockerfile,.mk,.tex,.tsv,.diff,.patch,.rst,.properties,.srt,.vtt";
       const importButton=make("button","session-button",uiText("Загрузить текстовый файл"));importButton.type="button";
       picker.setAttribute("aria-label",uiText("Загрузить текстовый файл"));
       importButton.title=uiText("Можно перетащить или вставить текстовый файл из буфера обмена.");
@@ -2840,8 +2840,8 @@
     }
     // Ratings are complete within the local-tab scope, not model feedback.
     // Stop is complete within the local cancellation/late-response contract; provider computation is not guaranteed to stop.
-    const working=new Set([1,2,3,4,5,6,7,10,13,25,40,41,42,43,44,45]);
-    const partial=new Set([9,15,16,22,23,24]);
+    const working=new Set([1,2,3,4,5,6,7,9,10,13,15,25,40,41,42,43,44,45]);
+    const partial=new Set([16,22,23,24]);
     for(const card of document.querySelectorAll("#toolGroups [data-feature^='tool-']")){
       const id=Number(card.dataset.feature.slice(5));
       const status=card.querySelector("small");

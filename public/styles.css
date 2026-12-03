@@ -1011,3 +1011,15 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .font-small .session-dialog .session-name-error,.font-small .session-dialog .session-length-count{font-size:12px}
 .rich-answer .answer-math-block{min-width:0;max-width:100%;overscroll-behavior-x:contain}
 .rich-answer .answer-table-scroll,.rich-answer .answer-code-block pre{overscroll-behavior-x:contain}
+
+/* Scale existing controls with the text preference; keep physical placement. */
+.font-small .session-dialog .session-button,.font-small .session-dialog .session-primary,.font-small .session-dialog .session-danger-button,.font-small .reason-option b,.font-small .reason-trigger{font-size:12px}
+.font-large .session-dialog .session-button,.font-large .session-dialog .session-primary,.font-large .session-dialog .session-danger-button,.font-large .reason-option b,.font-large .reason-trigger{font-size:15px}
+.font-large .reason-option small{font-size:13px}
+.font-small .session-dialog h2{font-size:clamp(16px,3.8vh,19px)}
+.font-large .session-dialog h2{font-size:clamp(18px,4.4vh,23px)}
+.session-dialog-body{min-width:0}
+.session-dialog-body button,.reason-option>span:first-child{min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.session-dialog-body textarea{max-width:100%}
+.rich-answer.answer-translation{white-space:pre-wrap;unicode-bidi:plaintext;tab-size:4}
+.rich-answer.answer-document .answer-paragraph{white-space:pre-wrap;tab-size:4}

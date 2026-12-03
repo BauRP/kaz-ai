@@ -1038,6 +1038,18 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .rich-answer .answer-math-block{min-width:0;max-width:100%;overscroll-behavior-x:contain}
 .rich-answer .answer-table-scroll,.rich-answer .answer-code-block pre{overscroll-behavior-x:contain}
 
+/* Scale existing controls with the text preference; keep physical placement. */
+.font-small .session-dialog .session-button,.font-small .session-dialog .session-primary,.font-small .session-dialog .session-danger-button,.font-small .reason-option b,.font-small .reason-trigger{font-size:12px}
+.font-large .session-dialog .session-button,.font-large .session-dialog .session-primary,.font-large .session-dialog .session-danger-button,.font-large .reason-option b,.font-large .reason-trigger{font-size:15px}
+.font-large .reason-option small{font-size:13px}
+.font-small .session-dialog h2{font-size:clamp(16px,3.8vh,19px)}
+.font-large .session-dialog h2{font-size:clamp(18px,4.4vh,23px)}
+.session-dialog-body{min-width:0}
+.session-dialog-body button,.reason-option>span:first-child{min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.session-dialog-body textarea{max-width:100%}
+.rich-answer.answer-translation{white-space:pre-wrap;unicode-bidi:plaintext;tab-size:4}
+.rich-answer.answer-document .answer-paragraph{white-space:pre-wrap;tab-size:4}
+
 </style>
   
   
@@ -1668,6 +1680,15 @@ document.addEventListener("keydown",event=>{
   // Escape confirms or cancels a character in many Kazakh/Asian input methods.
   // Do not close a feature dialog or menu while text composition is active.
   if(event.isComposing||event.keyCode===229)return;
+  const reasonMenu=$("#reasonMenu");
+  if(!reasonMenu.hidden&&reasonMenu.contains(document.activeElement)&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&["ArrowUp","ArrowDown","Home","End"].includes(event.key)){
+    const options=Array.from(reasonMenu.querySelectorAll("button:not([disabled])")).filter(el=>!el.hidden&&el.getClientRects().length);
+    const index=options.indexOf(document.activeElement);
+    if(index>=0&&options.length){
+      const next=event.key==="Home"?0:event.key==="End"?options.length-1:(index+(event.key==="ArrowUp"?-1:1)+options.length)%options.length;
+      event.preventDefault();options[next].focus({preventScroll:true});return;
+    }
+  }
   if(event.key==="Escape"){
     if(!$("#googleOverlay").hidden){closeGoogle();return}
     if(!$("#modalOverlay").hidden){closeModal();return}
@@ -2076,6 +2097,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   }
   function render(value,options={}){
     const result=node("div","rich-answer"),input=String(value??"");
+    if(options.literal)result.classList.add("answer-translation");
+    else if(options.preserveLines)result.classList.add("answer-document");
     if(options.literal||input.length>240000){result.classList.add("answer-plain-fallback");result.textContent=input;return result}
     try{blocks(result,input,0,{...options,codeIndex:0})}catch{result.classList.add("answer-plain-fallback");result.replaceChildren(document.createTextNode(input))}
     return result;
@@ -2281,7 +2304,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     // Copying is local but must still belong to the visible conversation.
     canCopy:()=>state.screen==="chat"&&selected()===chat});
   function codeExtension(language){
-    const extensions={javascript:"js",js:"js",typescript:"ts",ts:"ts",python:"py",py:"py",java:"java",kotlin:"kt",kt:"kt",c:"c",cpp:"cpp","c++":"cpp",csharp:"cs","c#":"cs",cs:"cs",go:"go",rust:"rs",rs:"rs",sql:"sql",json:"json",yaml:"yaml",yml:"yaml",xml:"xml",html:"html",css:"css",bash:"sh",sh:"sh",shell:"sh",markdown:"md",md:"md",text:"txt",plaintext:"txt",jsx:"jsx",tsx:"tsx",mjs:"mjs",cjs:"cjs",swift:"swift",ruby:"rb",rb:"rb",php:"php",dart:"dart",lua:"lua",r:"r",racket:"rkt",scala:"scala",groovy:"groovy",gradle:"gradle",toml:"toml",ini:"ini",powershell:"ps1",ps1:"ps1",bat:"bat",batch:"bat",vue:"vue",svelte:"svelte",scss:"scss",sass:"sass",less:"less",dockerfile:"dockerfile",makefile:"mk",latex:"tex",tex:"tex",csv:"csv",tsv:"tsv",diff:"diff",patch:"patch"};
+    const extensions={javascript:"js",js:"js",typescript:"ts",ts:"ts",python:"py",py:"py",java:"java",kotlin:"kt",kt:"kt",c:"c",cpp:"cpp","c++":"cpp",csharp:"cs","c#":"cs",cs:"cs",fsharp:"fs","f#":"fs",fs:"fs",fsx:"fsx",vb:"vb",go:"go",rust:"rs",rs:"rs",sql:"sql",json:"json",yaml:"yaml",yml:"yaml",xml:"xml",html:"html",css:"css",bash:"sh",sh:"sh",shell:"sh",markdown:"md",md:"md",text:"txt",plaintext:"txt",jsx:"jsx",tsx:"tsx",mjs:"mjs",cjs:"cjs",swift:"swift",ruby:"rb",rb:"rb",php:"php",dart:"dart",lua:"lua",r:"r",racket:"rkt",scala:"scala",groovy:"groovy",gradle:"gradle",toml:"toml",ini:"ini",powershell:"ps1",ps1:"ps1",bat:"bat",batch:"bat",vue:"vue",svelte:"svelte",scss:"scss",sass:"sass",less:"less",dockerfile:"dockerfile",makefile:"mk",latex:"tex",tex:"tex",csv:"csv",tsv:"tsv",diff:"diff",patch:"patch",rst:"rst",properties:"properties",srt:"srt",vtt:"vtt",log:"log"};
     const key=String(language||"").toLowerCase();
     return Object.hasOwn(extensions,key)?extensions[key]:"txt";
   }
@@ -4759,7 +4782,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       });
       refreshDraftConflict();
       const picker=make("input","session-helper-file");picker.type="file";picker.hidden=true;
-      picker.accept="text/*,.txt,.md,.csv,.json,.xml,.html,.css,.js,.ts,.py,.java,.kt,.c,.cpp,.h,.hpp,.rs,.go,.sql,.sh,.yaml,.yml,.log,.jsx,.tsx,.mjs,.cjs,.swift,.rb,.php,.dart,.lua,.r,.rkt,.scala,.groovy,.gradle,.toml,.ini,.ps1,.bat,.vue,.svelte,.scss,.sass,.less,.dockerfile,.mk,.tex,.tsv,.diff,.patch,.rst,.properties,.srt,.vtt";
+      picker.accept="text/*,.txt,.md,.csv,.json,.xml,.html,.css,.js,.ts,.py,.java,.kt,.c,.cpp,.h,.hpp,.cs,.fs,.fsx,.vb,.rs,.go,.sql,.sh,.yaml,.yml,.log,.jsx,.tsx,.mjs,.cjs,.swift,.rb,.php,.dart,.lua,.r,.rkt,.scala,.groovy,.gradle,.toml,.ini,.ps1,.bat,.vue,.svelte,.scss,.sass,.less,.dockerfile,.mk,.tex,.tsv,.diff,.patch,.rst,.properties,.srt,.vtt";
       const importButton=make("button","session-button",uiText("Загрузить текстовый файл"));importButton.type="button";
       picker.setAttribute("aria-label",uiText("Загрузить текстовый файл"));
       importButton.title=uiText("Можно перетащить или вставить текстовый файл из буфера обмена.");
@@ -5043,8 +5066,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     }
     // Ratings are complete within the local-tab scope, not model feedback.
     // Stop is complete within the local cancellation/late-response contract; provider computation is not guaranteed to stop.
-    const working=new Set([1,2,3,4,5,6,7,10,13,25,40,41,42,43,44,45]);
-    const partial=new Set([9,15,16,22,23,24]);
+    const working=new Set([1,2,3,4,5,6,7,9,10,13,15,25,40,41,42,43,44,45]);
+    const partial=new Set([16,22,23,24]);
     for(const card of document.querySelectorAll("#toolGroups [data-feature^='tool-']")){
       const id=Number(card.dataset.feature.slice(5));
       const status=card.querySelector("small");

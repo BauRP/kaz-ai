@@ -5132,6 +5132,16 @@ test('the chat composer stays in the keyboard visual viewport and preserves the 
     await page.evaluate(()=>{Object.assign(window.__composerViewport,{height:220,offsetTop:0});window.__composerViewport.dispatchEvent(new Event('resize'))});
     await page.waitForFunction(()=>document.querySelector('.app-shell').style.getPropertyValue('--kaz-composer-viewport-height')==='220px');
     assert.equal(await field.inputValue(),draft);
+    for(const [trigger,id] of [['#reasonToggle','#reasonMenu'],['#attachToggle','#attachMenu']]){
+      await page.locator(trigger).click();
+      const menu=page.locator(id);
+      const bounds=await menu.boundingBox();
+      assert.ok(bounds&&bounds.height>0&&bounds.y>=-1&&bounds.y+bounds.height<=221,JSON.stringify(bounds));
+      assert.equal(await menu.evaluate(el=>getComputedStyle(el).overflowY),'auto');
+      assert.equal(await field.inputValue(),draft);
+      await page.locator(trigger).click();
+      await field.focus();
+    }
     await page.setViewportSize({width:390,height:844});
     await page.evaluate(()=>{window.__composerViewport.scale=1.5;window.__composerViewport.dispatchEvent(new Event('resize'))});
     assert.equal(await page.locator('.app-shell').evaluate(el=>el.classList.contains('is-composer-keyboard-viewport')),false);

@@ -1,11 +1,11 @@
 {
   "scope": "25 directions total: 1 active and 24 completed; changed active cohort.",
-  "basis": "2026-12-03: CI 1079 green; agreed text-tool scopes complete. Catalog synchronized, end-to-end import/refinement/export regression extended; shared dialog keyboard viewport and composer menu sizing; next CI pending.",
+  "basis": "2026-12-03: actual composer popover fit in short/keyboard viewport, fixed stale KK assertion; final CI pending; engineering estimate.",
   "branch": "main",
   "date": "2026-12-03",
-  "previous": 82.8125,
-  "now": 94,
-  "delta": 11.1875,
+  "previous": 94,
+  "now": 98,
+  "delta": 4,
   "groups": [
     {
       "name": "Чаты",
@@ -18,10 +18,10 @@
     {
       "name": "Интеллект",
       "count": 0,
-      "previous": 82.33333333333333,
+      "previous": 0,
       "now": 0,
-      "delta": -82.33333333333333,
-      "previous_count": 3
+      "delta": 0,
+      "previous_count": 0
     },
     {
       "name": "Настройки",
@@ -34,9 +34,9 @@
     {
       "name": "Экран",
       "count": 1,
-      "previous": 84.25,
-      "now": 94,
-      "delta": 9.75,
+      "previous": 94,
+      "now": 98,
+      "delta": 4,
       "previous_count": 1
     }
   ],
@@ -45,10 +45,10 @@
       "id": 48,
       "name": "Расширение экрана",
       "group": "Экран",
-      "previous": 84.25,
-      "now": 94,
-      "delta": 9.75,
-      "summary": "Общая клавиатурная область всех сессионных диалогов, включая личные инструкции; компактный композитор ограничивает высоту меню по visualViewport. Предыдущий CI подтвердил ориентацию, фокус и сохранность черновиков; новый CI ожидается.",
+      "previous": 94,
+      "now": 98,
+      "delta": 4,
+      "summary": "Измеряется реальное свободное место над меню вложений и рассуждений; прокрутка меню в коротком окне и при клавиатуре, повторный расчёт при изменении геометрии. Исправлено устаревшее ожидание казахского статуса в CI №1080. Финальный браузерный CI ещё не подтверждён.",
       "status": "in_progress"
     }
   ],
@@ -265,9 +265,9 @@
       "id": 22,
       "name": "Переводчик с ИИ",
       "group": "Интеллект",
-      "previous": 81.9,
+      "previous": 100,
       "now": 100,
-      "delta": 18.099999999999994,
+      "delta": 0,
       "summary": "Согласованный текстовый объём подтверждён CI №1079: исходник и локальный импорт, явная отправка, целостность контекста и завершённого ответа, уточнение и безопасный текстовый экспорт. Статус каталога обновлён; новый CI ожидается.",
       "status": "completed",
       "completion_evidence": {
@@ -280,9 +280,9 @@
       "id": 23,
       "name": "Программирование с ИИ",
       "group": "Интеллект",
-      "previous": 84.1,
+      "previous": 100,
       "now": 100,
-      "delta": 15.900000000000006,
+      "delta": 0,
       "summary": "Согласованный текстовый объём подтверждён CI №1079: исходник и локальный импорт, явная отправка, целостность контекста и завершённого ответа, уточнение и безопасный текстовый экспорт. Статус каталога обновлён; новый CI ожидается.",
       "status": "completed",
       "completion_evidence": {
@@ -295,9 +295,9 @@
       "id": 24,
       "name": "Подготовка документов",
       "group": "Интеллект",
-      "previous": 81,
+      "previous": 100,
       "now": 100,
-      "delta": 19,
+      "delta": 0,
       "summary": "Согласованный текстовый объём подтверждён CI №1079: исходник и локальный импорт, явная отправка, целостность контекста и завершённого ответа, уточнение и безопасный текстовый экспорт. Статус каталога обновлён; новый CI ожидается.",
       "status": "completed",
       "completion_evidence": {
@@ -438,11 +438,11 @@
       }
     }
   ],
-  "overall_previous": 97.25,
-  "overall_now": 99.76,
-  "overall_delta": 2.510000000000005,
-  "previous_incomplete_count": 4,
-  "previous_scope_overall": 97.25,
+  "overall_previous": 99.76,
+  "overall_now": 99.92,
+  "overall_delta": 0.1599999999999966,
+  "previous_incomplete_count": 1,
+  "previous_scope_overall": 99.76,
   "total_count": 25,
   "added_ids": []
 }

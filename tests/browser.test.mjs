@@ -2124,7 +2124,11 @@ test('tools show accurate localized readiness and accessible labels after langua
     assert.equal(await page.locator('#toast').textContent(),'Интерфейс тілі: Қазақша');
     assert.match(await page.locator('#toolGroups [data-feature="tool-1"]').getAttribute('aria-label'),/Жұмыс істейді$/);
     assert.match(await page.locator('#toolGroups [data-feature="tool-15"]').getAttribute('aria-label'),/Жұмыс істейді$/);
-    assert.match(await page.locator('#toolGroups [data-feature="tool-22"]').getAttribute('aria-label'),/Ішінара$/);
+    for(const id of [22,23,24]){
+      const tool=page.locator('#toolGroups [data-feature="tool-'+id+'"]');
+      assert.match(await tool.getAttribute('aria-label'),/Жұмыс істейді$/);
+      assert.equal(await tool.locator('small').textContent(),'Жұмыс істейді');
+    }
     assert.match(await page.locator('#toolGroups [data-feature="tool-17"]').getAttribute('aria-label'),/Жоспарда$/);
     assert.deepEqual(errors,[]);
   }finally{await browser.close()}

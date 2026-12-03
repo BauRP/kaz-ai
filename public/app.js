@@ -77,6 +77,18 @@ function closePopovers(){
   for(const id of ["attachMenu","reasonMenu","languageMenu","fontMenu"]){const panel=$("#"+id);if(panel)panel.hidden=true}
   for(const id of ["attachToggle","reasonToggle","languageToggle","fontToggle"]){const button=$("#"+id);if(button)button.setAttribute("aria-expanded","false")}
 }
+// Keep composer menus within the real space above their trigger, including
+// short landscape windows and keyboard-reduced visual viewports.
+function fitComposerPopovers(){
+  const shell=$(".app-shell"),viewport=window.visualViewport;
+  const top=shell?.classList.contains("is-composer-keyboard-viewport")&&viewport?Math.max(0,viewport.offsetTop):0;
+  for(const id of ["attachMenu","reasonMenu"]){
+    const menu=$("#"+id);
+    if(!menu||menu.hidden)continue;
+    const anchor=menu.parentElement.getBoundingClientRect();
+    menu.style.setProperty("--kaz-composer-menu-room",Math.max(0,Math.floor(anchor.top-top-18))+"px");
+  }
+}
 function togglePopover(kind,trigger){
   let menuId,button;
   if(kind==="language"){button=$("#languageToggle");menuId="languageMenu"}
@@ -84,7 +96,7 @@ function togglePopover(kind,trigger){
   else{menuId=kind+"Menu";button=$("#"+(kind==="attach"?"attachToggle":"reasonToggle"))}
   const menu=$("#"+menuId);if(!menu||!button)return;
   const opening=menu.hidden;closePopovers();
-  if(opening){menu.hidden=false;button.setAttribute("aria-expanded","true")}
+  if(opening){menu.hidden=false;button.setAttribute("aria-expanded","true");fitComposerPopovers()}
 }
 function setDrawer(open){const sidebar=$("#sidebar");const scrim=$("#drawerScrim");sidebar.classList.toggle("open",open);scrim.hidden=!open;const toggle=$('[data-action="toggle-sidebar"]');toggle.setAttribute("aria-expanded",String(open))}
 function refreshSidebar(){
@@ -149,6 +161,7 @@ function resizeInput(){
   // Width changes and composer measurements must not reset a long draft.
   input.scrollTop=atEnd?input.scrollHeight:top;
   $("#sendButton").disabled=!input.value.trim();
+  fitComposerPopovers();
 }
 function addChatMessage(role,content){const item={role,content};state.chat.push(item);renderChat();renderHistory();return item}
 function renderChat(){const target=$("#chatMessages");target.replaceChildren();for(const message of state.chat){const bubble=node("div","message message-"+message.role);if(message.role==="assistant"){const label=node("div","message-label");const mark=document.createElementNS("http://www.w3.org/2000/svg","svg");mark.setAttribute("class","brand-mark");mark.setAttribute("aria-hidden","true");const use=document.createElementNS("http://www.w3.org/2000/svg","use");use.setAttribute("href","#logo-mark");mark.append(use);label.append(mark,node("span","","Kaz AI"));bubble.append(label)}bubble.append(node("span","",message.content));target.append(bubble)}$("#mainContent").scrollTop=$("#mainContent").scrollHeight}
@@ -416,6 +429,7 @@ $("#drawerScrim").addEventListener("click",()=>setDrawer(false));
 // any navigation. Remove the old mobile scrim once desktop layout takes over.
 window.addEventListener("resize",()=>{
   if(window.innerWidth>760&&$("#sidebar").classList.contains("open"))setDrawer(false);
+  fitComposerPopovers();
 });
 $("#messageInput").addEventListener("input",resizeInput);
 $("#messageInput").addEventListener("keydown",event=>{

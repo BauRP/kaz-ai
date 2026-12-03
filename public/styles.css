@@ -1059,5 +1059,5 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .app-shell.is-composer-keyboard-viewport .composer-note{display:none}
 .app-shell.is-composer-keyboard-viewport .composer-region{padding-bottom:4px;padding-top:4px}
 
-/* Composer menus must fit above the toolbar when the layout viewport does not shrink. */
-.app-shell.is-composer-keyboard-viewport .composer .popover-menu{max-height:min(55dvh,calc(var(--kaz-composer-viewport-height) * .45));overflow-y:auto;overscroll-behavior:contain}
+/* Composer menus use measured room above their trigger, not a fixed fraction of the viewport. */
+.composer .popover-menu{max-height:min(55dvh,360px,var(--kaz-composer-menu-room,360px));overflow-y:auto;overscroll-behavior:contain}

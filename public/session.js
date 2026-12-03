@@ -222,9 +222,10 @@
     const viewport=$("#mainContent"),top=viewport.scrollTop;
     const reading=viewport.scrollHeight-top-viewport.clientHeight>140;
     const retry=$("#sessionRetry");
-    if(retry&&!retry.hidden&&!retry.disabled)retry.focus({preventScroll:reading});
-    else $("#messageInput").focus({preventScroll:reading});
+    if(retry&&!retry.hidden&&!retry.disabled)retry.focus({preventScroll:true});
+    else $("#messageInput").focus({preventScroll:true});
     if(reading)viewport.scrollTop=top;
+    else viewport.scrollTop=viewport.scrollHeight;
   }
   function refreshRetryControls(){
     const retry=$("#sessionRetry");
@@ -1213,6 +1214,10 @@
     if(/^(?:make it more concise|make it easier to understand|make it more detailed|сделай его лаконичнее|объясни его проще|сделай его подробнее|оны қысқаша жаз|оны түсініктірек жаз|оны толығырақ жаз|torne-o mais conciso|torne-o mais claro|torne-o mais detalhado|hazlo más breve|hazlo más claro|hazlo más detallado|rends-le plus court|rends-le plus clair|rends-le plus détaillé|اجعله أقصر|اجعله أوضح|اجعله أكثر تفصيلا|把它写得更简洁|把它写得更清楚|把它写得更详细|더 짧게 써 줘|더 명확하게 써 줘|더 자세히 써 줘|もっと短くして|もっとわかりやすくして|もっと詳しくして|mach es kürzer|mach es verständlicher|mach es ausführlicher|rendilo più breve|rendilo più chiaro|rendilo più dettagliato|onu daha kısa yap|onu daha anlaşılır yap|onu daha ayrıntılı yap|skróć to|napisz to jaśniej|opisz to dokładniej|इसे छोटा करो|इसे स्पष्ट करो|इसे विस्तार से लिखो|viết nó ngắn hơn|viết nó rõ hơn|viết nó chi tiết hơn|buat itu lebih singkat|buat itu lebih jelas|buat itu lebih terperinci)$/u.test(q))return true;
     if(/^(?:make it shorter and clearer|make it longer and more detailed|сделай короче и понятнее|сделай длиннее и подробнее|қысқа әрі түсінікті жаз|ұзақ әрі толық жаз|torne-o mais curto e claro|torne-o mais longo e detalhado|hazlo más breve y claro|hazlo más largo y detallado|rends-le plus court et plus clair|rends-le plus long et plus détaillé|اجعله أقصر وأوضح|اجعله أطول وأكثر تفصيلا|把它写得更简短清楚|把它写得更长更详细|더 짧고 명확하게 써 줘|더 길고 자세하게 써 줘|もっと短くわかりやすくして|もっと長く詳しくして|mach es kürzer und verständlicher|mach es länger und ausführlicher|rendilo più breve e chiaro|rendilo più lungo e dettagliato|onu daha kısa ve anlaşılır yap|onu daha uzun ve ayrıntılı yap|skróć to i napisz jaśniej|napisz to dłużej i dokładniej|इसे छोटा और स्पष्ट करो|इसे लंबा और विस्तृत करो|viết nó ngắn gọn và rõ ràng hơn|viết nó dài và chi tiết hơn|buat itu lebih singkat dan jelas|buat itu lebih panjang dan terperinci)$/u.test(q))return true;
     if(helperLanguageRevision(q,kind))return true;
+    // Explicit, narrow refinements of the current complete result.
+    if(kind==="translation"&&["preserve the original units of measurement","сохрани исходные единицы измерения","бастапқы өлшем бірліктерін сақта"].includes(q))return true;
+    if(kind==="document"&&["add a recipient field to the document","добавь поле получателя в документ","құжатқа алушы өрісін қос"].includes(q))return true;
+    if(kind==="programming"&&["add regression tests to the code","добавь регрессионные тесты в код","кодқа регрессиялық тесттерді қос"].includes(q))return true;
     // Presentation changes must not be mistaken for a new source to translate.
     if(kind==="document"&&/^(?:(?:make it|make the document|rewrite it in|limit it to) (?:about |at most |exactly )?[1-9]\d{0,3} words|(?:сделай|сократи|перепиши) (?:его |текст |документ )?(?:до |на |примерно )?[1-9]\d{0,3} (?:слов|слова|слово)|[1-9]\d{0,3} сөзге (?:қысқарт|дейін қысқарт)|make it more formal|make it less formal|use bullet points|remove the headings|сделай официальнее|сделай менее официальным|оформи списком|убери заголовки|ресми түрде жаз|тізім түрінде жаз|add a signature field|remove the signature field|correct spelling in the document|make the document more concise|добавь поле для подписи|убери поле для подписи|исправь орфографию в документе|сделай документ лаконичнее|қол қою орнын қос|қол қою орнын алып таста|құжаттағы емле қателерін түзет|keep the headings|remove duplicate sentences|сохрани заголовки|убери повторяющиеся предложения|тақырыптарды сақта|қайталанатын сөйлемдерді алып таста|add a table of contents|remove the introduction|добавь оглавление|убери вступление|мазмұнын қос|кіріспені алып таста|add a subject line to the document|add a date field to the document|replace unknown details with placeholders|convert the document to numbered sections|добавь тему документа|добавь поле для даты в документ|замени неизвестные данные заполнителями|раздели документ на нумерованные разделы|құжаттың тақырыбын қос|құжатқа күн өрісін қос|белгісіз деректерді толтырғыштармен ауыстыр|құжатты нөмірленген бөлімдерге бөл|ajoute un champ de date au document|añade un campo de fecha al documento|füge dem dokument ein datumsfeld hinzu|adicione um campo de data ao documento|أضف حقل التاريخ إلى المستند|رقم أقسام المستند|给文档添加日期字段|为文档章节编号|文書に日付欄を追加して|文書の節に番号を付けて|문서에 날짜 필드를 추가해|문서의 섹션에 번호를 매겨|aggiungi un campo data al documento|numera le sezioni del documento|belgeye tarih alanı ekle|belge bölümlerini numaralandır|dodaj pole daty do dokumentu|ponumeruj sekcje dokumentu|दस्तावेज़ में तारीख का स्थान जोड़ो|दस्तावेज़ के अनुभागों को क्रमांकित करो|thêm trường ngày vào tài liệu|đánh số các phần của tài liệu|tambahkan kolom tanggal pada dokumen|beri nomor bagian dokumen)$/u.test(q))return true;
     if(kind==="programming"&&/^(?:add comments to the code|remove comments from the code|explain the code step by step|добавь комментарии в код|убери комментарии из кода|объясни код пошагово|кодқа түсініктеме қос|кодты қадамдап түсіндір|add error handling to the code|add tests for the code|fix syntax errors in the code|добавь обработку ошибок в код|добавь тесты для кода|исправь синтаксические ошибки в коде|кодқа қате өңдеуді қос|кодқа тест қос|кодтағы синтаксистік қателерді түзет|add type annotations to the code|explain the errors in the code|добавь аннотации типов в код|объясни ошибки в коде|кодқа тип аннотацияларын қос|кодтағы қателерді түсіндір|add input validation to the code|simplify the code without changing behavior|добавь проверку входных данных в код|упрости код без изменения поведения|кодқа кіріс деректерін тексеруді қос|кодтың жұмысын өзгертпей жеңілдет|add example usage to the code|handle empty input in the code|explain the time complexity of the code|keep the public interface unchanged|добавь пример использования кода|обработай пустой ввод в коде|объясни временную сложность кода|сохрани публичный интерфейс без изменений|кодты қолдану мысалын қос|кодтағы бос енгізуді өңде|кодтың уақыт күрделілігін түсіндір|жалпыға қолжетімді интерфейсті өзгертпе|ajoute un exemple d’utilisation du code|añade un ejemplo de uso del código|füge ein verwendungsbeispiel für den code hinzu|adicione um exemplo de uso do código|أضف مثالاً لاستخدام الكود|اشرح تعقيد الكود الزمني|添加代码使用示例|解释代码的时间复杂度|コードの使用例を追加して|コードの時間計算量を説明して|코드 사용 예제를 추가해|코드의 시간 복잡도를 설명해|aggiungi un esempio di utilizzo del codice|spiega la complessità temporale del codice|kodun kullanım örneğini ekle|kodun zaman karmaşıklığını açıkla|dodaj przykład użycia kodu|wyjaśnij złożoność czasową kodu|कोड का उपयोग उदाहरण जोड़ो|कोड की समय जटिलता समझाओ|thêm ví dụ sử dụng mã|giải thích độ phức tạp thời gian của mã|tambahkan contoh penggunaan kode|jelaskan kompleksitas waktu kode)$/u.test(q))return true;
@@ -1460,10 +1465,12 @@
           lastPaint=Date.now();
           const area=$("#mainContent");
           const following=state.screen==="chat"&&area.scrollHeight-area.scrollTop-area.clientHeight<130;
+          const reading=state.screen==="chat"&&!following?captureTextLayout():null;
           if(value&&window.KazFormat?.render){
             answerSpan.replaceChildren(window.KazFormat.render(value,formatting));
           }else answerSpan.textContent=value;
           if(following)area.scrollTop=area.scrollHeight;
+          else if(reading)refreshTextLayout(reading);
           showStatus(status||"ИИ отвечает…");
         },controller.signal);
         if(abort!==controller||controller.signal.aborted)return;
@@ -2201,7 +2208,11 @@
         refreshSessionDialog=()=>{if(area.isConnected){refreshRestore();refreshInstructionsSummary();validateInstructions()}};
         const save=button("Применить","dialog-save",null,"session-primary");
         area.addEventListener("compositionstart",()=>{composing=true;save.disabled=true;restore.disabled=true});
-        area.addEventListener("compositionend",()=>{composing=false;save.disabled=false;refreshRestore();validateInstructions()});
+        area.addEventListener("compositionend",()=>{
+          composing=false;save.disabled=false;
+          instructionsDraft=area.value;rememberPosition();refreshInstructionsSummary();
+          refreshRestore();validateInstructions();
+        });
         save.addEventListener("click",()=>{
           if(!area.isConnected||composing)return;
           if(rejectedPaste||!validateInstructions()){
@@ -2293,16 +2304,19 @@
       const stillOwnsDraft=()=>!prepared&&field.isConnected&&!$("#sessionOverlay").hidden&&selected()===owner&&Boolean($("#sessionTemporary")?.checked)===privateMode;
       const remember=()=>{
         if(stillOwnsDraft())saved.set(kind,{text:field.value,language:languageSelect?.value,rejectedPaste,
-          position:{start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,top:field.scrollTop}});
+          position:positionPending?prior.position:{start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,top:field.scrollTop}});
       };
-      saveDialogPosition=remember;
-      // Restore caret and scroll only on the initial focus, never after typing.
+      saveDialogPosition=()=>{if(!positionPending)remember()};
+      // A translation selector can receive initial focus. Do not replace the
+      // saved editor position with a default position before its first focus.
       const position=prior?.position;
+      let positionPending=Boolean(position);
       if(position)field.addEventListener("focus",()=>{
+        positionPending=false;
         field.setSelectionRange(position.start,position.end,position.direction);field.scrollTop=position.top;
       },{once:true});
       for(const event of ["select","scroll","blur"])field.addEventListener(event,remember);
-      field.addEventListener("input",()=>{rejectedPaste=false;remember()});
+      field.addEventListener("input",()=>{positionPending=false;rejectedPaste=false;remember()});
       languageSelect?.addEventListener("change",remember);
       // Clear only this tool draft, with a reversible action until the dialog closes.
       let clearedText=null,composing=false;

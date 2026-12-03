@@ -2138,3 +2138,13 @@ test('visible data or a second response envelope after terminal Responses comple
     assert.match(body,/"code":"AI_STREAM_INVALID"/);assert.doesNotMatch(body,/event: done/);assert.equal(calls.length,1);
   }
 });
+
+
+test('cancelled JSON generation skips further inference and never returns a completed answer',async()=>{
+  const controller=new AbortController();
+  const {env,calls}=envWithAI(async()=>{controller.abort();return {output_text:'Draft answer'}});
+  const messages=[{role:'user',content:'Help with programming. Ask for missing details. Explain simply and format code clearly. Task:\n\nWrite JavaScript code.'}];
+  const request=new Request(post({...good,messages}),{signal:controller.signal});
+  const result=await worker.fetch(request,env);
+  assert.equal(result.status,499);assert.equal((await result.json()).code,'AI_PROVIDER_ABORTED');assert.equal(calls.length,1);
+});

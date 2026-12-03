@@ -4635,3 +4635,14 @@ test('text tool closes with the latest selection and clears a prepared source',a
     }
   });
 });
+
+
+test('opening the translator without focusing its textarea retains the previous selection',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();const tool=page.locator('#toolGroups [data-feature="tool-22"]');
+    await tool.click();const field=page.locator('#sessionBody textarea');await field.fill('Translation source');
+    await field.evaluate(el=>{el.setSelectionRange(2,8,'backward');document.querySelector('#sessionClose').click()});
+    await tool.click();await page.locator('#sessionClose').click();await tool.click();await field.focus();
+    assert.deepEqual(await field.evaluate(el=>[el.value,el.selectionStart,el.selectionEnd,el.selectionDirection]),['Translation source',2,8,'backward']);
+  });
+});

@@ -4627,7 +4627,7 @@ test('text tool closes with the latest selection and clears a prepared source',a
       const tool=page.locator('#toolGroups [data-feature="tool-'+id+'"]');await tool.click();
       const field=page.locator('#sessionBody textarea');await field.fill('Source text for a task');
       await field.evaluate(el=>{el.setSelectionRange(2,8,'backward');document.querySelector('#sessionClose').click()});
-      await tool.click();assert.deepEqual(await field.evaluate(el=>[el.value,el.selectionStart,el.selectionEnd,el.selectionDirection]),['Source text for a task',2,8,'backward']);
+      await tool.click();await field.focus();assert.deepEqual(await field.evaluate(el=>[el.value,el.selectionStart,el.selectionEnd,el.selectionDirection]),['Source text for a task',2,8,'backward']);
       await page.locator('#sessionBody [data-session="dialog-save"]').click();
       assert.match(await page.locator('#messageInput').inputValue(),/Source text for a task/);
       await page.locator('#messageInput').fill('');await page.locator('#mainNavigation [data-screen="tools"]').click();await tool.click();

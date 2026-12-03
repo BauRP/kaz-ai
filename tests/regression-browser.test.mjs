@@ -5221,11 +5221,16 @@ test('every tracked public raster image decodes in Chrome with valid intrinsic d
     const assets=['earth.webp','favicon-16-v2.png','favicon-32-v2.png','favicon-48-v2.png','favicon-v2.ico','favicon.ico','favicon.png','kaz-ai-logo-20261116.png','kaz-ai-share.png'];
     const result=await page.evaluate(async assets=>Promise.all(assets.map(async path=>{
       const image=new Image();image.src=new URL(path,location.href).href;
-      await image.decode();
-      return {path,width:image.naturalWidth,height:image.naturalHeight};
+      try{
+        await image.decode();
+        return {path,width:image.naturalWidth,height:image.naturalHeight};
+      }catch(error){return {path,error:String(error)}}
     })),assets);
     assert.equal(result.length,assets.length);
+    assert.deepEqual(result.filter(image=>image.error),[],'Undecodable public raster assets');
     for(const image of result)assert.ok(image.width>0&&image.height>0,image.path);
+    const legacy=result.find(x=>x.path==='favicon.png');
+    assert.equal(legacy.width,64);assert.equal(legacy.height,64);
     for(const size of [16,32,48]){
       const image=result.find(x=>x.path==='favicon-'+size+'-v2.png');
       assert.equal(image.width,size);assert.equal(image.height,size);

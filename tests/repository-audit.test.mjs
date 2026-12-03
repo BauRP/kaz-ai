@@ -9,6 +9,36 @@ const files=execFileSync('git',['ls-files','-z'],{cwd:root,encoding:'utf8',maxBu
 const textExtensions=new Set(['.js','.mjs','.cjs','.json','.jsonc','.md','.html','.css','.xml','.svg','.txt','.yml','.yaml']);
 const textNames=new Set(['.gitignore','_headers']);
 const pngSignature=Buffer.from([137,80,78,71,13,10,26,10]);
+function verifyPng(bytes){
+  assert.ok(bytes.length>=33&&bytes.subarray(0,8).equals(pngSignature),'Invalid PNG signature');
+  let offset=8,hasData=false,ended=false;
+  while(offset<bytes.length){
+    assert.ok(offset+12<=bytes.length,'Truncated PNG chunk header');
+    const size=bytes.readUInt32BE(offset),type=bytes.toString('ascii',offset+4,offset+8);
+    const end=offset+12+size;
+    assert.ok(end<=bytes.length,'Truncated PNG chunk '+type);
+    let crc=0xffffffff;
+    for(const byte of bytes.subarray(offset+4,end-4)){
+      crc^=byte;
+      for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+    }
+    assert.equal((crc^0xffffffff)>>>0,bytes.readUInt32BE(end-4),'PNG CRC mismatch: '+type);
+    if(offset===8){
+      assert.equal(type,'IHDR','Missing PNG IHDR');
+      assert.equal(size,13,'Invalid PNG IHDR size');
+      assert.ok(bytes.readUInt32BE(offset+8)>0&&bytes.readUInt32BE(offset+12)>0,'Invalid PNG dimensions');
+    }else assert.notEqual(type,'IHDR','Duplicate PNG IHDR');
+    if(type==='IDAT')hasData=true;
+    if(type==='IEND'){
+      assert.equal(size,0,'Invalid PNG IEND');
+      assert.equal(end,bytes.length,'Trailing bytes after PNG IEND');
+      ended=true;
+      break;
+    }
+    offset=end;
+  }
+  assert.ok(hasData&&ended,'Missing PNG IDAT or IEND');
+}
 function verifyFile(path){
   const absolute=resolve(root,path),stat=lstatSync(absolute);
   assert.ok(!relative(root,absolute).startsWith('..'+sep),'Path escapes repository');
@@ -16,10 +46,7 @@ function verifyFile(path){
   const bytes=readFileSync(absolute),ext=extname(path).toLowerCase();
   assert.ok(bytes.length>0,'Empty tracked file');
   if(ext==='.png'){
-    assert.ok(bytes.length>=33&&bytes.subarray(0,8).equals(pngSignature),'Invalid PNG signature');
-    assert.equal(bytes.toString('ascii',12,16),'IHDR');
-    assert.ok(bytes.readUInt32BE(16)>0&&bytes.readUInt32BE(20)>0,'Invalid PNG dimensions');
-    assert.equal(bytes.toString('ascii',bytes.length-8,bytes.length-4),'IEND');
+    verifyPng(bytes);
     return;
   }
   if(ext==='.ico'){
@@ -29,6 +56,8 @@ function verifyFile(path){
     for(let i=0;i<count;i++){
       const size=bytes.readUInt32LE(6+i*16+8),offset=bytes.readUInt32LE(6+i*16+12);
       assert.ok(size>0&&offset>=6+16*count&&offset+size<=bytes.length,'ICO entry outside file');
+      const entry=bytes.subarray(offset,offset+size);
+      if(entry.subarray(0,8).equals(pngSignature))verifyPng(entry);
     }
     return;
   }
@@ -110,4 +139,17 @@ test('green progress assets describe their actual completed direction without ex
     assert.ok(svg.includes(label)&&svg.includes('aria-label=')&&svg.includes('role="img"')&&svg.includes('fill="#16a34a"'),path);
     assert.doesNotMatch(svg,/<script\b|onload=|href=/i,path);
   }
+});
+
+
+test('PNG audit rejects missing palette bytes and a changed checksum',()=>{
+  const valid=readFileSync(resolve(root,'public/favicon.png'));
+  verifyPng(valid);
+  const palette=valid.indexOf('PLTE',33,'ascii');
+  assert.ok(palette>=0,'Expected indexed favicon');
+  const crcOffset=palette+4+valid.readUInt32BE(palette-4);
+  const truncated=Buffer.concat([valid.subarray(0,crcOffset-12),valid.subarray(crcOffset)]);
+  assert.throws(()=>verifyPng(truncated),/PNG CRC mismatch|Truncated PNG/);
+  const damaged=Buffer.from(valid);damaged[palette+4]^=1;
+  assert.throws(()=>verifyPng(damaged),/PNG CRC mismatch/);
 });

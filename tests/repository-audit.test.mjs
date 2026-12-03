@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync,spawnSync} from 'node:child_process';
+import {lstatSync,readFileSync,existsSync} from 'node:fs';
+import {extname,dirname,resolve,relative,sep} from 'node:path';
+
+const root=execFileSync('git',['rev-parse','--show-toplevel'],{encoding:'utf8'}).trim();
+const files=execFileSync('git',['ls-files','-z'],{cwd:root,encoding:'utf8',maxBuffer:16*1024*1024}).split('\0').filter(Boolean).sort();
+const textExtensions=new Set(['.js','.mjs','.cjs','.json','.jsonc','.md','.html','.css','.xml','.svg','.txt','.yml','.yaml']);
+const textNames=new Set(['.gitignore','_headers']);
+const pngSignature=Buffer.from([137,80,78,71,13,10,26,10]);
+function verifyFile(path){
+  const absolute=resolve(root,path),stat=lstatSync(absolute);
+  assert.ok(!relative(root,absolute).startsWith('..'+sep),'Path escapes repository');
+  assert.ok(stat.isFile()&&!stat.isSymbolicLink(),'Expected a regular tracked file');
+  const bytes=readFileSync(absolute),ext=extname(path).toLowerCase();
+  assert.ok(bytes.length>0,'Empty tracked file');
+  if(ext==='.png'){
+    assert.ok(bytes.length>=33&&bytes.subarray(0,8).equals(pngSignature),'Invalid PNG signature');
+    assert.equal(bytes.toString('ascii',12,16),'IHDR');
+    assert.ok(bytes.readUInt32BE(16)>0&&bytes.readUInt32BE(20)>0,'Invalid PNG dimensions');
+    assert.equal(bytes.toString('ascii',bytes.length-8,bytes.length-4),'IEND');
+    return;
+  }
+  if(ext==='.ico'){
+    assert.ok(bytes.length>=22&&bytes.readUInt16LE(0)===0&&bytes.readUInt16LE(2)===1,'Invalid ICO header');
+    const count=bytes.readUInt16LE(4);
+    assert.ok(count>0&&6+16*count<=bytes.length,'Invalid ICO directory');
+    for(let i=0;i<count;i++){
+      const size=bytes.readUInt32LE(6+i*16+8),offset=bytes.readUInt32LE(6+i*16+12);
+      assert.ok(size>0&&offset>=6+16*count&&offset+size<=bytes.length,'ICO entry outside file');
+    }
+    return;
+  }
+  if(ext==='.webp'){
+    assert.ok(bytes.length>=20&&bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP','Invalid WEBP header');
+    assert.equal(bytes.readUInt32LE(4)+8,bytes.length,'Truncated or extended WEBP container');
+    return;
+  }
+  assert.ok(textExtensions.has(ext)||textNames.has(path.split('/').at(-1)),'Unclassified tracked file type');
+  const source=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+  assert.ok(!source.includes('\0'),'NUL in text file');
+  if(ext==='.json'||ext==='.jsonc')JSON.parse(source); // Current .jsonc configuration is strict JSON.
+  if(['.js','.mjs','.cjs'].includes(ext)){
+    const result=spawnSync(process.execPath,['--check',absolute],{encoding:'utf8',cwd:root,timeout:15000});
+    assert.equal(result.status,0,result.error?.message||result.stderr||'JavaScript syntax check failed');
+  }
+  if(ext==='.svg')assert.match(source,/<svg\b[\s\S]*<\/svg>\s*$/i,'Invalid SVG envelope');
+  if(ext==='.xml')assert.match(source,/<[a-zA-Z][\s\S]*<\/[a-zA-Z][^>]*>\s*$/,'Invalid XML envelope');
+  if(ext==='.html'){
+    assert.match(source,/<html\b/i,'Missing HTML root');
+    assert.match(source,/<\/html\s*>/i,'Missing closing HTML root');
+    // The generated preview embeds JS containing HTML-like strings; its exact
+    // source equivalence is checked by preview:check, not this reference scan.
+    if(path.startsWith('public/')&&path!=='public/preview.html'){
+      const markup=source.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi,m=>m.slice(0,m.indexOf('>')+1));
+      for(const match of markup.matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)){
+        const target=match[1].trim();
+        if(!target||/^(?:#|[a-z][a-z0-9+.-]*:|\/\/)/i.test(target))continue;
+        const pathname=target.split(/[?#]/)[0];
+        if(!pathname)continue;
+        const resolved=pathname.startsWith('/')?resolve(root,'public','.'+pathname):resolve(dirname(absolute),pathname);
+        const workerRoute=['/robots.txt','/sitemap.xml'].includes(pathname)&&existsSync(resolve(root,'seo',pathname.slice(1)));
+        assert.ok(workerRoute||existsSync(resolved)&&lstatSync(resolved).isFile()||existsSync(resolve(resolved,'index.html')),'Missing local HTML reference: '+target);
+      }
+    }
+  }
+  // YAML, Markdown, CSS and headers receive readability/encoding checks here.
+  // Their semantic contracts require the dedicated tests and code review.
+}
+test('repository audit reads and structurally checks every tracked file',()=>{
+  assert.ok(files.length>0,'Empty Git inventory');
+  assert.ok(files.includes('AGENTS2.md')&&files.includes('PROGRESS.md')&&files.includes('ARCHITECTURE.md')&&files.includes('.github/workflows/shell-check.yml'));
+  const failures=[];
+  for(const path of files){
+    try{verifyFile(path);console.log('AUDIT OK '+path)}
+    catch(error){failures.push(path+': '+error.message);console.log('AUDIT FAIL '+path)}
+  }
+  console.log('Repository audit: '+(files.length-failures.length)+'/'+files.length+' structural checks passed');
+  assert.deepEqual(failures,[],'Tracked file audit failures');
+});

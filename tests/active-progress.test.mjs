@@ -7,14 +7,14 @@ const report=readFileSync('ACTIVE_PROGRESS.md','utf8');
 const all=[...d.items,...d.completed_items],before=all.filter(i=>i.previous<100);
 const mean=(xs,k)=>xs.length?xs.reduce((s,i)=>s+i[k],0)/xs.length:0;
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-10);
-test('all 25 directions remain unique and completed items leave only the active queue',()=>{
-  assert.deepEqual(all.map(i=>i.id).sort((a,b)=>a-b),[1,2,3,4,5,6,7,9,10,13,15,16,22,23,24,25,40,41,42,43,44,45,47,48,49]);
+test('all 26 directions remain unique and completed items leave only the active queue',()=>{
+  assert.deepEqual(all.map(i=>i.id).sort((a,b)=>a-b),[1,2,3,4,5,6,7,9,10,13,15,16,22,23,24,25,40,41,42,43,44,45,47,48,49,50]);
   assert.ok(d.items.every(i=>i.status==='in_progress'&&i.now<100));
   assert.ok(d.completed_items.every(i=>i.status==='completed'&&i.now===100));
   assert.deepEqual(d.completed_ids,d.completed_items.map(i=>i.id));
   for(const id of [1,3,5,7,25,45,49])assert.ok(d.completed_ids.includes(id));
   assert.equal(d.completed_count,d.completed_items.length);assert.equal(d.incomplete_count,d.items.length);
-  assert.equal(d.total_count,25);assert.equal(d.completed_count+d.incomplete_count,25);
+  assert.equal(d.total_count,26);assert.equal(d.completed_count+d.incomplete_count,26);
   assert.equal(d.previous_incomplete_count,before.length);
   assert.equal(d.groups.reduce((s,g)=>s+g.count,0),d.incomplete_count);
   assert.equal(all.find(i=>i.id===49).completion_evidence.scope,'model connection only');
@@ -22,7 +22,7 @@ test('all 25 directions remain unique and completed items leave only the active 
 test('individual and group scores retain archived work and reflect changing cohorts',()=>{
   for(const i of all){
     const old=prior.items.find(x=>x.id===i.id)||prior.completed_items.find(x=>x.id===i.id);
-    if(![47,48,49].includes(i.id))assert.ok(old);
+    if(![47,48,49,50].includes(i.id))assert.ok(old);
     assert.ok(i.previous>=(old?.now||0)&&i.previous<=100);
     assert.ok(i.now>=i.previous&&i.now<=100);close(i.delta,i.now-i.previous);
   }
@@ -34,13 +34,13 @@ test('overall progress includes every completed direction at real before and aft
   assert.ok(d.overall_now>=d.overall_previous);
   if(d.items.length)assert.ok(d.now<d.overall_now);
 });
-test('human report lists all 25 and green names and percentages for each completed direction',()=>{
+test('human report lists all 26 and green names and percentages for each completed direction',()=>{
   assert.ok(report.includes(d.incomplete_count+(d.incomplete_count===1?' незавершённого':' незавершённых')));
   assert.ok(report.includes(d.overall_now.toFixed(2).replace('.',',')));
   assert.ok(report.includes(d.now.toFixed(2).replace('.',',')));
   assert.match(report,/Основной Cloudflare Worker опубликован/);
   assert.match(report,/ручное тестирование на чужих устройствах/);
   assert.doesNotMatch(report,/\| 29 \| Создание изображений/);
-  const full=report.slice(report.indexOf('## Все 25 направлений:'),report.indexOf('## Прогресс по группам'));
+  const full=report.slice(report.indexOf('## Все 26 направлений:'),report.indexOf('## Прогресс по группам'));
   for(const i of all){const rows=full.split('\n').filter(l=>l.startsWith('| '+i.id+' |'));assert.equal(rows.length,1);if(i.status==='completed'){const path=i.id===25?'progress/completed-calculator-name.svg':'progress/completed-'+i.id+'-name.svg';assert.ok(rows[0].includes(path));assert.ok(rows[0].includes('completed-calculator-100.svg'));assert.ok(rows[0].includes('completed-calculator-done.svg'));assert.match(readFileSync(path,'utf8'),/fill="#16a34a"/)}else assert.ok(rows[0].includes('| '+i.name+' |'))}
 });

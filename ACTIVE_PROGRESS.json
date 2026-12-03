@@ -1,11 +1,11 @@
 {
-  "scope": "25 directions total: all 25 completed, no active directions; release readiness for agreed program scope.",
-  "basis": "2026-12-03: CI 1081 success for last code commit; all agreed program scopes completed, publication not yet confirmed.",
+  "scope": "26 owner-approved directions: 25 completed features and 1 separate repository stabilization audit",
+  "basis": "2026-12-03: owner-approved whole-repository audit, inventory complete; structural test added, not yet executed in CI; feature scope unchanged",
   "branch": "main",
   "date": "2026-12-03",
-  "previous": 98,
-  "now": 0,
-  "delta": -98,
+  "previous": 0,
+  "now": 10,
+  "delta": 10,
   "groups": [
     {
       "name": "Чаты",
@@ -34,13 +34,32 @@
     {
       "name": "Экран",
       "count": 0,
-      "previous": 98,
+      "previous": 0,
       "now": 0,
-      "delta": -98,
-      "previous_count": 1
+      "delta": 0,
+      "previous_count": 0
+    },
+    {
+      "name": "Стабилизация",
+      "count": 1,
+      "previous_count": 1,
+      "previous": 0,
+      "now": 10,
+      "delta": 10
     }
   ],
-  "items": [],
+  "items": [
+    {
+      "id": 50,
+      "name": "Полная проверка репозитория, ошибки и стабилизация",
+      "group": "Стабилизация",
+      "previous": 0,
+      "now": 10,
+      "delta": 10,
+      "summary": "Составлен полный перечень 148 файлов исходного снимка; добавлены реестр аудита и автоматический обход всех отслеживаемых файлов, запуск нового CI ожидается. Содержательный аудит и исправления не завершены.",
+      "status": "in_progress"
+    }
+  ],
   "completed_ids": [
     1,
     2,
@@ -69,7 +88,7 @@
     49
   ],
   "completed_count": 25,
-  "incomplete_count": 0,
+  "incomplete_count": 1,
   "completed_items": [
     {
       "id": 1,
@@ -415,9 +434,9 @@
       "id": 48,
       "name": "Расширение экрана",
       "group": "Экран",
-      "previous": 98,
+      "previous": 100,
       "now": 100,
-      "delta": 2,
+      "delta": 0,
       "summary": "Согласованная адаптивность подтверждена CI №1081: основные экраны, короткие окна, разные плотности, поворот, браузерный масштаб, диалоги и композитор при клавиатуре, видимые прокручиваемые меню, сохранение черновика и фокуса.",
       "status": "completed",
       "completion_evidence": {
@@ -443,11 +462,13 @@
       }
     }
   ],
-  "overall_previous": 99.92,
-  "overall_now": 100,
-  "overall_delta": 0.0799999999999983,
+  "overall_previous": 96.15384615384616,
+  "overall_now": 96.53846153846153,
+  "overall_delta": 0.38461538461538464,
   "previous_incomplete_count": 1,
-  "previous_scope_overall": 99.92,
-  "total_count": 25,
-  "added_ids": []
+  "previous_scope_overall": 100,
+  "total_count": 26,
+  "added_ids": [
+    50
+  ]
 }

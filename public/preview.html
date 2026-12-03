@@ -3449,6 +3449,20 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   // Handle native Cloudflare Workers AI Server-Sent Events (SSE).
   // Bound and cancel JSON fallback responses too. A stopped request must
   // not retain a pending reader even when the network ignores fetch abort.
+  // A successful transport must not acknowledge contradictory or malformed
+  // provider metadata as a completed answer. Null error fields are allowed.
+  function invalidAnswerEnvelope(packet){
+    return (packet.success!==undefined&&packet.success!==true)
+      ||(packet.errors!=null&&(!Array.isArray(packet.errors)||packet.errors.length>0))
+      ||Boolean(packet.error);
+  }
+  function incompleteAnswerMetadata(packet){
+    return packet.incomplete_details!=null
+      ||(packet.finish_reason!=null&&packet.finish_reason!=="stop")
+      ||(packet.choices!==undefined&&(!Array.isArray(packet.choices)
+        ||packet.choices.some(choice=>!choice||typeof choice!=="object"||Array.isArray(choice)
+          ||(choice.finish_reason!=null&&choice.finish_reason!=="stop"))));
+  }
   async function readAIJson(response,signal){
     const reader=response.body?.getReader();
     if(!reader)return null;
@@ -3524,7 +3538,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           const lines=frame.split("\n");
           const eventLines=lines.filter(line=>line.startsWith("event:"));
           if(eventLines.length>1){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
-          const event=eventLines[0]?.slice(6).trim()||"message";
+          const event=eventLines.length?eventLines[0].slice(6).trim():"message";
+          if(!event){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
           const data=lines.filter(line=>line.startsWith("data:")).map(line=>line.slice(5).trimStart()).join("\n");
           if(event==="done"){
             if(finished||preview||data!=="{}"){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
@@ -3546,7 +3561,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           if(!packet||typeof packet!=="object"||Array.isArray(packet)){
             const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error;
           }
-          if(event==="error"||packet.error||packet.success===false||(Array.isArray(packet.errors)&&packet.errors.length)){
+          if(event==="error"||invalidAnswerEnvelope(packet)){
             const rawMessage=packet.message??packet.error?.message;
             const message=typeof rawMessage==="string"&&rawMessage.length<=2000?rawMessage:"Ошибка ответа";
             const error=new Error(message);
@@ -3561,9 +3576,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           if(event!=="preview"&&packet.incomplete!==undefined&&packet.incomplete!==false){
             const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error;
           }
-          if(event==="message"&&(packet.incomplete_details!=null||
-            (packet.finish_reason!=null&&packet.finish_reason!=="stop")||
-            (Array.isArray(packet.choices)&&packet.choices.some(choice=>choice?.finish_reason!=null&&choice.finish_reason!=="stop")))){
+          if((event==="message"||event==="final")&&incompleteAnswerMetadata(packet)){
             const error=new Error("AI_OUTPUT_INCOMPLETE");error.code="AI_OUTPUT_INCOMPLETE";throw error;
           }
           if(event==="progress"){
@@ -4031,7 +4044,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         return;
       }
       if(abort!==controller||controller.signal.aborted||!threads.includes(chat))return;
-      if(data?.error||data?.success===false||(Array.isArray(data?.errors)&&data.errors.length)){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
+      if(data&&typeof data==="object"&&(invalidAnswerEnvelope(data)||incompleteAnswerMetadata(data))){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
       if(!data||typeof data.text!=="string"||!hasVisibleName(data.text))throw new Error("EMPTY_RESPONSE");
       if((data.model!==undefined&&data.model!=="gpt-oss-120b")
         ||(data.effort!==undefined&&data.effort!==effort)

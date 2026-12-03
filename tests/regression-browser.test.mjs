@@ -5239,3 +5239,30 @@ test('every tracked public raster image decodes in Chrome with valid intrinsic d
     assert.equal(share.width,1200);assert.equal(share.height,630);
   });
 });
+
+
+test('malformed completion metadata cannot save an AI answer in either client transport',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');let calls=0;
+    const packets=[
+      ['text/event-stream','event: final\ndata: {"text":"Wrong final","finish_reason":"length"}\n\nevent: done\ndata: {}\n\n'],
+      ['text/event-stream','event: \ndata: {"response":"Wrong event"}\n\nevent: done\ndata: {}\n\n'],
+      ['application/json',JSON.stringify({text:'Wrong JSON',errors:{message:'failed'}})],
+      ['application/json',JSON.stringify({text:'Wrong JSON',success:'false'})],
+      ['application/json',JSON.stringify({text:'Wrong JSON',finish_reason:'length'})],
+      ['application/json',JSON.stringify({text:'Complete answer',success:true,errors:[]})]
+    ];
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      const [contentType,body]=packets[calls++];return route.fulfill({status:200,contentType,body});
+    });
+    await page.goto('https://kaz-ai.test/');await page.locator('#messageInput').fill('Question');await page.locator('#sendButton').click();
+    for(let i=0;i<5;i++){
+      await page.locator('#sessionRetry').waitFor({state:'visible'});await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+      assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);
+      await page.locator('#sessionRetry').click();
+    }
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0].messages===2);
+    assert.match(await page.locator('#chatMessages').innerText(),/Complete answer/);assert.equal(calls,6);
+  });
+});

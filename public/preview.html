@@ -2458,6 +2458,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   // Validate its visible portion, but keep the original user text unchanged.
   const hasVisibleName=value=>Boolean(value.normalize("NFKC")
     .replace(/\p{Default_Ignorable_Code_Point}/gu,"").trim());
+  const hasVisibleAnswer=value=>typeof value==="string"&&hasVisibleName(value);
   // Count whole visible symbols including emoji sequences in older browsers.
   const shortText=(value,max)=>{
     // Stop scanning the input after the title limit, rather than collecting
@@ -3562,7 +3563,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const task=messages.findLast(m=>m.role==="user"&&helperKind(m.content));
     if(!task)return false;
     const boundary=task.content.search(/\r?\n\r?\n/u);
-    return boundary<0||!hasVisibleName(task.content.slice(boundary));
+    return boundary<0||!hasVisibleAnswer(task.content.slice(boundary));
   }
   function buildRequestHistory(messages,effort,instructions){
     if(missingHelperSource(messages)||missingHelperResult(messages))return null;

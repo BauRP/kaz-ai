@@ -1,6 +1,6 @@
 {
   "scope": "25 directions total: 8 active and 17 completed. Same-scope overall before/after; active averages reflect cohort changes.",
-  "basis": "2026-12-03: CI 1068 lint/preview and unit/API passed, browser pending; untyped 429 retry, rich scroll retention and 51 multilingual refinements; new CI pending.",
+  "basis": "2026-12-03: CI 1068 344/345 browser, classifier naming mismatch fixed without changing tests; 1069 started before failure was reported; final correction CI pending.",
   "branch": "main",
   "date": "2026-12-03",
   "previous": 81.25625000000002,
@@ -58,7 +58,7 @@
       "previous": 99.9,
       "now": 99.9,
       "delta": 0,
-      "summary": "99,90% до подтверждения CI №1068; ошибки HTTP и позиция чтения дополнительно улучшены.",
+      "summary": "99,90% до подтверждения итогового CI; функциональные сценарии CI 1068 успешны, отличие имени в общем классификаторе исправлено.",
       "status": "in_progress"
     },
     {

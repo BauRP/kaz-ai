@@ -1066,3 +1066,10 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 /* Keep shell dialogs fully inside short/zoomed viewports without changing
    their normal dimensions. Scroll the content rather than clipping actions. */
 .feature-modal,.google-dialog{max-height:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+
+/* Transient multimedia form using the existing feature dialog. */
+.media-tool{display:grid;gap:10px;margin:12px 0;min-width:0;text-align:start}
+.media-tool [hidden]{display:none!important}
+.media-field{box-sizing:border-box;width:100%;max-width:100%;min-width:0;padding:9px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font:inherit;resize:vertical}
+.media-tool .media-status{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
+.media-picture{max-width:100%;max-height:320px;object-fit:contain;border-radius:8px;margin:auto}

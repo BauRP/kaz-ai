@@ -2389,3 +2389,38 @@ test('invalid Cloudflare limiter results fail closed before using inference',asy
     }
   }
 });
+
+
+function mediaPost(body,headers={}){
+  return new Request("https://private.example/api/media",{method:"POST",headers:{"Content-Type":"application/json",Origin:"https://private.example",...headers},body:JSON.stringify(body)});
+}
+test("media uses fixed models and shared quota before inference",async()=>{
+  const jpeg=Buffer.from([255,216,255,0,255,217]).toString("base64");
+  const {env,calls}=envWithAI(async()=>({image:jpeg}));
+  const body={kind:"image",prompt:"test"};
+  assert.equal((await worker.fetch(mediaPost(body,{Origin:"https://other.example"}),env)).status,403);
+  assert.equal((await worker.fetch(mediaPost({...body,model:"arbitrary"}),env)).status,400);
+  assert.equal((await worker.fetch(mediaPost({kind:"image",prompt:"a".repeat(2049)}),env)).status,400);
+  assert.equal((await worker.fetch(mediaPost(body),{...env,CHAT_GLOBAL_LIMITER:{limit:async()=>({success:false})}})).status,429);
+  assert.equal((await worker.fetch(mediaPost(body),{...env,CHAT_IP_LIMITER:{limit:async()=>({success:"true"})}})).status,503);
+  assert.equal(calls.length,0);
+  const response=await worker.fetch(mediaPost(body),env);
+  assert.equal(response.status,200);assert.equal(response.headers.get("cache-control"),"no-store");
+  assert.deepEqual(await response.json(),{kind:"image",image:jpeg,mime:"image/jpeg"});
+  assert.deepEqual(calls,[["@cf/black-forest-labs/flux-1-schnell",{prompt:"test",steps:4}]]);
+});
+test("media photo and audio enforce bounded fixed contracts",async()=>{
+  const jpeg=Buffer.from([255,216,255,0,255,217]).toString("base64");
+  const wav=Buffer.alloc(46);wav.write("RIFF",0);wav.writeUInt32LE(38,4);wav.write("WAVEfmt ",8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write("data",36);wav.writeUInt32LE(2,40);
+  const {env,calls}=envWithAI(async model=>model.includes("whisper")?{text:"audio text"}:{response:"photo text"});
+  assert.equal((await worker.fetch(mediaPost({kind:"audio",data:jpeg}),env)).status,400);
+  assert.equal((await worker.fetch(mediaPost({kind:"photo",data:"aW52YWxpZA==",prompt:"test"}),env)).status,400);
+  assert.equal(calls.length,0);
+  assert.deepEqual(await (await worker.fetch(mediaPost({kind:"photo",data:jpeg,prompt:"test"}),env)).json(),{kind:"photo",text:"photo text"});
+  assert.deepEqual(await (await worker.fetch(mediaPost({kind:"audio",data:wav.toString("base64")}),env)).json(),{kind:"audio",text:"audio text"});
+  assert.equal(calls[0][0],"@cf/google/gemma-4-26b-a4b-it");
+  assert.equal(calls[0][1].messages[0].content[1].image_url.url,"data:image/jpeg;base64,"+jpeg);
+  assert.deepEqual(calls[1],["@cf/openai/whisper-large-v3-turbo",{audio:wav.toString("base64"),task:"transcribe"}]);
+  const malformed=envWithAI(async()=>({success:false,image:jpeg}));
+  assert.equal((await worker.fetch(mediaPost({kind:"image",prompt:"test"}),malformed.env)).status,502);
+});

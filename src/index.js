@@ -146,7 +146,7 @@ function logAIEvent(level,event,fields){
 
 // The content-length header is optional and cannot be trusted to enforce the
 // limit. Read in bounded chunks, cancelling oversized streams immediately.
-async function readLimitedBody(request){
+async function readLimitedBody(request,maxBytes=MAX_CHAT_BYTES){
   if(!request.body)return {raw:""};
   const reader=request.body.getReader();
   const decoder=new TextDecoder("utf-8",{fatal:true});
@@ -156,8 +156,8 @@ async function readLimitedBody(request){
       const {value,done}=await reader.read();
       if(done)break;
       bytes+=value.byteLength;
-      if(bytes>MAX_CHAT_BYTES){
-        void reader.cancel("request exceeds 50 KB").catch(()=>{});
+      if(bytes>maxBytes){
+        void reader.cancel("request exceeds size limit").catch(()=>{});
         return {tooLarge:true};
       }
       raw+=decoder.decode(value,{stream:true});
@@ -1054,6 +1054,85 @@ function streamedAIResponse(env,messages,effort,auditMode=null,incidentId=newInc
   }});
 }
 
+
+const MEDIA_MODELS=Object.freeze({photo:"@cf/google/gemma-4-26b-a4b-it",image:"@cf/black-forest-labs/flux-1-schnell",audio:"@cf/openai/whisper-large-v3-turbo"});
+const MAX_MEDIA_BODY=3*1024*1024;
+function mediaBytes(value,max){
+  if(typeof value!=="string"||!value.length||value.length>Math.ceil(max/3)*4||value.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))return null;
+  try{const raw=atob(value);return raw.length&&raw.length<=max&&btoa(raw)===value?Uint8Array.from(raw,c=>c.charCodeAt(0)):null}catch{return null}
+}
+function mediaImageType(b){
+  if(!b)return null;
+  if(b.length>=4&&b[0]===255&&b[1]===216&&b[2]===255&&b.at(-2)===255&&b.at(-1)===217)return "image/jpeg";
+  if(b.length>=24&&[137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v)&&String.fromCharCode(...b.slice(12,16))==="IHDR"){
+    const v=new DataView(b.buffer,b.byteOffset,b.byteLength),w=v.getUint32(16),h=v.getUint32(20);
+    if(w&&h&&w<=4096&&h<=4096&&w*h<=16777216)return "image/png";
+  }
+  return null;
+}
+function mediaWav(b){
+  if(!b||b.length<46||b.length>44+1920000||b.length%2)return false;
+  const v=new DataView(b.buffer,b.byteOffset,b.byteLength),label=(o,n)=>String.fromCharCode(...b.slice(o,o+n));
+  return label(0,4)==="RIFF"&&v.getUint32(4,true)===b.length-8&&label(8,8)==="WAVEfmt "&&v.getUint32(16,true)===16&&v.getUint16(20,true)===1&&v.getUint16(22,true)===1&&v.getUint32(24,true)===16000&&v.getUint32(28,true)===32000&&v.getUint16(32,true)===2&&v.getUint16(34,true)===16&&label(36,4)==="data"&&v.getUint32(40,true)===b.length-44;
+}
+async function handleMedia(request,env,url){
+  if(request.method!=="POST")return codeError("METHOD_NOT_ALLOWED","Используйте POST.",405);
+  if(request.headers.get("origin")!==url.origin)return codeError("ORIGIN_MISMATCH","Недопустимый источник запроса.",403);
+  if(!/^application\/json(?:;|$)/i.test(request.headers.get("content-type")||""))return codeError("INVALID_REQUEST","Требуется JSON.",415);
+  if(Number(request.headers.get("content-length")||0)>MAX_MEDIA_BODY)return codeError("INVALID_REQUEST","Слишком большой файл.",413);
+  let p;
+  try{const body=await readLimitedBody(request,MAX_MEDIA_BODY);if(body.tooLarge)return codeError("INVALID_REQUEST","Слишком большой файл.",413);p=JSON.parse(body.raw)}
+  catch{return codeError("INVALID_REQUEST","Некорректный запрос.",400)}
+  const kind=p?.kind;
+  if(!p||typeof p!=="object"||Array.isArray(p)||typeof kind!=="string"||!Object.hasOwn(MEDIA_MODELS,kind))return codeError("INVALID_REQUEST","Неподдерживаемый инструмент.",400);
+  const prompt=typeof p.prompt==="string"?p.prompt.trim():"";
+  let opts;
+  if(kind==="image"){
+    if(Object.keys(p).some(k=>!["kind","prompt"].includes(k))||!prompt||prompt.length>2048)return codeError("INVALID_REQUEST","Введите описание изображения (до 2048 символов).",400);
+    opts={prompt,steps:4};
+  }else{
+    if(Object.keys(p).some(k=>!["kind","prompt","data"].includes(k)))return codeError("INVALID_REQUEST","Некорректное вложение.",400);
+    const bytes=mediaBytes(p.data,2*1024*1024);
+    if(kind==="photo"){
+      const mime=mediaImageType(bytes);
+      if(!mime||!prompt||prompt.length>2000)return codeError("INVALID_REQUEST","Требуется JPEG/PNG и вопрос.",400);
+      opts={messages:[{role:"user",content:[{type:"text",text:prompt},{type:"image_url",image_url:{url:"data:"+mime+";base64,"+p.data}}]}],max_tokens:1024,stream:false};
+    }else{
+      if(!mediaWav(bytes)||p.prompt!==undefined)return codeError("INVALID_REQUEST","Требуется PCM WAV 16 кГц, до 60 секунд.",400);
+      opts={audio:p.data,task:"transcribe"};
+    }
+  }
+  if(typeof env.KAZ_AI_ACCESS_KEY!=="string"||env.KAZ_AI_ACCESS_KEY.length<24||env.KAZ_AI_ACCESS_KEY.length>1000||typeof env.AI?.run!=="function"||typeof env.CHAT_IP_LIMITER?.limit!=="function"||typeof env.CHAT_GLOBAL_LIMITER?.limit!=="function")
+    return codeError("ACCESS_REQUIRED","Серверный ИИ ещё не настроен.",503);
+  const aborted=()=>codeError("AI_PROVIDER_ABORTED","Запрос отменён.",499);
+  if(request.signal.aborted)return aborted();
+  try{
+    for(const [limiter,key] of [[env.CHAT_IP_LIMITER,"ip:"+(request.headers.get("cf-connecting-ip")||"unknown")],[env.CHAT_GLOBAL_LIMITER,"public-chat"]]){
+      const result=await limiter.limit({key});if(request.signal.aborted)return aborted();
+      if(typeof result?.success!=="boolean")throw Error("Invalid limiter");
+      if(!result.success)return codeError("AI_RATE_LIMITED","Слишком много запросов за короткое время.",429);
+    }
+  }catch{return request.signal.aborted?aborted():codeError("AI_UNAVAILABLE","Защита запросов временно недоступна.",503)}
+  try{
+    const result=await withStageDeadline(()=>env.AI.run(MEDIA_MODELS[kind],opts),90000,request.signal);
+    if(request.signal.aborted)return aborted();
+    rejectProviderFailure(result);
+    if(completionState(result)!=="completed")throw Error("Incomplete media output");
+    if(kind==="image"){
+      const mime=mediaImageType(mediaBytes(result?.image,4*1024*1024));
+      if(!mime)throw Error("Invalid image response");
+      return json({kind,image:result.image,mime});
+    }
+    const text=kind==="audio"?result?.text:answerText(result);
+    if(typeof text!=="string"||text.length>24000||(!text.trim()&&kind!=="audio"))throw Error("Invalid text response");
+    return json({kind,text});
+  }catch(error){
+    if(request.signal.aborted)return aborted();
+    const safe=safeAIError(error);
+    return codeError(safe.code,safe.message,safe.code==="AI_RATE_LIMITED"||safe.code==="AI_QUOTA_EXHAUSTED"?429:502);
+  }
+}
+
 export default {
   async fetch(request,env){
     const url=new URL(request.url);
@@ -1069,6 +1148,7 @@ export default {
         headers:{"content-type":"application/xml; charset=utf-8","cache-control":"public, max-age=3600","x-content-type-options":"nosniff"}
       });
     }
+    if(url.pathname==="/api/media")return handleMedia(request,env,url);
     if(url.pathname!=="/api/chat")return env.ASSETS.fetch(request);
     if(request.method!=="POST")return codeError("METHOD_NOT_ALLOWED","Используйте POST.",405);
     const origin=request.headers.get("origin");

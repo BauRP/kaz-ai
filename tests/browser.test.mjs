@@ -3823,3 +3823,19 @@ test('malformed JSON completion cannot replace a saved answer and retry remains 
     assert.equal(count,3);
   }finally{await browser.close()}
 });
+
+
+test("local file is inserted into the existing draft only by explicit confirmation",async()=>{
+  await withDesignPreview(async page=>{
+    await page.locator("#messageInput").fill("Question");
+    await page.locator("#attachToggle").click();
+    await page.locator('#attachMenu [data-feature="file"]').click();
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"sample.txt",mimeType:"text/plain",buffer:Buffer.from("Hello file")});
+    await page.locator("#mediaRun").click();
+    await page.locator("#mediaInsert").waitFor({state:"visible"});
+    assert.equal(await page.locator("#messageInput").inputValue(),"Question");
+    await page.locator("#mediaInsert").click();
+    assert.equal(await page.locator("#messageInput").inputValue(),"Question\n\nHello file");
+    assert.equal(await page.locator("#modalOverlay").isVisible(),false);
+  });
+});

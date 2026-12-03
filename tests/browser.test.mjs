@@ -9,11 +9,11 @@ import { chromium } from 'playwright-core';
 
 const appUrl = pathToFileURL(resolve('public/preview.html')).href;
 
-test('real browser: interactive Kaz AI design preview', async () => {
+async function withDesignPreview(run){
   const chromePath = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find(existsSync);
   const browser = await chromium.launch({
     ...(chromePath ? { executablePath: chromePath } : { channel: 'chrome' }),
-    headless: true,
+    headless: true, timeout: 12000,
     args: ['--no-sandbox', '--disable-dev-shm-usage'],
   });
   try {
@@ -21,7 +21,17 @@ test('real browser: interactive Kaz AI design preview', async () => {
     page.setDefaultTimeout(10000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto(appUrl);
+    await page.goto(appUrl,{timeout:12000});
+    await run(page);
+    assert.deepEqual(errors, []);
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+}
+
+test('real browser: design preview reasoning, locale and feature dialogs', async () => {
+  await withDesignPreview(async page=>{
     assert.equal(await page.locator('#view-welcome').isVisible(), true);
     assert.equal(await page.locator('#view-settings').isVisible(), false);
 
@@ -43,6 +53,7 @@ test('real browser: interactive Kaz AI design preview', async () => {
     assert.equal(await page.locator('#modalOverlay').isVisible(), true);
     await page.locator('#modalOverlay [data-action="close-modal"]').first().click();
     assert.equal(await page.locator('#modalOverlay').isVisible(), false);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'attachToggle');
 
     await page.locator('.sidebar .google-button').click();
     assert.equal(await page.locator('#googleOverlay').isVisible(), true);
@@ -50,7 +61,15 @@ test('real browser: interactive Kaz AI design preview', async () => {
     assert.equal(await page.locator('#googleOverlay').isVisible(), true);
     await page.locator('[data-action="close-google"]').first().click();
     assert.equal(await page.locator('#googleOverlay').isVisible(), false);
+  });
+});
 
+test('real browser: design preview settings, navigation and composer', async () => {
+  await withDesignPreview(async page=>{
+    // Recreate the original smoke scenario's locale in an isolated page.
+    await page.locator('#languageToggle').click();
+    await page.locator('#languageMenu [data-language="kk"]').click();
+    assert.equal(await page.locator('#languageToggle .language-current').textContent(), 'Қазақша');
     if(await page.locator('#sidebarPrimary[data-action="leave-settings"]').isVisible())await page.locator('#sidebarPrimary').click();
     await page.locator('.sidebar [data-screen="settings"]').click();
     assert.equal(await page.locator('#view-settings').isVisible(), true);
@@ -74,13 +93,33 @@ test('real browser: interactive Kaz AI design preview', async () => {
     await page.locator('#sendButton').click();
     assert.equal(await page.locator('#view-chat').isVisible(), true);
     assert.ok((await page.locator('#chatMessages').innerText()).includes('Пример сообщения'));
-    assert.deepEqual(errors, []);
-
-    await page.close();
-  } finally {
-    await browser.close();
-  }
+  });
 });
+
+test('shell dialogs return focus to visible menu triggers and recover escaped keyboard focus',async()=>{
+  await withDesignPreview(async page=>{
+    await page.locator('#reasonToggle').click();
+    await page.locator('#reasonMenu [data-feature="deep-reason"]').click();
+    const modal=page.locator('#modalOverlay');
+    assert.ok(await modal.isVisible());
+    await page.locator('#messageInput').focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(()=>document.activeElement.classList.contains('modal-close')),true);
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await page.evaluate(()=>document.activeElement.classList.contains('modal-ok')),true);
+    await page.keyboard.press('Escape');
+    assert.equal(await modal.isVisible(),false);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'reasonToggle');
+    await page.locator('.sidebar .google-button').click();
+    await page.locator('#messageInput').focus();
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await page.evaluate(()=>document.activeElement.classList.contains('google-cancel')),true);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#googleOverlay').isVisible(),false);
+    assert.equal(await page.evaluate(()=>document.activeElement.classList.contains('google-button')),true);
+  });
+});
+
 test('real browser: interactive Kaz AI mobile design preview', async () => {
   const chromePath = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find(existsSync);
   const browser = await chromium.launch({

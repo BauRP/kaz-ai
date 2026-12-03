@@ -1667,16 +1667,38 @@ window.addEventListener("storage",event=>{
   if(currentPreferenceEvent(event,"kaz-ai-sidebar-compact-v1"))
     setSidebarCompact(event.newValue==="1",true);
 });
+// A popover closes before its dialog opens. Remember the visible trigger,
+// not the menu item that will be hidden when the dialog closes.
+function shellDialogOpener(){
+  const focused=document.activeElement;
+  for(const [menu,trigger] of [["attachMenu","attachToggle"],["reasonMenu","reasonToggle"],["languageMenu","languageToggle"],["fontMenu","fontToggle"]]){
+    if($("#"+menu)?.contains(focused))return $("#"+trigger);
+  }
+  return focused;
+}
+function restoreShellDialogFocus(){
+  const target=state.dialogTrigger;state.dialogTrigger=null;
+  if(target?.isConnected&&target.getClientRects().length&&typeof target.focus==="function")
+    target.focus({preventScroll:true});
+}
+function trapShellDialogTab(event,overlay){
+  if(event.key!=="Tab")return;
+  const controls=Array.from(overlay.querySelectorAll("button:not([disabled])")).filter(el=>el.getClientRects().length);
+  if(!controls.length)return;
+  const first=controls[0],last=controls.at(-1),focused=document.activeElement;
+  if(!controls.includes(focused)||(event.shiftKey&&focused===first)||(!event.shiftKey&&focused===last)){
+    event.preventDefault();(event.shiftKey?last:first).focus({preventScroll:true});
+  }
+}
 function openGoogle(){
-  state.dialogTrigger=document.activeElement;
+  state.dialogTrigger=shellDialogOpener();
   closePopovers();
   $("#googleOverlay").hidden=false;
   $(".google-close").focus();
 }
 function closeGoogle(){
   $("#googleOverlay").hidden=true;
-  if(state.dialogTrigger&&typeof state.dialogTrigger.focus==="function")state.dialogTrigger.focus();
-  state.dialogTrigger=null;
+  restoreShellDialogFocus();
 }
 const featureDescriptions={
   google:["Вход через Google","Здесь будет настоящая регистрация через Google. Пока авторизация не подключена: никакие данные аккаунта не запрашиваются."],
@@ -1693,8 +1715,8 @@ const featureDescriptions={
   mic:["Голосовой ввод","Позже можно будет нажать микрофон, надиктовать сообщение, проверить текст и отправить его вручную."],
   "deep-reason":["Углублённый уровень","Четвёртый режим покажем в интерфейсе, но дополнительный многоэтапный анализ не включаем до вашего разрешения."]
 };
-function featureModal(title,description){state.dialogTrigger=document.activeElement;$("#modalTitle").textContent=title;$("#modalDescription").textContent=description;$("#modalOverlay").hidden=false;closePopovers();$(".modal-close").focus()}
-function closeModal(){$("#modalOverlay").hidden=true;if(state.dialogTrigger&&typeof state.dialogTrigger.focus==="function")state.dialogTrigger.focus();state.dialogTrigger=null}
+function featureModal(title,description){state.dialogTrigger=shellDialogOpener();$("#modalTitle").textContent=title;$("#modalDescription").textContent=description;$("#modalOverlay").hidden=false;closePopovers();$(".modal-close").focus()}
+function closeModal(){$("#modalOverlay").hidden=true;restoreShellDialogFocus()}
 function showFeature(key){if(key==="google"){openGoogle();return}if(key==="languages"){togglePopover("language",$("#languageToggle"));return}const data=featureDescriptions[key];if(data)featureModal(...data);else if(key.startsWith("tool-")){const n=Number(key.slice(5));const item=FEATURE_GROUPS.flatMap(g=>g.items).find(i=>i[0]===n);if(item)featureModal(item[1],item[2]+". Сейчас подготовлена только кнопка и место в интерфейсе. Реализация — на согласованном этапе.")}else featureModal("Функция появится позже","Сейчас разрабатывается только оболочка сайта.")}
 function handleAction(action,trigger){switch(action){
   case"home":if(state.screen==="settings")leaveSettings();else newChat();break;
@@ -1764,8 +1786,8 @@ document.addEventListener("keydown",event=>{
     }
   }
   if(event.key==="Escape"){
-    if(!$("#googleOverlay").hidden){closeGoogle();return}
-    if(!$("#modalOverlay").hidden){closeModal();return}
+    if(!$("#googleOverlay").hidden){event.preventDefault();closeGoogle();return}
+    if(!$("#modalOverlay").hidden){event.preventDefault();closeModal();return}
     const openMenu=[["attachMenu","attachToggle"],["reasonMenu","reasonToggle"],["languageMenu","languageToggle"],["fontMenu","fontToggle"]].find(([id])=>!$("#"+id).hidden);
     if(openMenu){restorePopoverFocus(...openMenu);closePopovers();event.preventDefault();return}
     const drawer=$("#sidebar");
@@ -1774,13 +1796,8 @@ document.addEventListener("keydown",event=>{
       setDrawer(false);toggle?.focus({preventScroll:true});event.preventDefault();
     }
   }
-  if(!$("#googleOverlay").hidden&&event.key==="Tab"){
-    const controls=$$("#googleOverlay button:not([disabled])");const first=controls[0],last=controls[controls.length-1];
-    if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}
-    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus()}
-    return;
-  }
-  if(!$("#modalOverlay").hidden&&event.key==="Tab"){const controls=$$("#modalOverlay button:not([disabled])");const first=controls[0],last=controls[controls.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus()}}
+  if(!$("#googleOverlay").hidden){trapShellDialogTab(event,$("#googleOverlay"));return}
+  if(!$("#modalOverlay").hidden)trapShellDialogTab(event,$("#modalOverlay"));
 });
 $("#drawerScrim").addEventListener("click",()=>setDrawer(false));
 // Browser zoom and rotating a phone can cross the drawer breakpoint without

@@ -2278,3 +2278,21 @@ test('empty localized tool revisions cannot bypass the client or spend quota on 
   }
   assert.equal(limits,0);assert.equal(calls.length,0);
 });
+
+
+test('provider-controlled diagnostic name and code cannot leak private strings',async()=>{
+  const {env}=envWithAI(async()=>{const error=new Error('private message');error.name='PrivateNameMarker';error.code='PRIVATE_CODE_MARKER';throw error});
+  const records=[],original=console.error;
+  console.error=(...args)=>records.push(args.map(String).join(' '));
+  try{
+    const response=await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),env);
+    const body=await response.text();
+    assert.match(body,/event: error/);
+    assert.doesNotMatch(body,/PrivateNameMarker|PRIVATE_CODE_MARKER|private message/);
+  }finally{console.error=original}
+  const logged=records.join('\n');
+  assert.match(logged,/"event":"inference_failed"/);
+  assert.match(logged,/"name":"Unknown"/);
+  assert.match(logged,/"code":null/);
+  assert.doesNotMatch(logged,/PrivateNameMarker|PRIVATE_CODE_MARKER|private message/);
+});

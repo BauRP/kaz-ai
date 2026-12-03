@@ -46,3 +46,16 @@ test('real-site harness rejects arbitrary destinations before any request',async
   await assert.rejects(()=>verifySite({url:'https://wrong.example',fetchFn:async()=>{called=true}}),/Unexpected site/);
   assert.equal(called,false);
 });
+
+
+test('site diagnostic recognizes complete CRLF streams but refuses preview-only, malformed or post-terminal data',async()=>{
+  const good='event: final\r\ndata: {"text":"A complete answer discussing AI_OUTPUT_INCOMPLETE as a term"}\r\n\r\nevent: done\r\ndata: {}\r\n\r\n';
+  const preview='event: preview\ndata: {"text":"Draft"}\n\n';
+  const done='event: done\ndata: {}\n\n';
+  const text='data: {"response":"Visible"}\n\n';
+  const cases=[[good,true],[preview+done,false],[text+done+'data: {"response":"extra"}\n\n',false],[text+done+'event: error',false],[text+'event: done\ndata: INVALID\n\n',false],[text+'event: error\ndata: {"code":"AI_OUTPUT_INCOMPLETE"}\n\n'+done,false],[text+'event: done\ndata: {}',false]];
+  for(const [body,expected] of cases){
+    const {samples}=await verifySite({write:()=>{},fetchFn:async(_url,opts)=>new Response(body,{status:200,headers:{'x-kaz-ai-reasoning-effort':JSON.parse(opts.body).effort,'x-kaz-ai-request-id':'abcdef123456'}})});
+    assert.ok(samples.every(s=>s.completed===expected),body);
+  }
+});

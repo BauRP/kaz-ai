@@ -101,11 +101,14 @@ function providerCode(error){
   }
   return null;
 }
+// Provider-controlled names and codes may contain arbitrary private data.
+const diagnosticNames=new Set(["Error","TypeError","RangeError","SyntaxError","AbortError","TimeoutError","AiError","AIError","DOMException"]);
+const diagnosticCodes=new Set(["AI_PROVIDER_ABORTED","AI_STAGE_TIMEOUT","AI_MODEL_RESPONSE_ERROR","AI_STREAM_INVALID","AI_MODEL_EMPTY","AI_REVIEW_OUTPUT_LIMIT","AI_STREAM_FRAME_LIMIT","AI_MODEL_STREAM_ERROR","AI_OUTPUT_INCOMPLETE"]);
 function safeFault(error){
   const rawStatus=Number(error?.status??error?.statusCode??error?.response?.status);
   const status=Number.isInteger(rawStatus)&&rawStatus>=100&&rawStatus<=599?rawStatus:null;
-  const name=typeof error?.name==="string"&&/^[A-Za-z]{1,40}$/.test(error.name)?error.name:"Unknown";
-  const code=typeof error?.code==="string"&&/^[A-Z0-9_]{2,45}$/.test(error.code)?error.code:null;
+  const name=diagnosticNames.has(error?.name)?error.name:"Unknown";
+  const code=diagnosticCodes.has(error?.code)?error.code:null;
   const numericProviderCode=providerCode(error);
   const classification=classifyAILimit(error);
   return {name,code,status,providerCode:numericProviderCode,

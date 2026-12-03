@@ -32,7 +32,7 @@ export function mean(values){
 export async function runLiveVerification({
   accountId,token,repeats=2,fetchFn=fetch,write=console.log
 }){
-  if(!/^[-a-f0-9]{32}$/i.test(accountId||''))throw Error('CLOUDFLARE_ACCOUNT_ID must be 32 hexadecimal characters.');
+  if(!/^[a-f0-9]{32}$/i.test(accountId||''))throw Error('CLOUDFLARE_ACCOUNT_ID must be 32 hexadecimal characters.');
   if(typeof token!=='string'||token.length<12)throw Error('CLOUDFLARE_API_TOKEN is missing.');
   if(!Number.isInteger(repeats)||repeats<1||repeats>3)throw Error('REPEATS must be 1, 2, or 3.');
   const url='https://api.cloudflare.com/client/v4/accounts/'+accountId+'/ai/run/'+MODEL;
@@ -65,12 +65,23 @@ export async function runLiveVerification({
         Array.isArray(result?.output)
           ?result.output.flatMap(x=>x?.content||[]).filter(x=>x?.type==="output_text"||x?.type==="text").map(x=>x.text||"").join("")
           :"";
-      if(response.ok&&data?.success!==false&&(!output.trim()||result?.status==="incomplete"||result?.incomplete_details)){
+      // Match the Worker completion contract: text alone is not a completed response.
+      const abnormalStatus=status=>status!=null&&status!=="completed";
+      const abnormalFinish=reason=>reason!=null&&reason!=="stop";
+      const incomplete=abnormalStatus(result?.status)
+        ||(result?.incomplete!==undefined&&result.incomplete!==false)
+        ||result?.incomplete_details!=null
+        ||abnormalFinish(result?.finish_reason)
+        ||(Array.isArray(result?.choices)&&result.choices.some(choice=>abnormalFinish(choice?.finish_reason)))
+        ||(Array.isArray(result?.output)&&result.output.some(item=>abnormalStatus(item?.status)));
+      const providerFailure=[data,result].some(x=>x&&(x.error||x.success===false||(Array.isArray(x.errors)&&x.errors.length)));
+      if(response.ok&&!providerFailure&&(!output.trim()||incomplete)){
         throw Error('Cloudflare returned no complete model text at effort '+effort);
       }
-      if(!response.ok||data?.success===false){
-        const code=data?.errors?.[0]?.code??data?.error?.code??'unknown';
-        throw Error('Cloudflare inference failed: HTTP '+response.status+'; code '+String(code).replace(/[^A-Za-z0-9_-]/g,'').slice(0,40));
+      if(!response.ok||providerFailure){
+        const rawCode=data?.errors?.[0]?.code??data?.error?.code??result?.errors?.[0]?.code??result?.error?.code;
+        const code=/^\d{1,10}$/.test(String(rawCode))?String(rawCode):'unknown';
+        throw Error('Cloudflare inference failed: HTTP '+response.status+'; code '+code);
       }
       const usage=parseUsage(data);
       samples.push({effort,elapsedMs:elapsed,...usage});
@@ -108,7 +119,10 @@ if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
     if(process.env.GITHUB_STEP_SUMMARY)
       await appendFile(process.env.GITHUB_STEP_SUMMARY,report+'\n');
   }catch(error){
-    console.error('Verification could not complete:',error?.message||'unknown error');
+    // Never print untrusted exception text from a provider or transport.
+    const message=String(error?.message||'');
+    const safe=/^(?:CLOUDFLARE_ACCOUNT_ID must be 32 hexadecimal characters\.|CLOUDFLARE_API_TOKEN is missing\.|REPEATS must be 1, 2, or 3\.|Cloudflare returned no complete model text at effort (?:low|medium|high)|Cloudflare inference failed: HTTP \d{3}; code (?:\d{1,10}|unknown))$/.test(message);
+    console.error('Verification could not complete:',safe?message:error?.name==='AbortError'?'one call timed out':'unexpected diagnostic failure');
     process.exitCode=1;
   }
 }

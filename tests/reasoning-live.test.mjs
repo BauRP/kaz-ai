@@ -53,3 +53,19 @@ test('live diagnostic emits only sanitized provider error code, not body or toke
     return true;
   });
 });
+
+
+test('direct diagnostic refuses text-bearing nonterminal or failed provider responses',async()=>{
+  const cases=[...['failed','cancelled','queued','in_progress','incomplete'].map(status=>({status})),{incomplete:true},{finish_reason:'length'},{output:[{status:'failed'}]},{error:{code:'PRIVATE_ERROR_CODE'}},{errors:[{code:3036}]}];
+  for(const shape of cases){
+    let calls=0;
+    await assert.rejects(()=>runLiveVerification({accountId:ACCOUNT,token:TOKEN,repeats:1,write:()=>{},fetchFn:async()=>{calls++;return {ok:true,status:200,json:async()=>({success:true,result:{output_text:'partial answer',...shape}})}}}),err=>{
+      assert.match(err.message,/no complete model text|inference failed/);
+      assert.doesNotMatch(err.message,/PRIVATE_ERROR_CODE|partial answer/);return true;
+    });
+    assert.equal(calls,1);
+  }
+  let called=false;
+  await assert.rejects(()=>runLiveVerification({accountId:'-'.repeat(32),token:TOKEN,fetchFn:async()=>{called=true}}),/ACCOUNT_ID/);
+  assert.equal(called,false);
+});

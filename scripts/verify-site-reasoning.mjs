@@ -5,20 +5,31 @@ export const SITE='https://kaz-ai.tengrize.workers.dev';
 export const LEVELS=['low','medium','high'];
 const QUESTION='Назови количество вершин квадрата 2 на 2. Ответь одним числом.';
 
-function hasModelText(sseBody){
-  for(const frame of sseBody.replace(/\r\n/g,'\n').split('\n\n')){
+// Only complete Worker event frames are evidence; a preview is not a final answer.
+function inspectStream(sseBody){
+  const normalized=sseBody.replace(/\r\n|\r/g,'\n');
+  const frames=normalized.split('\n\n');
+  const tail=frames.pop();
+  let done=false,failure=Boolean(tail.trim()),receivedText=false;
+  for(const frame of frames){
+    if(!frame.trim())continue;
+    let event='message';const data=[];
     for(const line of frame.split('\n')){
-      if(!line.startsWith('data:'))continue;
-      try{
-        const payload=JSON.parse(line.slice(5).trim());
-        if(typeof payload?.response==='string'&&payload.response.trim())return true;
-        if(typeof payload?.text==='string'&&payload.text.trim())return true;
-        if(typeof payload?.choices?.[0]?.delta?.content==='string'&&payload.choices[0].delta.content.trim())return true;
-        if(payload?.type==='response.output_text.delta'&&typeof payload?.delta==='string'&&payload.delta.trim())return true;
-      }catch{}
+      if(line.startsWith('event:'))event=line.slice(6).trim();
+      else if(line.startsWith('data:'))data.push(line.slice(5).replace(/^ /,''));
     }
+    if(!data.length){if(event!=='message')failure=true;continue}
+    let payload;try{payload=JSON.parse(data.join('\n'))}catch{failure=true;continue}
+    if(!payload||typeof payload!=='object'||Array.isArray(payload)){failure=true;continue}
+    if(done){failure=true;continue}
+    if(event==='error'||payload.error||payload.incomplete===true){failure=true;continue}
+    if(event==='done'){done=true;continue}
+    if(event==='preview'||event==='progress')continue;
+    const value=payload.response??payload.text??payload.choices?.[0]?.delta?.content
+      ??(payload.type==='response.output_text.delta'?payload.delta:null);
+    if((event==='message'||event==='final')&&typeof value==='string'&&value.trim())receivedText=true;
   }
-  return false;
+  return {done,failure,receivedText};
 }
 export async function verifySite({url=SITE,fetchFn=fetch,write=console.log}={}){
   // Do not allow arbitrary hosts or moving secrets to another origin.
@@ -41,15 +52,12 @@ export async function verifySite({url=SITE,fetchFn=fetch,write=console.log}={}){
     const elapsedMs=Math.round(performance.now()-start);
     const returnedEffort=response.headers.get('x-kaz-ai-reasoning-effort');
     const requestId=response.headers.get('x-kaz-ai-request-id');
-    const done=/^event: done$/m.test(body);
-    const failure=/^event: error$/m.test(body);
-    const receivedText=hasModelText(body);
-    const incomplete=/Ответ модели не завершён|AI_OUTPUT_INCOMPLETE|STREAM_INTERRUPTED|AI_STREAM_INVALID/.test(body);
+    const {done,failure,receivedText}=inspectStream(body);
     const sample={
       effort,elapsedMs,status:response.status,
       effortHeaderMatches:returnedEffort===effort,
       requestIdPresent:/^[a-f0-9]{12}$/.test(requestId||''),
-      completed:response.ok&&done&&!failure&&!incomplete&&receivedText
+      completed:response.ok&&done&&!failure&&receivedText
     };
     samples.push(sample);
     write('Chat test '+samples.length+'/3 '+effort+': HTTP '+sample.status+', '+elapsedMs+'ms, effort header '+(sample.effortHeaderMatches?'matches':'MISSING/MISMATCH')+', SSE '+(sample.completed?'completed':'NOT CONFIRMED'));
@@ -73,5 +81,5 @@ if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
       console.error('Live website reasoning verification FAILED: one or more replies were incomplete.');
       process.exitCode=1;
     }
-  }catch(err){console.error('Site diagnostic failed:',err?.name==='AbortError'?'one call timed out':err?.message);process.exitCode=1}
+  }catch(err){console.error('Site diagnostic failed:',err?.name==='AbortError'?'one call timed out':'unexpected diagnostic failure');process.exitCode=1}
 }

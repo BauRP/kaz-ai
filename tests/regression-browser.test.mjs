@@ -4791,7 +4791,7 @@ test('unfocused horizontal code scrolling survives a later answer redraw',async(
 test('confirmed chat and retry show working status and reasoning keyboard navigation preserves the selection until activation',async()=>{
   await withPage(async page=>{
     await page.locator('.sidebar [data-screen="tools"]').click();
-    for(const id of [9,15])assert.equal(await page.locator('#toolGroups [data-feature="tool-'+id+'"] small').innerText(),await page.evaluate(()=>window.KazI18n.translate('Работает')));
+    for(const id of [9,15,16])assert.equal(await page.locator('#toolGroups [data-feature="tool-'+id+'"] small').innerText(),await page.evaluate(()=>window.KazI18n.translate('Работает')));
     await page.locator('#toolGroups [data-feature="tool-15"]').click();
     await page.locator('#reasonToggle').click();
     const low=page.locator('#reasonMenu [data-reason="low"]'),medium=page.locator('#reasonMenu [data-reason="medium"]'),high=page.locator('#reasonMenu [data-reason="high"]');
@@ -4996,10 +4996,16 @@ test('prepared text tool prompts can be edited explicitly without overwriting an
       const original=await input.inputValue();
       assert.ok(original.endsWith(source));
       await page.evaluate(()=>selectLanguage('de',true));
+      if(id===22){
+        await open();
+        await page.locator('#sessionBody select').selectOption('en');
+        await page.locator('#sessionClose').click();
+      }
       await open();
       assert.equal(await edit.isVisible(),true);
       await edit.click();
       assert.equal(await field.inputValue(),source);
+      if(id===22)assert.equal(await page.locator('#sessionBody select').inputValue(),'ja');
       assert.equal(await input.inputValue(),original);
       await field.fill(updated);await field.press('Escape');
       await open();
@@ -5007,6 +5013,13 @@ test('prepared text tool prompts can be edited explicitly without overwriting an
       assert.equal(await input.inputValue(),original);
       await prepare.click();
       assert.ok((await input.inputValue()).endsWith(updated));
+      // A cleared composer is also a changed replacement target.
+      await open();await edit.click();await field.fill('Unsaved revision');
+      await page.evaluate(()=>{document.querySelector('#messageInput').value=''});
+      await prepare.click();
+      assert.equal(await input.inputValue(),'');
+      assert.equal(await field.inputValue(),'Unsaved revision');
+      await field.fill('');await field.press('Escape');
       assert.equal(await page.evaluate(()=>window.KazSession.usageSnapshot().requestsAttempted),0);
       await input.fill('Unrelated unsent message');
       await open();assert.equal(await edit.count(),0);
@@ -5090,6 +5103,15 @@ test('the chat composer stays in the keyboard visual viewport and preserves the 
     assert.ok(box.y>=19&&box.y+box.height<=371,JSON.stringify(box));
     assert.ok(send.y>=19&&send.y+send.height<=371,JSON.stringify(send));
     assert.equal(await field.inputValue(),draft);
+    await field.evaluate(el=>el.blur());
+    await page.waitForFunction(()=>!document.querySelector('.app-shell').classList.contains('is-composer-keyboard-viewport'));
+    await field.focus();
+    await page.waitForFunction(()=>document.querySelector('.app-shell').classList.contains('is-composer-keyboard-viewport'));
+    await page.setViewportSize({width:844,height:390});
+    await page.evaluate(()=>{Object.assign(window.__composerViewport,{height:220,offsetTop:0});window.__composerViewport.dispatchEvent(new Event('resize'))});
+    await page.waitForFunction(()=>document.querySelector('.app-shell').style.getPropertyValue('--kaz-composer-viewport-height')==='220px');
+    assert.equal(await field.inputValue(),draft);
+    await page.setViewportSize({width:390,height:844});
     await page.evaluate(()=>{window.__composerViewport.scale=1.5;window.__composerViewport.dispatchEvent(new Event('resize'))});
     assert.equal(await page.locator('.app-shell').evaluate(el=>el.classList.contains('is-composer-keyboard-viewport')),false);
     await page.evaluate(()=>{Object.assign(window.__composerViewport,{scale:1,height:844,offsetTop:0});window.__composerViewport.dispatchEvent(new Event('resize'))});

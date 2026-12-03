@@ -4557,7 +4557,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       // A minimal one-byte instruction must fit together with the original
       // task and the full previous result; never silently truncate either.
       const projected=[...remoteHistory(chat.messages),{role:"user",content:prefix+" x"}];
-      if(!buildRequestHistory(projected,state.reason,personalInstructions)){
+      if(resolveHelperMode(projected)!==last.resultFormat||!buildRequestHistory(projected,state.reason,personalInstructions)){
         notify(uiText("Уточнение не помещается вместе с исходной задачей. Сократите текст или подготовьте новый запрос."));
         input.focus();return;
       }
@@ -4966,8 +4966,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const preparedSource=()=>{
         const draft=$("#messageInput").value;
         if(!draft||field.value.length||rejectedPaste||composerComposing||rejectedComposerDrafts.has(current))return null;
-        const target=prior?.language||languageSelect?.value;
-        for(const locale of ["ru","kk","en"]){
+        // A saved selector preference may have changed since preparation.
+        // Recover the target from an exact generated header, never from that preference.
+        const targets=languageSelect?Array.from(languageSelect.options,option=>option.value):[undefined];
+        for(const target of targets)for(const locale of ["ru","kk","en"]){
           const prefix=buildPrompt("",locale,target);
           if(prefix&&draft.startsWith(prefix)&&hasVisibleName(draft.slice(prefix.length)))
             return {draft,source:draft.slice(prefix.length),target};
@@ -4976,7 +4978,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       };
       const refreshDraftConflict=()=>{
         const input=$("#messageInput");
-        conflict.hidden=!input.value.length||replacing===input.value;
+        conflict.hidden=replacing!==null?replacing===input.value:!input.value.length;
         conflictText.textContent=uiText("В поле сообщения есть черновик. Сначала отправьте или очистите его.");
         returnDraft.textContent=uiText("Вернуться к черновику");
         if(!conflict.hidden&&preparedSource()){
@@ -5127,7 +5129,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         const value=field.value;
         if(!hasVisibleName(value)){attemptedEmpty=true;updateCapacity();notify("Сначала введите текст или описание задачи.");field.focus();return}
         const input=$("#messageInput");
-        if(composerComposing||(input.value.length&&(replacing!==input.value||rejectedComposerDrafts.has(current)))){refreshDraftConflict();notify(uiText("В поле сообщения есть черновик. Сначала отправьте или очистите его."));if(!conflict.hidden)returnDraft.focus();else field.focus();return}
+        if(composerComposing||(replacing!==null&&replacing!==input.value)||(input.value.length&&(replacing!==input.value||rejectedComposerDrafts.has(current)))){refreshDraftConflict();notify(uiText("В поле сообщения есть черновик. Сначала отправьте или очистите его."));if(!conflict.hidden)returnDraft.focus();else field.focus();return}
         const prompt=buildPrompt(value);
         if(prompt===null){notify("Выберите язык перевода.");languageSelect?.focus();return}
         if(prompt.length>8000){notify("Текст слишком длинный. Сократите описание.");field.focus();return}
@@ -5221,6 +5223,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     window.visualViewport?.addEventListener("scroll",updateComposerViewport);
     window.addEventListener("resize",updateComposerViewport);
     document.addEventListener("focusin",updateComposerViewport);
+    // Blur to the page itself does not necessarily produce a focusin event.
+    // Recheck after the focus transition, retaining viewport handling for controls inside the composer.
+    document.addEventListener("focusout",event=>{
+      if($("#composerRegion")?.contains(event.target))requestAnimationFrame(updateComposerViewport);
+    });
     const stop=button("Остановить","stop",null,"session-stop");
     stop.id="sessionStop";stop.hidden=true;
     $("#sendButton").parentElement.insertBefore(stop,$("#sendButton"));
@@ -5300,8 +5307,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     }
     // Ratings are complete within the local-tab scope, not model feedback.
     // Stop is complete within the local cancellation/late-response contract; provider computation is not guaranteed to stop.
-    const working=new Set([1,2,3,4,5,6,7,9,10,13,15,25,40,41,42,43,44,45]);
-    const partial=new Set([16,22,23,24]);
+    const working=new Set([1,2,3,4,5,6,7,9,10,13,15,16,25,40,41,42,43,44,45]);
+    const partial=new Set([22,23,24]);
     for(const card of document.querySelectorAll("#toolGroups [data-feature^='tool-']")){
       const id=Number(card.dataset.feature.slice(5));
       const status=card.querySelector("small");

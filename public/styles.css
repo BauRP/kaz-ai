@@ -1047,9 +1047,10 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 /* Keep the agreed compact text-tool dialog; preserve code editor behavior.
    A mobile keyboard may shrink the visual rather than layout viewport. */
 .session-overlay[data-dialog="text-helper"] .session-code-editor{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre;overflow-wrap:normal;word-break:normal;tab-size:4}
-.session-overlay[data-dialog="text-helper"].is-keyboard-viewport{top:var(--kaz-keyboard-top);bottom:auto;height:var(--kaz-keyboard-height);padding-block:8px}
-.session-overlay[data-dialog="text-helper"].is-keyboard-viewport .session-dialog{max-height:100%;overscroll-behavior:contain;scroll-padding-block:8px}
+.session-overlay.is-keyboard-viewport{top:var(--kaz-keyboard-top);bottom:auto;height:var(--kaz-keyboard-height);padding-block:8px}
+.session-overlay.is-keyboard-viewport .session-dialog,.session-overlay[data-dialog="instructions"].is-keyboard-viewport .session-dialog{max-height:100%;overscroll-behavior:contain;scroll-padding-block:8px}
 .session-overlay[data-dialog="text-helper"].is-keyboard-viewport .session-textarea{min-height:70px;max-height:calc(var(--kaz-keyboard-height) * .33)}
+.session-overlay[data-dialog="instructions"].is-keyboard-viewport .session-textarea{height:clamp(64px,calc(var(--kaz-keyboard-height) * .38),180px);min-height:64px;max-height:calc(var(--kaz-keyboard-height) * .55);resize:none}
 .rich-answer .answer-document-space{white-space:pre-wrap;line-height:inherit}
 
 /* The chat composer follows the keyboard-reduced visual viewport only. */
@@ -1057,3 +1058,6 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .app-shell.is-composer-keyboard-viewport .composer textarea{max-height:min(120px,calc(var(--kaz-composer-viewport-height) * .27))}
 .app-shell.is-composer-keyboard-viewport .composer-note{display:none}
 .app-shell.is-composer-keyboard-viewport .composer-region{padding-bottom:4px;padding-top:4px}
+
+/* Composer menus must fit above the toolbar when the layout viewport does not shrink. */
+.app-shell.is-composer-keyboard-viewport .composer .popover-menu{max-height:min(55dvh,calc(var(--kaz-composer-viewport-height) * .45));overflow-y:auto;overscroll-behavior:contain}

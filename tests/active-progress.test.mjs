@@ -35,7 +35,7 @@ test('overall progress includes every completed direction at real before and aft
   if(d.items.length)assert.ok(d.now<d.overall_now);
 });
 test('human report lists all 25 and green names and percentages for each completed direction',()=>{
-  assert.ok(report.includes(d.incomplete_count+' незавершённых'));
+  assert.ok(report.includes(d.incomplete_count+(d.incomplete_count===1?' незавершённого':' незавершённых')));
   assert.ok(report.includes(d.overall_now.toFixed(2).replace('.',',')));
   assert.ok(report.includes(d.now.toFixed(2).replace('.',',')));
   assert.match(report,/Основной Cloudflare Worker опубликован/);

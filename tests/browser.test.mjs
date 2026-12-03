@@ -2115,10 +2115,10 @@ test('tools show accurate localized readiness and accessible labels after langua
     await page.locator('.sidebar [data-screen="tools"]').click();
     assert.match(await page.locator('#toolGroups [data-feature="tool-1"]').getAttribute('aria-label'),/Working$/);
     assert.match(await page.locator('#toolGroups [data-feature="tool-15"]').getAttribute('aria-label'),/, Working$/);
-    assert.match(await page.locator('#toolGroups [data-feature="tool-22"]').getAttribute('aria-label'),/, Partly working$/);
+    for(const id of [22,23,24])assert.match(await page.locator('#toolGroups [data-feature="tool-'+id+'"]').getAttribute('aria-label'),/, Working$/);
     assert.match(await page.locator('#toolGroups [data-feature="tool-17"]').getAttribute('aria-label'),/Planned$/);
     assert.equal(await page.locator('#toolGroups [data-feature="tool-15"] small').textContent(),'Working');
-    assert.equal(await page.locator('#toolGroups [data-feature="tool-22"] small').textContent(),'Partly working');
+    for(const id of [22,23,24])assert.equal(await page.locator('#toolGroups [data-feature="tool-'+id+'"] small').textContent(),'Working');
     await page.locator('#languageToggle').click();
     await page.locator('#languageMenu [data-language="kk"]').click();
     assert.equal(await page.locator('#toast').textContent(),'Интерфейс тілі: Қазақша');

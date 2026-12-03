@@ -455,10 +455,9 @@ test('full history TXT export works in all newly selectable languages',async()=>
 test('completed local ratings and interface languages show working status without claiming server feedback',async()=>{
   await withPage(async page=>{
     await page.locator('.sidebar [data-screen="tools"]').click();
-    for(const [locale,working,partial] of [['ru','Работает','Частично'],['en','Working','Partly working']]){
+    for(const [locale,working] of [['ru','Работает'],['en','Working']]){
       await page.evaluate(locale=>selectLanguage(locale,true),locale);
-      for(const id of [13,40,43])assert.equal(await page.locator('#toolGroups [data-feature="tool-'+id+'"] small').innerText(),working);
-      assert.equal(await page.locator('#toolGroups [data-feature="tool-22"] small').innerText(),partial);
+      for(const id of [13,22,23,24,40,43])assert.equal(await page.locator('#toolGroups [data-feature="tool-'+id+'"] small').innerText(),working);
       assert.match(await page.locator('#toolGroups [data-feature="tool-13"] p').innerText(),locale==='ru'?/только в этой вкладке/:/this tab only/);
       assert.match(await page.locator('#toolGroups [data-feature="tool-43"] p').innerText(),/17/);
     }
@@ -466,7 +465,7 @@ test('completed local ratings and interface languages show working status withou
     const rating=await page.locator('#toolGroups [data-feature="tool-13"] small').innerText();
     assert.equal(rating,await page.evaluate(()=>window.KazI18n.translate('Работает')));
     assert.equal(await page.locator('#toolGroups [data-feature="tool-40"] small').innerText(),await page.evaluate(()=>window.KazI18n.translate('Работает')));
-    assert.equal(await page.locator('#toolGroups [data-feature="tool-22"] small').innerText(),await page.evaluate(()=>window.KazI18n.translate('Частично')));
+    for(const id of [22,23,24])assert.equal(await page.locator('#toolGroups [data-feature="tool-'+id+'"] small').innerText(),await page.evaluate(()=>window.KazI18n.translate('Работает')));
   });
 });
 
@@ -4961,6 +4960,17 @@ test('text tools fit the keyboard-reduced viewport while preserving compact desk
       assert.equal(await page.locator('#sessionOverlay').evaluate(el=>el.classList.contains('is-keyboard-viewport')),false);
       await field.press('Escape');
     }
+    // The shared session overlay also hosts the existing instructions editor.
+    await page.locator('#toolGroups [data-feature="tool-40"]').click();
+    const instructions=page.locator('#sessionBody textarea');
+    await instructions.fill('Keep this instruction draft');
+    await page.evaluate(()=>{Object.assign(window.__keyboardViewport,{height:300,offsetTop:12});window.__keyboardViewport.dispatchEvent(new Event('resize'))});
+    const bounds=await page.locator('#sessionOverlay .session-dialog').boundingBox();
+    assert.ok(bounds.y>=11&&bounds.y+bounds.height<=313,JSON.stringify(bounds));
+    assert.equal(await instructions.inputValue(),'Keep this instruction draft');
+    await page.evaluate(()=>{Object.assign(window.__keyboardViewport,{height:844,offsetTop:0});window.__keyboardViewport.dispatchEvent(new Event('resize'))});
+    assert.equal(await page.locator('#sessionOverlay').evaluate(el=>el.classList.contains('is-keyboard-viewport')),false);
+    await instructions.press('Escape');
   });
 });
 test('in-flight reasoning label stays tied to submitted effort after preference and language changes',async()=>{
@@ -5047,10 +5057,21 @@ test('text tool refinement prepares explicit follow-up only for the latest resul
     for(const [id,prefix] of [[22,'Исправь перевод:'],[23,'Исправь код:'],[24,'Исправь документ:']]){
       await page.locator('#mainNavigation [data-screen="tools"]').click();
       await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click();
-      await page.locator('#sessionBody textarea').fill('Source '+id);
+      const source='  Source '+id+'\nҚазақша\n';
+      await page.locator('#sessionBody input[type="file"]').setInputFiles({name:'source.txt',mimeType:'text/plain',buffer:Buffer.from(source,'utf8')});
+      await page.waitForFunction(value=>document.querySelector('#sessionBody textarea')?.value===value,source);
+      const before=requests.length;
       await page.locator('#sessionBody [data-session="dialog-save"]').click();
+      assert.equal(requests.length,before);
+      assert.ok((await input.inputValue()).endsWith(source));
       await page.locator('#sendButton').click();
       await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&document.querySelector('[data-session="refine-tool-answer"]'));
+      assert.ok(requests.at(-1).messages.at(-1).content.endsWith(source));
+      const pendingDownload=page.waitForEvent('download');
+      await page.locator('#chatMessages [data-session="download-answer"]').last().click();
+      const exported=await pendingDownload;
+      assert.match(exported.suggestedFilename(),/-answer\.txt$/);
+      assert.equal(readFileSync(await exported.path(),'utf8').replace(/^\uFEFF/,''),'Complete result');
       const refine=page.locator('[data-session="refine-tool-answer"]');
       await input.fill('Independent draft');await refine.click();
       assert.equal(await input.inputValue(),'Independent draft');

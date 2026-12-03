@@ -357,12 +357,12 @@
       return false;
     }finally{link?.remove()}
   }
-  // Only adapt text-tool dialogs to a keyboard-reduced visual viewport, not
-  // to pinch zoom. Retain the agreed compact desktop geometry.
-  function updateTextHelperViewport(){
+  // Adapt session dialogs to a keyboard-reduced visual viewport, not
+  // to pinch zoom. Retain each dialog’s agreed normal geometry.
+  function updateSessionDialogViewport(){
     const overlay=$("#sessionOverlay"),viewport=window.visualViewport;
     if(!overlay)return;
-    const active=!overlay.hidden&&overlay.dataset.dialog==="text-helper"&&viewport&&Math.abs(viewport.scale-1)<0.01&&viewport.height<window.innerHeight-40;
+    const active=!overlay.hidden&&viewport&&Math.abs(viewport.scale-1)<0.01&&viewport.height<window.innerHeight-40;
     overlay.classList.toggle("is-keyboard-viewport",Boolean(active));
     if(active){
       overlay.style.setProperty("--kaz-keyboard-top",Math.max(0,viewport.offsetTop)+"px");
@@ -418,7 +418,7 @@
     if(paragraph)body.append(make("p","session-help",paragraph));
     if(build)build(body);
     overlay.hidden=false;
-    updateTextHelperViewport();
+    updateSessionDialogViewport();
     const focus=Array.from(body.querySelectorAll("input,textarea,select,button"))
       .find(el=>!el.disabled&&!el.hidden&&el.getClientRects().length)||$("#sessionClose");
     focus.focus();
@@ -432,7 +432,7 @@
       if(area)instructionsEditorPosition={start:area.selectionStart,end:area.selectionEnd,direction:area.selectionDirection,top:area.scrollTop};
     }
     if(!overlay.hidden)saveDialogPosition();
-    overlay.hidden=true;delete overlay.dataset.dialog;updateTextHelperViewport();refreshSessionDialog=()=>{};saveDialogPosition=()=>{};
+    overlay.hidden=true;delete overlay.dataset.dialog;updateSessionDialogViewport();refreshSessionDialog=()=>{};saveDialogPosition=()=>{};
     $("#sessionBody").replaceChildren();
     $("#sessionTitle").textContent="";
     // Editing chats/projects rebuilds their buttons. Restore focus to the same
@@ -2923,10 +2923,10 @@
     const title=make("h2","");title.id="sessionTitle";
     const body=make("div","session-dialog-body");body.id="sessionBody";
     dialog.append(close,title,body);overlay.append(dialog);document.body.append(overlay);
-    window.visualViewport?.addEventListener("resize",updateTextHelperViewport);
-    window.visualViewport?.addEventListener("scroll",updateTextHelperViewport);
-    overlay.addEventListener("focusin",updateTextHelperViewport);
-    window.addEventListener("resize",updateTextHelperViewport);
+    window.visualViewport?.addEventListener("resize",updateSessionDialogViewport);
+    window.visualViewport?.addEventListener("scroll",updateSessionDialogViewport);
+    overlay.addEventListener("focusin",updateSessionDialogViewport);
+    window.addEventListener("resize",updateSessionDialogViewport);
     window.visualViewport?.addEventListener("resize",updateComposerViewport);
     window.visualViewport?.addEventListener("scroll",updateComposerViewport);
     window.addEventListener("resize",updateComposerViewport);
@@ -3015,12 +3015,11 @@
     }
     // Ratings are complete within the local-tab scope, not model feedback.
     // Stop is complete within the local cancellation/late-response contract; provider computation is not guaranteed to stop.
-    const working=new Set([1,2,3,4,5,6,7,9,10,13,15,16,25,40,41,42,43,44,45]);
-    const partial=new Set([22,23,24]);
+    const working=new Set([1,2,3,4,5,6,7,9,10,13,15,16,22,23,24,25,40,41,42,43,44,45]);
     for(const card of document.querySelectorAll("#toolGroups [data-feature^='tool-']")){
       const id=Number(card.dataset.feature.slice(5));
       const status=card.querySelector("small");
-      const statusKey=working.has(id)?"Работает":partial.has(id)?"Частично":"В плане";
+      const statusKey=working.has(id)?"Работает":"В плане";
       if(status)status.textContent=uiText(statusKey);
       card.setAttribute("aria-label",uiText(card.querySelector("strong")?.textContent||"Инструмент")+", "+uiText(statusKey));
     }

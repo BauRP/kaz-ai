@@ -131,6 +131,7 @@ function leaveSettings(){
   if(window.innerWidth>760)$("#mainNavigation [data-screen='settings']")?.focus({preventScroll:true});
 }
 function showScreen(screen){if(!viewNames.includes(screen))return;
+  if(state.screen==="settings")window.KazInternalSettings?.rememberPanelPosition?.();
   if(screen==="settings"&&state.screen!=="settings"){
     state.settingsReturnScreen=state.screen;
     state.settingsReturnScroll=$("#mainContent").scrollTop;
@@ -139,7 +140,7 @@ function showScreen(screen){if(!viewNames.includes(screen))return;
   button.classList.toggle("active",active);
   if(active)button.setAttribute("aria-current","page");
   else button.removeAttribute("aria-current");
-});closePopovers();setDrawer(false);if(screen!=="chat"&&screen!=="about")$("#statusBanner").hidden=true;$("#mainContent").scrollTop=0;window.KazI18n?.refresh()}
+});closePopovers();setDrawer(false);if(screen!=="chat"&&screen!=="about")$("#statusBanner").hidden=true;$("#mainContent").scrollTop=0;window.KazI18n?.refresh();if(screen==="settings")window.KazInternalSettings?.restorePanelPosition?.()}
 function newChat(){state.chat=[];state.draftTitle="Новый чат";$("#statusBanner").hidden=true;renderChat();renderHistory();showScreen("welcome");$("#messageInput").value="";resizeInput();$("#messageInput").focus()}
 function resizeInput(){
   const input=$("#messageInput"),top=input.scrollTop;
@@ -257,6 +258,8 @@ function selectFont(value,quiet=false,external=false){
   const composer=$("#messageInput");
   const draftTop=composer.scrollTop;
   const draftAtEnd=composer.scrollHeight-composer.clientHeight-draftTop<=2;
+  const editor=$("#sessionOverlay:not([hidden]) textarea");
+  const editorTop=editor?.scrollTop,editorAtEnd=editor&&editor.scrollHeight-editor.clientHeight-editorTop<=2;
   document.body.classList.remove("font-small","font-large");
   if(value!=="normal")document.body.classList.add("font-"+value);
   $("#fontLabel").textContent={small:"Компактный",normal:"Обычный",large:"Крупный"}[value];
@@ -275,6 +278,7 @@ function selectFont(value,quiet=false,external=false){
   resizeInput();
   // Preserve the reading position inside a long unsent draft as well as the chat.
   composer.scrollTop=draftAtEnd?composer.scrollHeight:draftTop;
+  if(editor?.isConnected)editor.scrollTop=editorAtEnd?editor.scrollHeight:editorTop;
   window.KazSession?.refreshTextLayout?.(reading);
   if(!quiet)notify(window.KazI18n?.translate?.("Выбран размер текста для предпросмотра.")||"Выбран размер текста для предпросмотра.");
 }

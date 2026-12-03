@@ -670,10 +670,12 @@
     }
   };
   const panelScroll=new Map();
+  const rememberPanelPosition=()=>{if(state.screen==="settings")panelScroll.set(active,qs("#mainContent").scrollTop)};
+  const restorePanelPosition=()=>{if(state.screen==="settings")qs("#mainContent").scrollTop=panelScroll.get(active)||0};
   const showTab=(name)=>{
     if(!tabOrder.includes(name)||!qs('[data-is-panel="'+name+'"]'))return;
-    const viewport=qs("#mainContent"),switching=name!==active;
-    if(switching&&state.screen==="settings")panelScroll.set(active,viewport.scrollTop);
+    const switching=name!==active;
+    if(switching)rememberPanelPosition();
     active=name;
     if(name==="usage")refreshUsage();
     qa("[data-is-panel]").forEach(p=>p.hidden=p.dataset.isPanel!==name);
@@ -683,7 +685,7 @@
       b.classList.toggle("active",picked);
       if(picked)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");
     });
-    if(switching&&state.screen==="settings")viewport.scrollTop=panelScroll.get(name)||0;
+    if(switching)restorePanelPosition();
   };
   const renderDialog=(kind)=>{
     const modal=qs("#innerSettingsDialog");
@@ -831,11 +833,13 @@
   window.KazInternalSettings={
     refreshUsage,
     chooseLanguage,
+    rememberPanelPosition,
+    restorePanelPosition,
     open:(panel="general")=>{
       if(!tabOrder.includes(panel))return;
-      if(typeof showScreen==="function")showScreen("settings");
+      if(state.screen!=="settings"&&typeof showScreen==="function")showScreen("settings");
       showTab(panel);
-      qs('[data-is-tab="'+panel+'"]')?.focus();
+      qs('[data-is-tab="'+panel+'"]')?.focus({preventScroll:true});
     },
     syncLanguage:value=>{
       if(!languageChangeInside)adoptPrefs(save({language:value}),false);

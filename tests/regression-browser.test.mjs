@@ -4564,3 +4564,30 @@ test('desktop compact sidebar retains the current chat reading anchor',async()=>
     assert.ok(Math.abs(await page.evaluate(()=>window.KazSession.captureTextLayout().fraction)-before)<.04);
   });
 });
+
+
+test('undoing a text tool clear restores selection and the rejected paste guard',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    for(const id of [22,23,24]){
+      const tool=page.locator('#toolGroups [data-feature="tool-'+id+'"]');await tool.click();
+      const field=page.locator('#sessionBody textarea'),prepare=page.locator('#sessionBody [data-session="dialog-save"]');
+      await field.fill('Previous source text');await field.evaluate(el=>{el.setSelectionRange(2,5);const clipboard=new DataTransfer();clipboard.setData('text/plain','x'.repeat(el.maxLength+1));el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:clipboard}));});
+      const clear=page.locator('#sessionBody button').filter({hasText:/^Очистить$/});await clear.click();
+      assert.equal(await field.inputValue(),'');await page.locator('#sessionBody button').filter({hasText:/^Восстановить текст$/}).click();
+      assert.equal(await field.inputValue(),'Previous source text');assert.equal(await prepare.isDisabled(),true);
+      assert.deepEqual(await field.evaluate(el=>[el.selectionStart,el.selectionEnd]),[2,5]);
+      await field.fill('New valid text');assert.equal(await prepare.isDisabled(),false);await page.keyboard.press('Escape');
+    }
+  });
+});
+test('settings panel reading position survives reopening and direct opening of the same panel',async()=>{
+  await withPage(async page=>{
+    await page.evaluate(()=>{window.KazInternalSettings.open('appearance');const panel=document.querySelector('[data-is-panel="appearance"]');panel.style.minHeight='2000px';document.querySelector('#mainContent').scrollTop=400});
+    assert.equal(await page.evaluate(()=>document.querySelector('#mainContent').scrollTop),400);
+    await page.evaluate(()=>window.KazInternalSettings.open('appearance'));
+    assert.equal(await page.evaluate(()=>document.querySelector('#mainContent').scrollTop),400);
+    await page.evaluate(()=>{showScreen('tools');window.KazInternalSettings.open('appearance')});
+    assert.equal(await page.evaluate(()=>document.querySelector('#mainContent').scrollTop),400);
+  });
+});

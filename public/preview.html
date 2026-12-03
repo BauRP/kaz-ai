@@ -1390,6 +1390,7 @@ function leaveSettings(){
   if(window.innerWidth>760)$("#mainNavigation [data-screen='settings']")?.focus({preventScroll:true});
 }
 function showScreen(screen){if(!viewNames.includes(screen))return;
+  if(state.screen==="settings")window.KazInternalSettings?.rememberPanelPosition?.();
   if(screen==="settings"&&state.screen!=="settings"){
     state.settingsReturnScreen=state.screen;
     state.settingsReturnScroll=$("#mainContent").scrollTop;
@@ -1398,7 +1399,7 @@ function showScreen(screen){if(!viewNames.includes(screen))return;
   button.classList.toggle("active",active);
   if(active)button.setAttribute("aria-current","page");
   else button.removeAttribute("aria-current");
-});closePopovers();setDrawer(false);if(screen!=="chat"&&screen!=="about")$("#statusBanner").hidden=true;$("#mainContent").scrollTop=0;window.KazI18n?.refresh()}
+});closePopovers();setDrawer(false);if(screen!=="chat"&&screen!=="about")$("#statusBanner").hidden=true;$("#mainContent").scrollTop=0;window.KazI18n?.refresh();if(screen==="settings")window.KazInternalSettings?.restorePanelPosition?.()}
 function newChat(){state.chat=[];state.draftTitle="Новый чат";$("#statusBanner").hidden=true;renderChat();renderHistory();showScreen("welcome");$("#messageInput").value="";resizeInput();$("#messageInput").focus()}
 function resizeInput(){
   const input=$("#messageInput"),top=input.scrollTop;
@@ -1516,6 +1517,8 @@ function selectFont(value,quiet=false,external=false){
   const composer=$("#messageInput");
   const draftTop=composer.scrollTop;
   const draftAtEnd=composer.scrollHeight-composer.clientHeight-draftTop<=2;
+  const editor=$("#sessionOverlay:not([hidden]) textarea");
+  const editorTop=editor?.scrollTop,editorAtEnd=editor&&editor.scrollHeight-editor.clientHeight-editorTop<=2;
   document.body.classList.remove("font-small","font-large");
   if(value!=="normal")document.body.classList.add("font-"+value);
   $("#fontLabel").textContent={small:"Компактный",normal:"Обычный",large:"Крупный"}[value];
@@ -1534,6 +1537,7 @@ function selectFont(value,quiet=false,external=false){
   resizeInput();
   // Preserve the reading position inside a long unsent draft as well as the chat.
   composer.scrollTop=draftAtEnd?composer.scrollHeight:draftTop;
+  if(editor?.isConnected)editor.scrollTop=editorAtEnd?editor.scrollHeight:editorTop;
   window.KazSession?.refreshTextLayout?.(reading);
   if(!quiet)notify(window.KazI18n?.translate?.("Выбран размер текста для предпросмотра.")||"Выбран размер текста для предпросмотра.");
 }
@@ -4250,7 +4254,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         if(position)area.addEventListener("focus",()=>{
           area.setSelectionRange(position.start,position.end,position.direction);area.scrollTop=position.top;
         },{once:true});
-        const rememberPosition=()=>{instructionsEditorPosition={start:area.selectionStart,end:area.selectionEnd,direction:area.selectionDirection,top:area.scrollTop}};
+        const rememberPosition=()=>{if(area.isConnected&&!$("#sessionOverlay").hidden)instructionsEditorPosition={start:area.selectionStart,end:area.selectionEnd,direction:area.selectionDirection,top:area.scrollTop}};
         for(const event of ["select","input","scroll","blur"])area.addEventListener(event,rememberPosition);
         area.addEventListener("input",()=>{instructionsDraft=area.value;refreshInstructionsSummary()});
         area.setAttribute("aria-label",uiText("Личные инструкции"));
@@ -4379,7 +4383,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const fieldCount=body.querySelector(".session-length-count");fieldCount.id="sessionHelperLength";
       const privateMode=Boolean($("#sessionTemporary")?.checked);
       let rejectedPaste=prior?.rejectedPaste===true;
-      const stillOwnsDraft=()=>field.isConnected&&selected()===owner&&Boolean($("#sessionTemporary")?.checked)===privateMode;
+      const stillOwnsDraft=()=>field.isConnected&&!$("#sessionOverlay").hidden&&selected()===owner&&Boolean($("#sessionTemporary")?.checked)===privateMode;
       const remember=()=>{
         if(stillOwnsDraft())saved.set(kind,{text:field.value,language:languageSelect?.value,rejectedPaste,
           position:{start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,top:field.scrollTop}});
@@ -4399,8 +4403,17 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       field.addEventListener("input",()=>{clearedText=null;updateClear()});
       clear.addEventListener("click",()=>{
         if(!stillOwnsDraft()||composing)return;
-        if(clearedText!==null){field.value=clearedText;clearedText=null;}
-        else if(field.value.length){const previous=field.value;field.value="";field.dispatchEvent(new Event("input",{bubbles:true}));clearedText=previous;updateClear();field.focus();return;}
+        if(clearedText!==null){
+          const previous=clearedText;clearedText=null;field.value=previous.text;
+          field.dispatchEvent(new Event("input",{bubbles:true}));
+          rejectedPaste=previous.rejected;field.focus();
+          field.setSelectionRange(previous.start,previous.end,previous.direction);field.scrollTop=previous.top;
+          remember();updateCapacity();updateClear();return;
+        }
+        if(field.value.length){
+          const previous={text:field.value,rejected:rejectedPaste,start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,top:field.scrollTop};
+          field.value="";field.dispatchEvent(new Event("input",{bubbles:true}));clearedText=previous;updateClear();field.focus();return;
+        }
         field.dispatchEvent(new Event("input",{bubbles:true}));updateClear();field.focus();
       });
       updateClear();body.append(clear);
@@ -11384,10 +11397,12 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     }
   };
   const panelScroll=new Map();
+  const rememberPanelPosition=()=>{if(state.screen==="settings")panelScroll.set(active,qs("#mainContent").scrollTop)};
+  const restorePanelPosition=()=>{if(state.screen==="settings")qs("#mainContent").scrollTop=panelScroll.get(active)||0};
   const showTab=(name)=>{
     if(!tabOrder.includes(name)||!qs('[data-is-panel="'+name+'"]'))return;
-    const viewport=qs("#mainContent"),switching=name!==active;
-    if(switching&&state.screen==="settings")panelScroll.set(active,viewport.scrollTop);
+    const switching=name!==active;
+    if(switching)rememberPanelPosition();
     active=name;
     if(name==="usage")refreshUsage();
     qa("[data-is-panel]").forEach(p=>p.hidden=p.dataset.isPanel!==name);
@@ -11397,7 +11412,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       b.classList.toggle("active",picked);
       if(picked)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");
     });
-    if(switching&&state.screen==="settings")viewport.scrollTop=panelScroll.get(name)||0;
+    if(switching)restorePanelPosition();
   };
   const renderDialog=(kind)=>{
     const modal=qs("#innerSettingsDialog");
@@ -11545,11 +11560,13 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   window.KazInternalSettings={
     refreshUsage,
     chooseLanguage,
+    rememberPanelPosition,
+    restorePanelPosition,
     open:(panel="general")=>{
       if(!tabOrder.includes(panel))return;
-      if(typeof showScreen==="function")showScreen("settings");
+      if(state.screen!=="settings"&&typeof showScreen==="function")showScreen("settings");
       showTab(panel);
-      qs('[data-is-tab="'+panel+'"]')?.focus();
+      qs('[data-is-tab="'+panel+'"]')?.focus({preventScroll:true});
     },
     syncLanguage:value=>{
       if(!languageChangeInside)adoptPrefs(save({language:value}),false);

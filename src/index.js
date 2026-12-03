@@ -525,7 +525,7 @@ function parseProofReview(raw){
     return {verdict:"uncertain",issues,corrected:""};
   }catch{return {verdict:"uncertain",issues:["Независимая проверка не вернула проверяемое заключение."],corrected:""}}
 }
-async function independentProofReview(env,question,answer,effort,allowCorrection=false){
+async function independentProofReview(env,question,answer,effort,allowCorrection=false,isCancelled=()=>false){
   // Keep the same user-selected reasoning level in every request.
   // Combine review and repair, but retain an independent final audit on a correction.
   const system="Ты независимый математический рецензент Kaz AI. Проверяй именно исходное задание, все его условия и весь ответ, а не только последнее уточнение. Сверь формулы, арифметику, обозначения, граничные случаи, требования к коду и точность результата. Не утверждай, что программа запущена, если ты её не выполнял. При задачах на графы проверяй определение графа, веса, минор Лапласа, коэффициенты и независимую числовую проверку; если вычисления не были выполнены, не называй число подтверждённым. При утверждении о минимуме или невозможности проверяй универсальную нижнюю границу; иначе этот пункт не применим. Поле checks.eliminations означает проверку разбора вариантов и исключений, а checks.lower_bound означает корректность нижней границы только если она требуется. Для неприменимых пунктов ставь true после явной оценки. Не выдумывай гарантий. "+
@@ -533,7 +533,7 @@ async function independentProofReview(env,question,answer,effort,allowCorrection
       ?"Для задачи 25 лошадей учитывай транзитивность сравнений: нельзя доказывать минимум только сравнением 66 и 60. После пяти групповых забегов исключаются четвёртая и пятая лошади каждой группы. Нижняя граница требует универсального аргумента о непобеждённых лошадях. "
       :"")+
     "Верни ТОЛЬКО JSON: {\"verdict\":\"pass|revise|uncertain\",\"checks\":{\"assumptions\":true,\"eliminations\":true,\"lower_bound\":true},\"issues\":[\"конкретные проблемы\"],\"corrected_answer\":\"полный исправленный ответ\"}. При pass все checks=true, issues=[], corrected_answer пустой. При revise перечисли точные ошибки и только если можешь, напиши ПОЛНЫЙ исправленный ответ, сохраняющий все требуемые доказательства, вычисления и код. При uncertain честно перечисли сомнения и не выдумывай ответ.";
-  const result=await withStageDeadline(()=>env.AI.run("@cf/openai/gpt-oss-120b",gptOssParams([
+  const result=await withStageDeadline(()=>isCancelled()?null:env.AI.run("@cf/openai/gpt-oss-120b",gptOssParams([
       {role:"system",content:system},
       {role:"user",content:"ЗАДАЧА:\n"+question+
         (horseProofReference(question)?"\n\nПРОВЕРЕННЫЕ КОНТРОЛЬНЫЕ ФАКТЫ:\n"+horseProofReference(question):"")+
@@ -544,11 +544,11 @@ async function independentProofReview(env,question,answer,effort,allowCorrection
     return {verdict:"uncertain",issues:["Дополнительная проверка не завершилась из-за ограничения ответа."],corrected:""};
   return parseProofReview(answerText(result));
 }
-async function independentEngineeringReview(env,question,answer,effort,repair=false){
+async function independentEngineeringReview(env,question,answer,effort,repair=false,isCancelled=()=>false){
   const instructions=repair
     ?"Проведи независимый технический аудит и при необходимости исправь весь ответ. Проверь КАЖДОЕ требование пользователя, соответствие заявленных свойств протоколам и реальному коду, согласованность, порядок, отказы, ошибки параллельного выполнения, переполнение чисел, повторную доставку, сохранность и реалистичность измерений. Для распределённых систем: два большинства одного Raft-кластера не могут быть непересекающимися; committed log нельзя пересортировывать по HLC; HLC не заменяет консенсус; RGA не равен сортировке ID; vector clock сравнивают по компонентам; eventual ordering при CRDT не равно строгой неизменной доставке; учти FIFO по отправителю и недоступные регионы. Битовые поля (64-bit HLC, 16-bit SiteID, 32-bit Seq) требуют 112 бит и непересекающихся сдвигов 48 и 32, если packed. Не утверждай '100% uptime', exact-once, отсутствие потерь и RTT без доказательств. Если требование физически несовместимо с другим, укажи компромисс, не выдавай его за исполнение. Верни ТОЛЬКО JSON: {\"verdict\":\"pass|revise|uncertain\",\"checks\":{\"requirements\":true,\"ordering\":true,\"partitions\":true,\"code\":true,\"claims\":true},\"issues\":[],\"corrected_answer\":\"\"}. При отсутствии ошибок pass, все checks=true и issues=[]. При ошибках revise, перечисли проблемы и предоставь ПОЛНОСТЬЮ ИСПРАВЛЕННЫЙ ответ в corrected_answer. Если нельзя исправить надёжно, uncertain без ложных гарантий."
     :"Повторно независимо проверь уже исправленный технический ответ. Особое внимание: не перепутаны FIFO и глобальный порядок; при partition не обещана одновременно локальная финальная доставка и строгая линейная согласованность; Raft quorums/committed log верны; RGA/HLC/VC верны; packed ID не перекрывается; sender-seq и retries учтены; точные задержки не придуманы; требования пользователя соблюдены; код и алгоритмы непротиворечивы. Если что-то важное недоказано или ошибочно, ответ не может получить pass. Верни ТОЛЬКО JSON: {\"verdict\":\"pass|revise|uncertain\",\"checks\":{\"requirements\":true,\"ordering\":true,\"partitions\":true,\"code\":true,\"claims\":true},\"issues\":[],\"corrected_answer\":\"\"}. При pass все checks=true и issues=[]. Исправленный ответ не создавай в этой повторной проверке.";
-  const result=await withStageDeadline(()=>env.AI.run("@cf/openai/gpt-oss-120b",gptOssParams([
+  const result=await withStageDeadline(()=>isCancelled()?null:env.AI.run("@cf/openai/gpt-oss-120b",gptOssParams([
       {role:"system",content:instructions},
       {role:"user",content:"ЗАДАЧА:\n"+question+"\n\nПРАВИЛА:\n"+engineeringGuide(question)+
         "\n\nПРОБЛЕМЫ, ОПРЕДЕЛЁННЫЕ ПРОГРАММОЙ:\n"+(engineeringIssues(question,answer).join("\n")||"нет очевидных совпадений")+
@@ -596,14 +596,16 @@ function correctionIssues(question,draft,corrected){
     issues.push("Из исправления исчезли требуемые коэффициенты многочлена.");
   return issues;
 }
-async function verifyEngineering(env,question,draft,effort,onStage=()=>{},onFault=()=>{}){
+async function verifyEngineering(env,question,draft,effort,onStage=()=>{},onFault=()=>{},isCancelled=()=>false){
   // A full answer plus ONE review is the maximum. Review/repair must not
   // trigger a third inference and prevent the visitor from seeing the work.
   const known=engineeringIssues(question,draft);
   let result;
   try{
     onStage("Проверяю решение");
-    result=await independentEngineeringReview(env,question,draft,effort,true);
+    if(isCancelled())return draft;
+    result=await independentEngineeringReview(env,question,draft,effort,true,isCancelled);
+    if(isCancelled())return draft;
   }catch(error){
     onFault("engineering_primary_review",error);
     return engineeringNotConfirmed({issues:known},draft);
@@ -626,14 +628,16 @@ function proofNotConfirmed(review,draft=""){
   return "## Строгое доказательство пока не подтверждено\n\n"+
     (details?"**Что требует проверки:**\n\n"+details:"Проверка пока недоступна.");
 }
-async function verifyAndImproveProof(env,question,draft,effort,onStage=()=>{},onFault=()=>{}){
+async function verifyAndImproveProof(env,question,draft,effort,onStage=()=>{},onFault=()=>{},isCancelled=()=>false){
   // One independent review at most. A failed review is NOT a reason to
   // discard the user's entire mathematical derivation; display it with a warning.
   const known=horseProofIssues(question,draft);
   let review;
   try{
     onStage("Проверяю решение");
-    review=await independentProofReview(env,question,draft,effort,true);
+    if(isCancelled())return draft;
+    review=await independentProofReview(env,question,draft,effort,true,isCancelled);
+    if(isCancelled())return draft;
   }catch(error){
     onFault("proof_primary_review",error);
     return proofNotConfirmed({issues:known},draft);
@@ -873,9 +877,10 @@ function streamedAIResponse(env,messages,effort,auditMode=null,incidentId=newInc
             const finalAnswer=collected.length>MAX_REVIEW_CHARS
               ?unverifiedDraft(collected,["Ответ больше объёма независимой проверки; он сохранён полностью."],auditMode)
               :auditMode==="engineering"
-                ?await verifyEngineering(env,question,collected,effort,stage,auditFault)
-                :await verifyAndImproveProof(env,question,collected,effort,stage,auditFault);
-            if(!closed)write("event: final\ndata: "+JSON.stringify({text:finalAnswer})+"\n\n");
+                ?await verifyEngineering(env,question,collected,effort,stage,auditFault,()=>closed)
+                :await verifyAndImproveProof(env,question,collected,effort,stage,auditFault,()=>closed);
+            if(closed)return;
+            write("event: final\ndata: "+JSON.stringify({text:finalAnswer})+"\n\n");
             phase="final_answer";diagnostic("audit_completed");
           }
 

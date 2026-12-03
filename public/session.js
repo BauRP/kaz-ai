@@ -2145,7 +2145,7 @@
         if(position)area.addEventListener("focus",()=>{
           area.setSelectionRange(position.start,position.end,position.direction);area.scrollTop=position.top;
         },{once:true});
-        const rememberPosition=()=>{instructionsEditorPosition={start:area.selectionStart,end:area.selectionEnd,direction:area.selectionDirection,top:area.scrollTop}};
+        const rememberPosition=()=>{if(area.isConnected&&!$("#sessionOverlay").hidden)instructionsEditorPosition={start:area.selectionStart,end:area.selectionEnd,direction:area.selectionDirection,top:area.scrollTop}};
         for(const event of ["select","input","scroll","blur"])area.addEventListener(event,rememberPosition);
         area.addEventListener("input",()=>{instructionsDraft=area.value;refreshInstructionsSummary()});
         area.setAttribute("aria-label",uiText("Личные инструкции"));
@@ -2274,7 +2274,7 @@
       const fieldCount=body.querySelector(".session-length-count");fieldCount.id="sessionHelperLength";
       const privateMode=Boolean($("#sessionTemporary")?.checked);
       let rejectedPaste=prior?.rejectedPaste===true;
-      const stillOwnsDraft=()=>field.isConnected&&selected()===owner&&Boolean($("#sessionTemporary")?.checked)===privateMode;
+      const stillOwnsDraft=()=>field.isConnected&&!$("#sessionOverlay").hidden&&selected()===owner&&Boolean($("#sessionTemporary")?.checked)===privateMode;
       const remember=()=>{
         if(stillOwnsDraft())saved.set(kind,{text:field.value,language:languageSelect?.value,rejectedPaste,
           position:{start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,top:field.scrollTop}});
@@ -2294,8 +2294,17 @@
       field.addEventListener("input",()=>{clearedText=null;updateClear()});
       clear.addEventListener("click",()=>{
         if(!stillOwnsDraft()||composing)return;
-        if(clearedText!==null){field.value=clearedText;clearedText=null;}
-        else if(field.value.length){const previous=field.value;field.value="";field.dispatchEvent(new Event("input",{bubbles:true}));clearedText=previous;updateClear();field.focus();return;}
+        if(clearedText!==null){
+          const previous=clearedText;clearedText=null;field.value=previous.text;
+          field.dispatchEvent(new Event("input",{bubbles:true}));
+          rejectedPaste=previous.rejected;field.focus();
+          field.setSelectionRange(previous.start,previous.end,previous.direction);field.scrollTop=previous.top;
+          remember();updateCapacity();updateClear();return;
+        }
+        if(field.value.length){
+          const previous={text:field.value,rejected:rejectedPaste,start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,top:field.scrollTop};
+          field.value="";field.dispatchEvent(new Event("input",{bubbles:true}));clearedText=previous;updateClear();field.focus();return;
+        }
         field.dispatchEvent(new Event("input",{bubbles:true}));updateClear();field.focus();
       });
       updateClear();body.append(clear);

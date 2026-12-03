@@ -2296,3 +2296,53 @@ test('provider-controlled diagnostic name and code cannot leak private strings',
   assert.match(logged,/"code":null/);
   assert.doesNotMatch(logged,/PrivateNameMarker|PRIVATE_CODE_MARKER|private message/);
 });
+
+
+test('Responses completion needs a real terminal envelope and named event types must agree',async()=>{
+  const invalid=[
+    'data: {"type":"response.completed"}\n\n',
+    'data: {"type":"response.completed","response":"not an envelope"}\n\n',
+    'data: {"type":"response.completed","response":{}}\n\n',
+    'data: {"type":"response.output_item.done"}\n\n',
+    'event: response.completed\n\n',
+    'event: response.completed\ndata: [DONE]\n\n',
+    'event: response.output_text.delta\ndata: {"type":"response.completed","response":{"status":"completed"}}\n\n',
+    'event: response.completed\nevent: response.output_text.delta\ndata: {"delta":"extra"}\n\n'
+  ];
+  for(const frame of invalid){
+    const {env,calls}=envWithAI(async()=>new ReadableStream({start(c){
+      c.enqueue(new TextEncoder().encode('data: {"response":"Visible fragment"}\n\n'+frame+'data: [DONE]\n\n'));c.close()
+    }}));
+    const body=await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),env)).text();
+    assert.match(body,/"code":"AI_STREAM_INVALID"/,frame);
+    assert.doesNotMatch(body,/event: done/,frame);
+    assert.equal(calls.length,1);
+  }
+  const {env,calls}=envWithAI(async()=>new ReadableStream({start(c){
+    c.enqueue(new TextEncoder().encode('event: response.output_text.delta\ndata: {"delta":"Visible"}\n\nevent: response.completed\ndata: {"response":{"status":"completed","output_text":"Visible answer"}}\n\n'));c.close()
+  }}));
+  const body=await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),env)).text();
+  assert.match(body,/event: done/);assert.doesNotMatch(body,/event: error/);
+  const pieces=body.split('\n').filter(line=>line.startsWith('data: ')).map(line=>JSON.parse(line.slice(6))).filter(p=>typeof p.response==='string').map(p=>p.response);
+  assert.equal(pieces.join(''),'Visible answer');assert.equal(calls.length,1);
+});
+
+test('malformed or contradictory reviewer pass reports do not certify a draft on either transport',async()=>{
+  const variants=[{issues:undefined},{issues:'unresolved problem'},{issues:[42]},{issues:[null]},{issues:[' ']},{corrected_answer:undefined},{corrected_answer:'A different answer'}];
+  const kinds=[
+    {question:'Строго докажи, что один плюс один равен двум',checks:{assumptions:true,eliminations:true,lower_bound:true},warning:/Строгое доказательство пока не подтверждено/},
+    {question:'Напиши функцию на Python',checks:{requirements:true,ordering:true,partitions:true,code:true,claims:true},warning:/Техническая корректность ответа не подтверждена/}
+  ];
+  for(const kind of kinds)for(const streaming of [false,true])for(const variant of variants){
+    const {env,calls}=envWithAI(async(_model,params)=>{
+      if(calls.length>1)return {output_text:JSON.stringify({verdict:'pass',checks:kind.checks,issues:[],corrected_answer:'',...variant})};
+      if(!params.stream)return {output_text:'Visible draft answer.'};
+      return new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: {"response":"Visible draft answer."}\n\ndata: [DONE]\n\n'));c.close()}});
+    });
+    const response=await worker.fetch(post({...good,messages:[{role:'user',content:kind.question}]},TOKEN,streaming?{Accept:'text/event-stream'}:{}),env);
+    assert.equal(response.status,200);
+    const raw=await response.text(),body=streaming?raw:JSON.parse(raw).text;
+    assert.match(body,kind.warning);assert.match(body,/Visible draft answer/);assert.equal(calls.length,2);
+    if(streaming){assert.match(body,/event: final/);assert.match(body,/event: done/)}
+  }
+});

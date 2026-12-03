@@ -1,11 +1,11 @@
 {
   "scope": "26 owner-approved directions: 25 completed features and 1 separate repository stabilization audit",
-  "basis": "2026-12-03: CI1089 unit 228/228, browser 356/357; original favicon palette restored and Pillow decode passed, PNG/ICO integrity strengthened; 72% engineering estimate pending full CI.",
+  "basis": "2026-12-03: CI1090 lint/preview/unit passed; server terminal event and reviewer-pass defects fixed; targeted JS checks passed, integration CI pending; 75% engineering estimate.",
   "branch": "main",
   "date": "2026-12-03",
-  "previous": 70,
-  "now": 72,
-  "delta": 2,
+  "previous": 72,
+  "now": 75,
+  "delta": 3,
   "groups": [
     {
       "name": "Чаты",
@@ -43,9 +43,9 @@
       "name": "Стабилизация",
       "count": 1,
       "previous_count": 1,
-      "previous": 70,
-      "now": 72,
-      "delta": 2
+      "previous": 72,
+      "now": 75,
+      "delta": 3
     }
   ],
   "items": [
@@ -53,10 +53,10 @@
       "id": 50,
       "name": "Полная проверка репозитория, ошибки и стабилизация",
       "group": "Стабилизация",
-      "previous": 70,
-      "now": 72,
-      "delta": 2,
-      "summary": "CI №1089 подтвердил Markdown и локализацию, обнаружил повреждённый PNG. Проверены контейнеры всех девяти растровых файлов и CRC PNG/ICO; исходная палитра favicon.png восстановлена, Pillow декодировал 64×64. Усилен структурный аудит, улучшена диагностика браузерной проверки; новый CI ожидается.",
+      "previous": 72,
+      "now": 75,
+      "delta": 3,
+      "summary": "Проверены серверные терминальные события и заключения рецензента, исправлены повреждённые Responses-конверты и ложный pass. Целевой JS-стенд пройден; две интеграционные регрессии ожидают CI. Содержательный аудит продолжается.",
       "status": "in_progress"
     }
   ],
@@ -462,11 +462,11 @@
       }
     }
   ],
-  "overall_previous": 98.84615384615384,
-  "overall_now": 98.92307692307692,
-  "overall_delta": 0.0769230769230802,
+  "overall_previous": 98.92307692307692,
+  "overall_now": 99.03846153846153,
+  "overall_delta": 0.1153846153846132,
   "previous_incomplete_count": 1,
-  "previous_scope_overall": 98.84615384615384,
+  "previous_scope_overall": 98.92307692307692,
   "total_count": 26,
   "added_ids": []
 }

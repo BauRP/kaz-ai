@@ -538,7 +538,7 @@ function parseEngineeringReview(raw){
     const ok=["requirements","ordering","partitions","code","claims"].every(k=>checks[k]===true);
     const issues=Array.isArray(value.issues)?value.issues.filter(x=>typeof x==="string"&&x.trim()).slice(0,8).map(x=>x.slice(0,400)):[];
     const corrected=typeof value.corrected_answer==="string"?value.corrected_answer.trim():"";
-    if(value.verdict==="pass"&&ok&&issues.length===0)return {verdict:"pass",issues,corrected:""};
+    if(value.verdict==="pass"&&ok&&Array.isArray(value.issues)&&value.issues.length===0&&value.corrected_answer==="")return {verdict:"pass",issues,corrected:""};
     if(value.verdict==="revise"&&issues.length&&corrected.length>=20)return {verdict:"revise",issues,corrected};
     return {verdict:"uncertain",issues:issues.length?issues:["Неполный технический отчёт."],corrected:""};
   }catch{return {verdict:"uncertain",issues:["Техническая проверка вернула неправильный формат."],corrected:""}}
@@ -574,6 +574,18 @@ function reconcileFinalText(collected,finalText){
   if(finalText.startsWith(collected))return {suffix:finalText.slice(collected.length),conflict:false};
   return {suffix:"",conflict:true};
 }
+// A named Responses event and its JSON payload must describe the same event.
+function validateProviderEvent(packet,eventName){
+  const invalid=()=>{const error=new Error("Invalid AI stream event");error.code="AI_STREAM_INVALID";throw error};
+  const record=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+  if(eventName.startsWith("response.")){
+    if(packet.type!==undefined&&packet.type!==eventName)invalid();
+    if(packet.type===undefined)packet={...packet,type:eventName};
+  }
+  if(packet.type==="response.completed"&&(!record(packet.response)||typeof packet.response.status!=="string"||!packet.response.status.trim()))invalid();
+  if(packet.type==="response.output_item.done"&&!record(packet.item))invalid();
+  return packet;
+}
 function parseSSEAnswerPiece(data){
   const invalid=()=>{const error=new Error("Invalid AI stream packet");error.code="AI_STREAM_INVALID";throw error};
   if(!data||typeof data!=="object"||Array.isArray(data))invalid();
@@ -600,7 +612,7 @@ function parseProofReview(raw){
     const issues=Array.isArray(data.issues)
       ?data.issues.filter(x=>typeof x==="string"&&x.trim()).slice(0,8).map(x=>x.slice(0,400)):[];
     const corrected=typeof data.corrected_answer==="string"?data.corrected_answer.trim():"";
-    if(data.verdict==="pass"&&verified&&issues.length===0)return {verdict:"pass",issues:[],corrected:""};
+    if(data.verdict==="pass"&&verified&&Array.isArray(data.issues)&&data.issues.length===0&&data.corrected_answer==="")return {verdict:"pass",issues:[],corrected:""};
     if(data.verdict==="revise"&&issues.length>0&&corrected.length>=60)
       return {verdict:"revise",issues,corrected};
     return {verdict:"uncertain",issues,corrected:""};
@@ -876,10 +888,16 @@ function streamedAIResponse(env,messages,effort,auditMode=null,incidentId=newInc
                 sseTail=sseTail.slice(idx+2);
                 if(!frame.trim())continue;
                 const lines=frame.split("\n");
-                const namedFailure=lines.some(line=>line.startsWith("event:")&&["error","response.failed","response.cancelled","response.incomplete"].includes(line.slice(6).trim()));
+                const eventNames=lines.filter(line=>line.startsWith("event:")).map(line=>line.slice(6).trim());
+                if(eventNames.length>1){const error=new Error("Ambiguous upstream SSE event");error.code="AI_STREAM_INVALID";throw error}
+                const eventName=eventNames[0]||"";
+                const namedFailure=["error","response.failed","response.cancelled","response.incomplete"].includes(eventName);
                 const data=lines.filter(line=>line.startsWith("data:")).map(line=>line.slice(5).trimStart()).join("\n");
                 if(namedFailure&&(!data||data==="[DONE]")){
                   const error=new Error("Cloudflare SSE model error");error.code="AI_MODEL_STREAM_ERROR";throw error;
+                }
+                if(eventName.startsWith("response.")&&(!data||data==="[DONE]")){
+                  const error=new Error("Missing Responses event payload");error.code="AI_STREAM_INVALID";throw error;
                 }
                 if(!data){
                   continue; // Provider metadata stays private; our own heartbeat is active.
@@ -905,6 +923,7 @@ function streamedAIResponse(env,messages,effort,auditMode=null,incidentId=newInc
                   error.code=providerCode(packet)||"AI_MODEL_STREAM_ERROR";
                   throw error;
                 }
+                packet=validateProviderEvent(packet,eventName);
                 // Responses-style terminal failures may identify themselves only by
                 // event type, without a top-level status or finish_reason.
                 // Do not treat a trailing [DONE] as proof of success in that case.

@@ -1042,7 +1042,7 @@
       try{reader.releaseLock()}catch{}
     }
   }
-  async function readAIStream(response,onText,signal){
+  async function readAIStream(response,onText,signal,effort){
     const reader=response.body?.getReader();
     if(!reader)throw new Error("STREAM_UNAVAILABLE");
     let buffer="",output="",preview="",finished=false,ended=false,finalReceived=false,cancelled=false;
@@ -1103,7 +1103,7 @@
           if(!packet||typeof packet!=="object"||Array.isArray(packet)){
             const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error;
           }
-          if(event==="error"||packet?.error){
+          if(event==="error"||packet.error||packet.success===false||(Array.isArray(packet.errors)&&packet.errors.length)){
             const rawMessage=packet.message??packet.error?.message;
             const message=typeof rawMessage==="string"&&rawMessage.length<=2000?rawMessage:"Ошибка ответа";
             const error=new Error(message);
@@ -1111,6 +1111,9 @@
             if(typeof packet.incidentId==="string"&&/^[a-f0-9]{12}$/.test(packet.incidentId))
               error.incidentId=packet.incidentId;
             throw error;
+          }
+          if((packet.model!==undefined&&packet.model!=="gpt-oss-120b")||(packet.effort!==undefined&&packet.effort!==effort)){
+            const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error;
           }
           if(event==="progress"){
             if(finalReceived||typeof packet.message!=="string"||packet.message.length>2000){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
@@ -1263,6 +1266,9 @@
     if(kind==="translation"&&["preserve the original markdown links","сохрани исходные markdown-ссылки","бастапқы markdown сілтемелерін сақта","preserve os links markdown originais","conserva los enlaces markdown originales","conserve les liens markdown d’origine","حافظ على روابط markdown الأصلية","保留原文的 markdown 链接","원문의 markdown 링크를 유지해","原文の markdown リンクを維持して","behalte die ursprünglichen markdown-links bei","mantieni i link markdown originali","özgün markdown bağlantılarını koru","zachowaj oryginalne linki markdown","मूल markdown लिंक बनाए रखो","giữ nguyên các liên kết markdown gốc","pertahankan tautan markdown asli"].includes(q))return true;
     if(kind==="document"&&["add an action items section to the document","добавь раздел действий в документ","құжатқа әрекеттер бөлімін қос","adicione uma seção de ações ao documento","añade una sección de acciones al documento","ajoute une section d’actions au document","أضف قسم الإجراءات إلى المستند","给文档添加行动事项章节","문서에 실행 항목 섹션을 추가해","文書に対応事項の節を追加して","füge dem dokument einen abschnitt mit maßnahmen hinzu","aggiungi una sezione di azioni al documento","belgeye eylemler bölümü ekle","dodaj sekcję działań do dokumentu","दस्तावेज़ में कार्रवाई अनुभाग जोड़ो","thêm phần hành động vào tài liệu","tambahkan bagian tindakan pada dokumen"].includes(q))return true;
     if(kind==="programming"&&["add tests for invalid input to the code","добавь тесты некорректного ввода в код","кодқа жарамсыз енгізу тесттерін қос","adicione testes de entrada inválida ao código","añade pruebas de entrada no válida al código","ajoute des tests de saisie invalide au code","أضف اختبارات الإدخال غير الصالح للكود","为代码添加无效输入测试","코드에 잘못된 입력 테스트를 추가해","コードに不正な入力のテストを追加して","füge tests für ungültige eingaben zum code hinzu","aggiungi test per input non validi al codice","koda geçersiz girdi testleri ekle","dodaj testy nieprawidłowych danych wejściowych do kodu","कोड में अमान्य इनपुट के परीक्षण जोड़ो","thêm kiểm thử đầu vào không hợp lệ cho mã","tambahkan pengujian input tidak valid pada kode"].includes(q))return true;
+    if(kind==="translation"&&["preserve the original placeholders","сохрани исходные заполнители","бастапқы толтырғыштарды сақта","preserve os marcadores de posição originais","conserva los marcadores de posición originales","conserve les espaces réservés d’origine","حافظ على العناصر النائبة الأصلية","保留原始占位符","원래 자리 표시자를 유지해","元のプレースホルダーを維持して","behalte die ursprünglichen platzhalter bei","mantieni i segnaposto originali","özgün yer tutucuları koru","zachowaj oryginalne symbole zastępcze","मूल प्लेसहोल्डर बनाए रखो","giữ nguyên các chỗ giữ chỗ gốc","pertahankan placeholder asli"].includes(q))return true;
+    if(kind==="document"&&["add an assumptions section to the document","добавь раздел предположений в документ","құжатқа болжамдар бөлімін қос","adicione uma seção de premissas ao documento","añade una sección de supuestos al documento","ajoute une section d’hypothèses au document","أضف قسم الافتراضات إلى المستند","给文档添加假设章节","문서에 가정 섹션을 추가해","文書に前提条件の節を追加して","füge dem dokument einen abschnitt mit annahmen hinzu","aggiungi una sezione sulle ipotesi al documento","belgeye varsayımlar bölümü ekle","dodaj sekcję założeń do dokumentu","दस्तावेज़ में मान्यताओं का अनुभाग जोड़ो","thêm phần giả định vào tài liệu","tambahkan bagian asumsi pada dokumen"].includes(q))return true;
+    if(kind==="programming"&&["preserve the original file names","сохрани исходные имена файлов","бастапқы файл атауларын сақта","preserve os nomes de arquivo originais","conserva los nombres de archivo originales","conserve les noms de fichiers d’origine","حافظ على أسماء الملفات الأصلية","保留原始文件名","원래 파일 이름을 유지해","元のファイル名を維持して","behalte die ursprünglichen dateinamen bei","mantieni i nomi dei file originali","özgün dosya adlarını koru","zachowaj oryginalne nazwy plików","मूल फ़ाइल नाम बनाए रखो","giữ nguyên tên tệp gốc","pertahankan nama berkas asli"].includes(q))return true;
     const patterns={
       translation:/^(?:correct the translation|revise the translation|fix the translation|исправь перевод|уточни перевод|отредактируй перевод|аударманы түзет|аударманы қысқарт)$/u,
       document:/^(?:revise the document|edit the document|shorten the document|отредактируй документ|исправь документ|сократи документ|құжатты түзет|құжатты қысқарт)$/u,
@@ -1476,7 +1482,7 @@
         let lastPaint=0,lastRenderedValue="";
         const streamed=await readAIStream(response,(value,status)=>{
           if(abort!==controller||controller.signal.aborted||current!==chat.id)return;
-          if(value.trim()){
+          if(hasVisibleName(value)){
             if(incompleteByThread.has(chat)){
               const before=captureTextLayout();clearIncomplete(chat);
               if(before)refreshTextLayout(before,false);
@@ -1498,7 +1504,7 @@
           if(following)area.scrollTop=area.scrollHeight;
           else if(reading)refreshTextLayout(reading,false);
           showStatus(status||"ИИ отвечает…");
-        },controller.signal);
+        },controller.signal,effort);
         if(abort!==controller||controller.signal.aborted)return;
         if(streamed!==lastRenderedValue){
           const finalPosition=captureTextLayout();

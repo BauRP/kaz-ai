@@ -195,6 +195,9 @@
     // the DOM for malformed tables and preserve the complete literal text.
     if(columnCount>64||bodyCells.length>300||columnCount*(bodyCells.length+1)>12000){
       const literal=node("pre","answer-plain-fallback");
+      literal.tabIndex=0;literal.setAttribute("role","region");
+      literal.dataset.formatAria="Прокручиваемая таблица";
+      literal.setAttribute("aria-label",window.KazI18n?.translate?.(literal.dataset.formatAria)||literal.dataset.formatAria);
       literal.textContent=lines.join("\n");return literal;
     }
     while(headers.length<columnCount)headers.push("");
@@ -218,7 +221,7 @@
   }
   function blocks(root,body,depth=0,options={}){
     const ls=String(body).replace(/\r\n?/g,"\n").split("\n");
-    if(ls.length>4500){root.textContent=body;return}
+    if(ls.length>4500){root.classList.add("answer-plain-fallback");root.textContent=body;return}
     let i=0;
     const special=l=>!l.trim()||head(l)||fence(l)||rule(l)||item(l)||/^\s*>/.test(l)||/^\s*(?:\$\$|\\\[)/.test(l);
     while(i<ls.length){
@@ -264,7 +267,7 @@
         const group=[];while(i<ls.length&&/^\s*>/.test(ls[i]))group.push(ls[i++].replace(/^\s*>\s?/,""));
         const quote=node("blockquote","answer-quote");
         if(depth<2)blocks(quote,group.join("\n"),depth+1,options);
-        else{const p=node("p");inline(p,group.join(" "));quote.append(p)}
+        else{const p=node("p","answer-plain-fallback");p.textContent=group.join("\n");quote.append(p)}
         root.append(quote);continue;
       }
       if(line.includes("|")&&ls[i+1]&&separator(ls[i+1])){

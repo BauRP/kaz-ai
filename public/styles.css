@@ -979,3 +979,10 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 /* Deep document headings and text scale with the answer, including on narrow displays. */
 .rich-answer h5.answer-heading{font-size:1em}.rich-answer h6.answer-heading{font-size:.95em}
 .rich-answer .answer-list-continuation{white-space:pre-wrap}
+
+/* Literal fallbacks keep authored lines; long toolbars must wrap on narrow screens. */
+.rich-answer .answer-plain-fallback:not(pre){white-space:pre-wrap;overflow-wrap:anywhere}
+.rich-answer pre.answer-plain-fallback{font-size:inherit;min-width:0;max-width:100%}
+.rich-answer .answer-code-toolbar{flex-wrap:wrap;min-width:0;gap:.5em}
+.rich-answer .answer-code-toolbar>span{min-width:0;overflow-wrap:anywhere}
+.rich-answer .answer-code-copy{max-width:100%;white-space:normal;overflow-wrap:anywhere}

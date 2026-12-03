@@ -2204,3 +2204,16 @@ test('invisible-only provider output cannot become a saved JSON answer',async()=
   const {env,calls}=envWithAI(async()=>({output_text:'\u200b\u2060\ufeff'}));
   const response=await worker.fetch(post(good),env);assert.equal(response.status,502);assert.equal((await response.json()).code,'AI_EMPTY');assert.equal(calls.length,1);
 });
+
+
+test('streamed provider error envelopes never become completed answers',async()=>{
+  for(const packet of [{success:false,response:'Invalid success'},{errors:[{code:3007}],response:'Invalid success'},{type:'response.completed',response:{status:'completed',output_text:'Invalid success',error:{code:3036}}},{type:'response.completed',response:{status:'completed',output_text:'Invalid success',success:false}},{type:'error',message:'Provider failed'}]){
+    const {env,calls}=envWithAI(async()=>new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: '+JSON.stringify(packet)+'\n\ndata: [DONE]\n\n'));c.close()}}));
+    const body=await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),env)).text();assert.match(body,/event: error/);assert.doesNotMatch(body,/event: done/);assert.equal(calls.length,1);
+  }
+});
+test('invisible-only streamed output never starts review or completes',async()=>{
+  const messages=[{role:'user',content:'Help with programming. Ask for missing details. Explain simply and format code clearly. Task:\n\nWrite JavaScript code.'}];
+  const {env,calls}=envWithAI(async()=>new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: '+JSON.stringify({response:'\u200b\u2060\ufeff'})+'\n\ndata: [DONE]\n\n'));c.close()}}));
+  const body=await (await worker.fetch(post({...good,messages},TOKEN,{Accept:'text/event-stream'}),env)).text();assert.match(body,/AI_MODEL_EMPTY/);assert.doesNotMatch(body,/event: done/);assert.equal(calls.length,1);
+});

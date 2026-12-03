@@ -4714,3 +4714,32 @@ test('completed Stop tool reports working status in the catalog',async()=>{
     assert.equal(await page.locator('#toolGroups [data-feature="tool-10"] small').innerText(),await page.evaluate(()=>window.KazI18n.translate('Работает')));
   });
 });
+
+
+test('stream failure and mismatched reasoning metadata cannot replace a valid reply',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');let calls=0;
+    const frames=[{response:'Original answer'},{response:'Invalid replacement',success:false},{response:'Wrong model',model:'other'},{response:'Wrong effort',effort:'wrong'},{response:'Correct replacement'}];
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      const packet=frames[calls++];return route.fulfill({status:200,contentType:'text/event-stream',body:'data: '+JSON.stringify(packet)+'\n\nevent: done\ndata: {}\n\n'});
+    });
+    await page.goto('https://kaz-ai.test/');await page.locator('#messageInput').fill('Question');await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0].messages===2);
+    const retry=page.locator('#chatMessages [data-session="retry-answer"]').last();await retry.click();
+    for(let i=0;i<3;i++){
+      await page.locator('#sessionRetry').waitFor({state:'visible'});await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+      assert.match(await page.locator('#chatMessages').innerText(),/Original answer/);
+      assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),2);
+      await page.locator('#sessionRetry').click();
+    }
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&document.querySelector('#chatMessages').innerText.includes('Correct replacement'));
+    assert.doesNotMatch(await page.locator('#chatMessages').innerText(),/Original answer/);assert.equal(calls,5);
+  });
+});
+test('very long formatted text preserves newlines and uses readable fallback',async()=>{
+  await withPage(async page=>{
+    const result=await page.evaluate(()=>{const input=Array.from({length:4501},(_,i)=>'Line '+i).join('\n');const root=window.KazFormat.render(input,{preserveLines:true});document.body.append(root);return {same:root.textContent===input,fallback:root.classList.contains('answer-plain-fallback'),whiteSpace:getComputedStyle(root).whiteSpace}});
+    assert.deepEqual(result,{same:true,fallback:true,whiteSpace:'pre-wrap'});
+  });
+});

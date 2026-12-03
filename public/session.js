@@ -357,14 +357,16 @@
     // Editing chats/projects rebuilds their buttons. Restore focus to the same
     // action and item when it still exists, rather than jumping to the page top.
     const scope=state.screen==="projects"?"#projectsWorkspace"
-      :state.screen==="history"?"#historyList":null;
+      :state.screen==="history"?"#historyList":state.screen==="tools"?"#toolGroups":null;
     const action=previous?.dataset?.session;
     const id=previous?.dataset?.id;
     // A background response or locale change may replace the original button.
     // Prefer the same list (including the sidebar) rather than another copy.
     const originalScope=previous?.classList.contains("session-recent")?"#recentChats":scope;
+    const feature=previous?.dataset?.feature;
     const matching=originalScope&&action?Array.from(document.querySelectorAll(originalScope+" [data-session]"))
-      .find(el=>el.dataset.session===action&&el.dataset.id===id):null;
+      .find(el=>el.dataset.session===action&&el.dataset.id===id)
+      :scope==="#toolGroups"&&feature?Array.from(document.querySelectorAll("#toolGroups [data-feature]")).find(el=>el.dataset.feature===feature):null;
     const fallback=state.screen==="projects"
       ?$("#projectsWorkspace [data-session='new-project']")
       :state.screen==="history" ?$("#historySearch"):$("#messageInput");
@@ -373,7 +375,7 @@
     if(visible(previous))previous.focus({preventScroll:true});
     else if(visible(matching))matching.focus({preventScroll:true});
     else if(visible(fallback))fallback.focus({preventScroll:true});
-    else $("#messageInput")?.focus();
+    else $("#messageInput")?.focus({preventScroll:true});
     modalReturn=null;
   }
   const addButtons=(target,items)=>{
@@ -1215,9 +1217,9 @@
     if(/^(?:make it shorter and clearer|make it longer and more detailed|сделай короче и понятнее|сделай длиннее и подробнее|қысқа әрі түсінікті жаз|ұзақ әрі толық жаз|torne-o mais curto e claro|torne-o mais longo e detalhado|hazlo más breve y claro|hazlo más largo y detallado|rends-le plus court et plus clair|rends-le plus long et plus détaillé|اجعله أقصر وأوضح|اجعله أطول وأكثر تفصيلا|把它写得更简短清楚|把它写得更长更详细|더 짧고 명확하게 써 줘|더 길고 자세하게 써 줘|もっと短くわかりやすくして|もっと長く詳しくして|mach es kürzer und verständlicher|mach es länger und ausführlicher|rendilo più breve e chiaro|rendilo più lungo e dettagliato|onu daha kısa ve anlaşılır yap|onu daha uzun ve ayrıntılı yap|skróć to i napisz jaśniej|napisz to dłużej i dokładniej|इसे छोटा और स्पष्ट करो|इसे लंबा और विस्तृत करो|viết nó ngắn gọn và rõ ràng hơn|viết nó dài và chi tiết hơn|buat itu lebih singkat dan jelas|buat itu lebih panjang dan terperinci)$/u.test(q))return true;
     if(helperLanguageRevision(q,kind))return true;
     // Explicit, narrow refinements of the current complete result.
-    if(kind==="translation"&&["preserve the original units of measurement","сохрани исходные единицы измерения","бастапқы өлшем бірліктерін сақта"].includes(q))return true;
-    if(kind==="document"&&["add a recipient field to the document","добавь поле получателя в документ","құжатқа алушы өрісін қос"].includes(q))return true;
-    if(kind==="programming"&&["add regression tests to the code","добавь регрессионные тесты в код","кодқа регрессиялық тесттерді қос"].includes(q))return true;
+    if(kind==="translation"&&["preserve the original units of measurement","сохрани исходные единицы измерения","бастапқы өлшем бірліктерін сақта","preserve as unidades de medida originais","conserva las unidades de medida originales","conserve les unités de mesure d’origine","حافظ على وحدات القياس الأصلية","保留原文的计量单位","원문의 측정 단위를 유지해","原文の測定単位を維持して","behalte die ursprünglichen maßeinheiten bei","mantieni le unità di misura originali","özgün ölçü birimlerini koru","zachowaj oryginalne jednostki miary","मूल माप इकाइयाँ बनाए रखो","giữ nguyên đơn vị đo của bản gốc","pertahankan satuan ukuran asli"].includes(q))return true;
+    if(kind==="document"&&["add a recipient field to the document","добавь поле получателя в документ","құжатқа алушы өрісін қос","adicione um campo de destinatário ao documento","añade un campo de destinatario al documento","ajoute un champ destinataire au document","أضف حقل المستلم إلى المستند","给文档添加收件人字段","문서에 수신자 필드를 추가해","文書に宛先欄を追加して","füge dem dokument ein empfängerfeld hinzu","aggiungi un campo destinatario al documento","belgeye alıcı alanı ekle","dodaj pole odbiorcy do dokumentu","दस्तावेज़ में प्राप्तकर्ता का स्थान जोड़ो","thêm trường người nhận vào tài liệu","tambahkan kolom penerima pada dokumen"].includes(q))return true;
+    if(kind==="programming"&&["add regression tests to the code","добавь регрессионные тесты в код","кодқа регрессиялық тесттерді қос","adicione testes de regressão ao código","añade pruebas de regresión al código","ajoute des tests de régression au code","أضف اختبارات الانحدار إلى الكود","为代码添加回归测试","코드에 회귀 테스트를 추가해","コードに回帰テストを追加して","füge regressionstests zum code hinzu","aggiungi test di regressione al codice","koda regresyon testleri ekle","dodaj testy regresji do kodu","कोड में रिग्रेशन टेस्ट जोड़ो","thêm kiểm thử hồi quy cho mã","tambahkan pengujian regresi pada kode"].includes(q))return true;
     // Presentation changes must not be mistaken for a new source to translate.
     if(kind==="document"&&/^(?:(?:make it|make the document|rewrite it in|limit it to) (?:about |at most |exactly )?[1-9]\d{0,3} words|(?:сделай|сократи|перепиши) (?:его |текст |документ )?(?:до |на |примерно )?[1-9]\d{0,3} (?:слов|слова|слово)|[1-9]\d{0,3} сөзге (?:қысқарт|дейін қысқарт)|make it more formal|make it less formal|use bullet points|remove the headings|сделай официальнее|сделай менее официальным|оформи списком|убери заголовки|ресми түрде жаз|тізім түрінде жаз|add a signature field|remove the signature field|correct spelling in the document|make the document more concise|добавь поле для подписи|убери поле для подписи|исправь орфографию в документе|сделай документ лаконичнее|қол қою орнын қос|қол қою орнын алып таста|құжаттағы емле қателерін түзет|keep the headings|remove duplicate sentences|сохрани заголовки|убери повторяющиеся предложения|тақырыптарды сақта|қайталанатын сөйлемдерді алып таста|add a table of contents|remove the introduction|добавь оглавление|убери вступление|мазмұнын қос|кіріспені алып таста|add a subject line to the document|add a date field to the document|replace unknown details with placeholders|convert the document to numbered sections|добавь тему документа|добавь поле для даты в документ|замени неизвестные данные заполнителями|раздели документ на нумерованные разделы|құжаттың тақырыбын қос|құжатқа күн өрісін қос|белгісіз деректерді толтырғыштармен ауыстыр|құжатты нөмірленген бөлімдерге бөл|ajoute un champ de date au document|añade un campo de fecha al documento|füge dem dokument ein datumsfeld hinzu|adicione um campo de data ao documento|أضف حقل التاريخ إلى المستند|رقم أقسام المستند|给文档添加日期字段|为文档章节编号|文書に日付欄を追加して|文書の節に番号を付けて|문서에 날짜 필드를 추가해|문서의 섹션에 번호를 매겨|aggiungi un campo data al documento|numera le sezioni del documento|belgeye tarih alanı ekle|belge bölümlerini numaralandır|dodaj pole daty do dokumentu|ponumeruj sekcje dokumentu|दस्तावेज़ में तारीख का स्थान जोड़ो|दस्तावेज़ के अनुभागों को क्रमांकित करो|thêm trường ngày vào tài liệu|đánh số các phần của tài liệu|tambahkan kolom tanggal pada dokumen|beri nomor bagian dokumen)$/u.test(q))return true;
     if(kind==="programming"&&/^(?:add comments to the code|remove comments from the code|explain the code step by step|добавь комментарии в код|убери комментарии из кода|объясни код пошагово|кодқа түсініктеме қос|кодты қадамдап түсіндір|add error handling to the code|add tests for the code|fix syntax errors in the code|добавь обработку ошибок в код|добавь тесты для кода|исправь синтаксические ошибки в коде|кодқа қате өңдеуді қос|кодқа тест қос|кодтағы синтаксистік қателерді түзет|add type annotations to the code|explain the errors in the code|добавь аннотации типов в код|объясни ошибки в коде|кодқа тип аннотацияларын қос|кодтағы қателерді түсіндір|add input validation to the code|simplify the code without changing behavior|добавь проверку входных данных в код|упрости код без изменения поведения|кодқа кіріс деректерін тексеруді қос|кодтың жұмысын өзгертпей жеңілдет|add example usage to the code|handle empty input in the code|explain the time complexity of the code|keep the public interface unchanged|добавь пример использования кода|обработай пустой ввод в коде|объясни временную сложность кода|сохрани публичный интерфейс без изменений|кодты қолдану мысалын қос|кодтағы бос енгізуді өңде|кодтың уақыт күрделілігін түсіндір|жалпыға қолжетімді интерфейсті өзгертпе|ajoute un exemple d’utilisation du code|añade un ejemplo de uso del código|füge ein verwendungsbeispiel für den code hinzu|adicione um exemplo de uso do código|أضف مثالاً لاستخدام الكود|اشرح تعقيد الكود الزمني|添加代码使用示例|解释代码的时间复杂度|コードの使用例を追加して|コードの時間計算量を説明して|코드 사용 예제를 추가해|코드의 시간 복잡도를 설명해|aggiungi un esempio di utilizzo del codice|spiega la complessità temporale del codice|kodun kullanım örneğini ekle|kodun zaman karmaşıklığını açıkla|dodaj przykład użycia kodu|wyjaśnij złożoność czasową kodu|कोड का उपयोग उदाहरण जोड़ो|कोड की समय जटिलता समझाओ|thêm ví dụ sử dụng mã|giải thích độ phức tạp thời gian của mã|tambahkan contoh penggunaan kode|jelaskan kompleksitas waktu kode)$/u.test(q))return true;
@@ -2169,10 +2171,11 @@
         },{once:true});
         const rememberPosition=()=>{if(area.isConnected&&!$("#sessionOverlay").hidden)instructionsEditorPosition={start:area.selectionStart,end:area.selectionEnd,direction:area.selectionDirection,top:area.scrollTop}};
         for(const event of ["select","input","scroll","blur"])area.addEventListener(event,rememberPosition);
-        area.addEventListener("input",()=>{instructionsDraft=area.value;refreshInstructionsSummary()});
+        const ownsEditor=()=>area.isConnected&&!$("#sessionOverlay").hidden&&$("#sessionOverlay").dataset.dialog==="instructions";
+        area.addEventListener("input",()=>{if(!ownsEditor())return;instructionsDraft=area.value;refreshInstructionsSummary()});
         area.setAttribute("aria-label",uiText("Личные инструкции"));
         area.placeholder="Например: отвечай кратко, на русском языке";
-        body.append(area);appendLengthCounter(body,area);
+        body.append(area);const updateInstructionsCount=appendLengthCounter(body,area);
         const counter=body.querySelector(".session-length-count");counter.id="sessionInstructionsLength";
         const status=make("p","session-help session-instructions-state");status.id="sessionInstructionsState";status.setAttribute("aria-live","polite");
         body.append(status);refreshInstructionsSummary();
@@ -2188,8 +2191,8 @@
           if(invalid)area.setAttribute("aria-invalid","true");else area.removeAttribute("aria-invalid");
           return !invalid;
         };
-        protectTextPaste(area,()=>{rejectedPaste=instructionsPasteRejected=true;validateInstructions();refreshRestore();refreshInstructionsSummary()});
-        area.addEventListener("input",()=>{rejectedPaste=instructionsPasteRejected=false;validateInstructions();refreshInstructionsSummary()});
+        protectTextPaste(area,()=>{if(!ownsEditor())return;rejectedPaste=instructionsPasteRejected=true;validateInstructions();refreshRestore();refreshInstructionsSummary()});
+        area.addEventListener("input",()=>{if(!ownsEditor())return;rejectedPaste=instructionsPasteRejected=false;validateInstructions();refreshInstructionsSummary()});
         validateInstructions();
         const restore=make("button","session-button");restore.type="button";
         let composing=false;
@@ -2209,8 +2212,9 @@
         const save=button("Применить","dialog-save",null,"session-primary");
         area.addEventListener("compositionstart",()=>{composing=true;save.disabled=true;restore.disabled=true});
         area.addEventListener("compositionend",()=>{
+          if(!ownsEditor())return;
           composing=false;save.disabled=false;
-          instructionsDraft=area.value;rememberPosition();refreshInstructionsSummary();
+          instructionsDraft=area.value;rememberPosition();updateInstructionsCount();refreshInstructionsSummary();
           refreshRestore();validateInstructions();
         });
         save.addEventListener("click",()=>{
@@ -2312,6 +2316,7 @@
       const position=prior?.position;
       let positionPending=Boolean(position);
       if(position)field.addEventListener("focus",()=>{
+        if(!positionPending)return;
         positionPending=false;
         field.setSelectionRange(position.start,position.end,position.direction);field.scrollTop=position.top;
       },{once:true});

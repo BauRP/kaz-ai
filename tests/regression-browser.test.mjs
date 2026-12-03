@@ -4646,3 +4646,14 @@ test('opening the translator without focusing its textarea retains the previous 
     assert.deepEqual(await field.evaluate(el=>[el.value,el.selectionStart,el.selectionEnd,el.selectionDirection]),['Translation source',2,8,'backward']);
   });
 });
+
+
+test('detached instruction editor cannot overwrite the current draft',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();const tool=page.locator('#toolGroups [data-feature="tool-40"]');await tool.click();
+    const area=page.locator('#sessionBody textarea');await area.fill('First draft');
+    await area.evaluate(el=>{window.detachedInstructionEditor=el});await page.keyboard.press('Escape');await tool.click();await area.fill('Current draft');
+    await page.evaluate(()=>{const old=window.detachedInstructionEditor;old.value='Stale draft';old.dispatchEvent(new Event('input',{bubbles:true}));old.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}));delete window.detachedInstructionEditor});
+    await page.keyboard.press('Escape');await tool.click();assert.equal(await area.inputValue(),'Current draft');
+  });
+});

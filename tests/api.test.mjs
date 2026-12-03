@@ -2148,3 +2148,23 @@ test('cancelled JSON generation skips further inference and never returns a comp
   const result=await worker.fetch(request,env);
   assert.equal(result.status,499);assert.equal((await result.json()).code,'AI_PROVIDER_ABORTED');assert.equal(calls.length,1);
 });
+
+
+test('request abort cancels an open SSE transport without acknowledging success',async()=>{
+  for(const effort of ['low','medium','high']){
+    const controller=new AbortController();let cancelled=false;
+    const {env,calls}=envWithAI(async()=>new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: {"response":"Partial"}\n\n'))},cancel(){cancelled=true}}));
+    const request=new Request(post({...good,effort},TOKEN,{Accept:'text/event-stream'}),{signal:controller.signal});
+    const response=await worker.fetch(request,env);const reader=response.body.getReader();
+    let raw='';while(!raw.includes('Partial')){const {value,done}=await reader.read();assert.equal(done,false);raw+=new TextDecoder().decode(value)}
+    controller.abort();while(true){const {value,done}=await reader.read();if(done)break;raw+=new TextDecoder().decode(value)}
+    assert.equal(cancelled,true);assert.doesNotMatch(raw,/event: done/);assert.equal(calls.length,1);
+  }
+});
+test('abort during visitor rate check skips shared quota check and inference',async()=>{
+  const controller=new AbortController();const {env,calls}=envWithAI();let shared=0;
+  env.CHAT_IP_LIMITER.limit=async()=>{controller.abort();return {success:true}};
+  env.CHAT_GLOBAL_LIMITER.limit=async()=>{shared++;return {success:true}};
+  const response=await worker.fetch(new Request(post(good),{signal:controller.signal}),env);
+  assert.equal(response.status,499);assert.equal(shared,0);assert.equal(calls.length,0);
+});

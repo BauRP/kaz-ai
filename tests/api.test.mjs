@@ -2198,3 +2198,9 @@ test('abnormal secondary choice cannot be acknowledged as a completed answer',as
   const {env:streamEnv}=envWithAI(async()=>new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: '+JSON.stringify(packet)+'\n\ndata: [DONE]\n\n'));c.close()}}));
   const body=await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),streamEnv)).text();assert.match(body,/AI_OUTPUT_INCOMPLETE/);assert.doesNotMatch(body,/event: done/);
 });
+
+
+test('invisible-only provider output cannot become a saved JSON answer',async()=>{
+  const {env,calls}=envWithAI(async()=>({output_text:'\u200b\u2060\ufeff'}));
+  const response=await worker.fetch(post(good),env);assert.equal(response.status,502);assert.equal((await response.json()).code,'AI_EMPTY');assert.equal(calls.length,1);
+});

@@ -1166,7 +1166,7 @@
       }
       if(buffer.trim()){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error;}
       if(!finished){const error=new Error("STREAM_INTERRUPTED");error.code="STREAM_INTERRUPTED";throw error;}
-      if(!output.trim())throw new Error("EMPTY_RESPONSE");
+      if(!hasVisibleName(output))throw new Error("EMPTY_RESPONSE");
       return output;
     }finally{
       signal?.removeEventListener("abort",cancelReader);
@@ -1227,9 +1227,9 @@
     if(/^(?:make it more concise|make it easier to understand|make it more detailed|сделай его лаконичнее|объясни его проще|сделай его подробнее|оны қысқаша жаз|оны түсініктірек жаз|оны толығырақ жаз|torne-o mais conciso|torne-o mais claro|torne-o mais detalhado|hazlo más breve|hazlo más claro|hazlo más detallado|rends-le plus court|rends-le plus clair|rends-le plus détaillé|اجعله أقصر|اجعله أوضح|اجعله أكثر تفصيلا|把它写得更简洁|把它写得更清楚|把它写得更详细|더 짧게 써 줘|더 명확하게 써 줘|더 자세히 써 줘|もっと短くして|もっとわかりやすくして|もっと詳しくして|mach es kürzer|mach es verständlicher|mach es ausführlicher|rendilo più breve|rendilo più chiaro|rendilo più dettagliato|onu daha kısa yap|onu daha anlaşılır yap|onu daha ayrıntılı yap|skróć to|napisz to jaśniej|opisz to dokładniej|इसे छोटा करो|इसे स्पष्ट करो|इसे विस्तार से लिखो|viết nó ngắn hơn|viết nó rõ hơn|viết nó chi tiết hơn|buat itu lebih singkat|buat itu lebih jelas|buat itu lebih terperinci)$/u.test(q))return true;
     if(/^(?:make it shorter and clearer|make it longer and more detailed|сделай короче и понятнее|сделай длиннее и подробнее|қысқа әрі түсінікті жаз|ұзақ әрі толық жаз|torne-o mais curto e claro|torne-o mais longo e detalhado|hazlo más breve y claro|hazlo más largo y detallado|rends-le plus court et plus clair|rends-le plus long et plus détaillé|اجعله أقصر وأوضح|اجعله أطول وأكثر تفصيلا|把它写得更简短清楚|把它写得更长更详细|더 짧고 명확하게 써 줘|더 길고 자세하게 써 줘|もっと短くわかりやすくして|もっと長く詳しくして|mach es kürzer und verständlicher|mach es länger und ausführlicher|rendilo più breve e chiaro|rendilo più lungo e dettagliato|onu daha kısa ve anlaşılır yap|onu daha uzun ve ayrıntılı yap|skróć to i napisz jaśniej|napisz to dłużej i dokładniej|इसे छोटा और स्पष्ट करो|इसे लंबा और विस्तृत करो|viết nó ngắn gọn và rõ ràng hơn|viết nó dài và chi tiết hơn|buat itu lebih singkat dan jelas|buat itu lebih panjang dan terperinci)$/u.test(q))return true;
     if(helperLanguageRevision(q,kind))return true;
-    if(kind==="translation"&&["preserve the original line breaks","сохрани исходные переносы строк","бастапқы жол тасымалдарын сақта"].includes(q))return true;
-    if(kind==="document"&&["preserve the original document sections","сохрани исходные разделы документа","құжаттың бастапқы бөлімдерін сақта"].includes(q))return true;
-    if(kind==="programming"&&["preserve the public function signatures","сохрани сигнатуры публичных функций","жария функциялардың сигнатураларын сақта"].includes(q))return true;
+    if(kind==="translation"&&["preserve the original line breaks","сохрани исходные переносы строк","бастапқы жол тасымалдарын сақта","preserve as quebras de linha originais","conserva los saltos de línea originales","conserve les sauts de ligne d’origine","حافظ على فواصل الأسطر الأصلية","保留原文的换行","원문의 줄바꿈을 유지해","原文の改行を維持して","behalte die ursprünglichen zeilenumbrüche bei","mantieni le interruzioni di riga originali","özgün satır sonlarını koru","zachowaj oryginalne podziały wierszy","मूल पंक्ति विराम बनाए रखो","giữ nguyên các ngắt dòng của bản gốc","pertahankan jeda baris asli"].includes(q))return true;
+    if(kind==="document"&&["preserve the original document sections","сохрани исходные разделы документа","құжаттың бастапқы бөлімдерін сақта","preserve as seções originais do documento","conserva las secciones originales del documento","conserve les sections d’origine du document","حافظ على أقسام المستند الأصلية","保留文档的原始章节","문서의 원래 섹션을 유지해","文書の元の節を維持して","behalte die ursprünglichen dokumentabschnitte bei","mantieni le sezioni originali del documento","belgenin özgün bölümlerini koru","zachowaj oryginalne sekcje dokumentu","दस्तावेज़ के मूल अनुभाग बनाए रखो","giữ nguyên các phần gốc của tài liệu","pertahankan bagian asli dokumen"].includes(q))return true;
+    if(kind==="programming"&&["preserve the public function signatures","сохрани сигнатуры публичных функций","жария функциялардың сигнатураларын сақта","preserve as assinaturas das funções públicas","conserva las firmas de las funciones públicas","conserve les signatures des fonctions publiques","حافظ على تواقيع الدوال العامة","保留公共函数的签名","공개 함수의 시그니처를 유지해","公開関数のシグネチャを維持して","behalte die signaturen öffentlicher funktionen bei","mantieni le firme delle funzioni pubbliche","genel işlev imzalarını koru","zachowaj sygnatury funkcji publicznych","सार्वजनिक फ़ंक्शन सिग्नेचर बनाए रखो","giữ nguyên chữ ký các hàm công khai","pertahankan tanda tangan fungsi publik"].includes(q))return true;
     if(kind==="translation"&&["preserve the original date formats","сохрани исходные форматы дат","бастапқы күн пішімдерін сақта","preserve os formatos de data originais","conserva los formatos de fecha originales","conserve les formats de date d’origine","حافظ على تنسيقات التاريخ الأصلية","保留原文的日期格式","원문의 날짜 형식을 유지해","原文の日付形式を維持して","behalte die ursprünglichen datumsformate bei","mantieni i formati di data originali","özgün tarih biçimlerini koru","zachowaj oryginalne formaty dat","मूल दिनांक प्रारूप बनाए रखो","giữ nguyên định dạng ngày của bản gốc","pertahankan format tanggal asli"].includes(q))return true;
     if(kind==="document"&&["add a conclusions section to the document","добавь раздел выводов в документ","құжатқа қорытынды бөлімін қос","adicione uma seção de conclusões ao documento","añade una sección de conclusiones al documento","ajoute une section de conclusions au document","أضف قسم الاستنتاجات إلى المستند","给文档添加结论章节","문서에 결론 섹션을 추가해","文書に結論の節を追加して","füge dem dokument einen abschnitt mit schlussfolgerungen hinzu","aggiungi una sezione di conclusioni al documento","belgeye sonuçlar bölümü ekle","dodaj sekcję wniosków do dokumentu","दस्तावेज़ में निष्कर्ष अनुभाग जोड़ो","thêm phần kết luận vào tài liệu","tambahkan bagian kesimpulan pada dokumen"].includes(q))return true;
     if(kind==="programming"&&["explain what changed in the code","объясни что изменилось в коде","кодта не өзгергенін түсіндір","explique o que mudou no código","explica qué cambió en el código","explique ce qui a changé dans le code","اشرح ما تغير في الكود","解释代码中发生了哪些变化","코드에서 무엇이 변경되었는지 설명해","コードで何が変わったか説明して","erkläre was sich im code geändert hat","spiega cosa è cambiato nel codice","kodda neyin değiştiğini açıkla","wyjaśnij co zmieniło się w kodzie","कोड में क्या बदला है समझाओ","giải thích những thay đổi trong mã","jelaskan apa yang berubah dalam kode"].includes(q))return true;
@@ -1550,8 +1550,9 @@
       }
       if(abort!==controller||controller.signal.aborted||!threads.includes(chat))return;
       if(data?.error||data?.success===false||(Array.isArray(data?.errors)&&data.errors.length)){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
-      if(!data||typeof data.text!=="string"||!data.text.trim())throw new Error("EMPTY_RESPONSE");
-      if((data.effort!==undefined&&data.effort!==effort)
+      if(!data||typeof data.text!=="string"||!hasVisibleName(data.text))throw new Error("EMPTY_RESPONSE");
+      if((data.model!==undefined&&data.model!=="gpt-oss-120b")
+        ||(data.effort!==undefined&&data.effort!==effort)
         ||(data.incomplete!==undefined&&typeof data.incomplete!=="boolean")){
         const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error;
       }
@@ -2763,9 +2764,9 @@
       }
     }
     // Ratings are complete within the local-tab scope, not model feedback.
-    // Personal instructions and the AI-dependent tools retain partial status.
-    const working=new Set([1,2,3,4,5,6,7,13,25,40,41,42,43,44,45]);
-    const partial=new Set([9,10,15,16,22,23,24]);
+    // Stop is complete within the local cancellation/late-response contract; provider computation is not guaranteed to stop.
+    const working=new Set([1,2,3,4,5,6,7,10,13,25,40,41,42,43,44,45]);
+    const partial=new Set([9,15,16,22,23,24]);
     for(const card of document.querySelectorAll("#toolGroups [data-feature^='tool-']")){
       const id=Number(card.dataset.feature.slice(5));
       const status=card.querySelector("small");

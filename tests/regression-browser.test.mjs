@@ -4700,3 +4700,17 @@ test('indented list continuation stays inside the corresponding item',async()=>{
     assert.deepEqual(result,{first:'Continuation important',bold:'important',nested:'Nested continuation',outside:'Outside'});
   });
 });
+
+
+test('document headings and currency retain intended meaning',async()=>{
+  await withPage(async page=>{
+    const result=await page.evaluate(()=>{const root=window.KazFormat.render('##### Details\n###### Terms\nCost $10 and $20. Formula $x+1$.');return {h5:root.querySelector('h5')?.textContent,h6:root.querySelector('h6')?.textContent,math:Array.from(root.querySelectorAll('.answer-math')).map(x=>x.textContent),text:root.querySelector('p')?.textContent}});
+    assert.deepEqual(result,{h5:'Details',h6:'Terms',math:['x+1'],text:'Cost $10 and $20. Formula x+1.'});
+  });
+});
+test('completed Stop tool reports working status in the catalog',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    assert.equal(await page.locator('#toolGroups [data-feature="tool-10"] small').innerText(),await page.evaluate(()=>window.KazI18n.translate('Работает')));
+  });
+});

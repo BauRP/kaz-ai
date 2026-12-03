@@ -975,3 +975,7 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 
 /* Indented list paragraphs remain attached to their item on narrow screens. */
 .rich-answer .answer-list-continuation{margin:.3em 0 .45em;min-width:0;overflow-wrap:anywhere;font-size:inherit}
+
+/* Deep document headings and text scale with the answer, including on narrow displays. */
+.rich-answer h5.answer-heading{font-size:1em}.rich-answer h6.answer-heading{font-size:.95em}
+.rich-answer .answer-list-continuation{white-space:pre-wrap}

@@ -41,9 +41,14 @@
         const end=s.indexOf("\\)",i+2);
         if(end>i+2){flush();p.append(math(s.slice(i+2,end)));i=end+2;continue}
       }
-      if(s[i]==="$"&&s[i+1]!=="$"){
-        const end=s.indexOf("$",i+1);
-        if(end>i+1&&end-i<1600){flush();p.append(math(s.slice(i+1,end)));i=end+1;continue}
+      if(s[i]==="$"&&s[i+1]!=="$"&&!/\s/u.test(s[i+1]||" ")){
+        let end=i+1;
+        while((end=s.indexOf("$",end))>=0){
+          let slashes=0;for(let j=end-1;j>=0&&s[j]==="\\";j--)slashes++;
+          if(slashes%2===0)break;end++;
+        }
+        // Currency such as "$10 and $20" is ordinary text, not a formula.
+        if(end>i+1&&end-i<1600&&!/\s/u.test(s[end-1])&&!/\d/u.test(s[end+1]||"")&&!/^\d[\d.,]*(?:\s|$)/u.test(s.slice(i+1,end))){flush();p.append(math(s.slice(i+1,end)));i=end+1;continue}
       }
       if(s[i]===bt){
         // Match the entire delimiter, so code containing a literal backtick
@@ -74,12 +79,12 @@
         }
       }
       if(pair("**","**","strong")||pair("~~","~~","del")||pair("*","*","em"))continue;
-      if(s[i]==="\\"&&i+1<s.length&&"*_[]()\\".includes(s[i+1])){plain+=s[i+1];i+=2;continue}
+      if(s[i]==="\\"&&i+1<s.length&&"*_[]()\\$`~!#".includes(s[i+1])){plain+=s[i+1];i+=2;continue}
       plain+=s[i++];
     }
     flush();
   }
-  const head=l=>/^\s{0,3}(#{1,4})\s+(.+?)(?:\s+#+)?\s*$/.exec(l);
+  const head=l=>/^\s{0,3}(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/.exec(l);
   const fence=l=>{
     const match=new RegExp("^ {0,3}("+bt+"{3,}|~{3,})(.*)$").exec(l);
     return match&&(match[1][0]!==bt||!match[2].includes(bt))?match:null;
@@ -253,7 +258,7 @@
         continue;
       }
       const h=head(line);
-      if(h){const title=node("h"+Math.min(4,h[1].length),"answer-heading");inline(title,h[2]);root.append(title);i++;continue}
+      if(h){const title=node("h"+h[1].length,"answer-heading");inline(title,h[2]);root.append(title);i++;continue}
       if(rule(line)){root.append(node("hr","answer-divider"));i++;continue}
       if(/^\s*>/.test(line)){
         const group=[];while(i<ls.length&&/^\s*>/.test(ls[i]))group.push(ls[i++].replace(/^\s*>\s?/,""));

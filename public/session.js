@@ -813,11 +813,38 @@
     const id=bubble.dataset.messageId;
     return captureRichFocus(bubble,()=>Array.from(transcript.children).find(el=>el.dataset.messageId===id))||captureListFocus(transcript);
   }
+  const scrollableAnswerSelector=".answer-code-block pre,.answer-table-scroll,pre.answer-plain-fallback[tabindex],.answer-math-block";
+  function captureRichScroll(root,resolveRoot=()=>root){
+    const positions=Array.from(root.querySelectorAll(scrollableAnswerSelector))
+      .map((el,index)=>({index,left:el.scrollLeft,top:el.scrollTop,tag:el.tagName,css:el.className}))
+      .filter(item=>item.left!==0||item.top!==0);
+    if(!positions.length)return ()=>{};
+    return ()=>{
+      const controls=resolveRoot()?.querySelectorAll(scrollableAnswerSelector);
+      for(const item of positions){
+        const el=controls?.[item.index];
+        if(el&&el.tagName===item.tag&&el.className===item.css){
+          el.scrollLeft=item.left;el.scrollTop=item.top;
+        }
+      }
+    };
+  }
+  function captureTranscriptScroll(transcript){
+    const restores=new Map();
+    // If a regenerated answer and its transient replacement share an ID,
+    // the later (new) result owns the final reading position.
+    for(const bubble of transcript.children){
+      const id=bubble.dataset.messageId;
+      if(!id)continue;
+      restores.set(id,captureRichScroll(bubble,()=>Array.from(transcript.children).find(el=>el.dataset.messageId===id)));
+    }
+    return ()=>{for(const restore of restores.values())restore()};
+  }
   function repaintStreamAnswer(answer,value,options){
-    const restore=captureRichFocus(answer);
+    const restore=captureRichFocus(answer),restoreScroll=captureRichScroll(answer);
     if(window.KazFormat?.render)answer.replaceChildren(window.KazFormat.render(value,options));
     else answer.textContent=value;
-    restore?.();
+    restoreScroll();restore?.();
   }
   function renderSessionChat(){
     // A completed/retried answer redraws the transcript. Preserve the reader's
@@ -832,6 +859,7 @@
     const previousTop=viewport.scrollTop;
     const reading=preserveScroll&&sameThread&&state.screen==="chat"?captureTextLayout():null;
     const restoreFocus=sameThread?captureTranscriptFocus(transcript):()=>{};
+    const restoreScroll=sameThread?captureTranscriptScroll(transcript):()=>{};
     baseRenderChat();
     transcript.dataset.renderedThread=chat?.id||"";
     if(!chat){if(preserveScroll)viewport.scrollTop=previousTop;return}
@@ -933,7 +961,7 @@
     }
     if(reading)refreshTextLayout(reading,false);
     else if(preserveScroll)viewport.scrollTop=previousTop;
-    restoreFocus();
+    restoreScroll();restoreFocus();
     measureLongPrompts();
   }
   function renderSessionProjects(){
@@ -1293,6 +1321,9 @@
     if(kind==="translation"&&["preserve the original numbers","сохрани исходные числа","бастапқы сандарды сақта","preserve os números originais","conserva los números originales","conserve les nombres d’origine","حافظ على الأرقام الأصلية","保留原始数字","원래 숫자를 유지해","元の数字を維持して","behalte die ursprünglichen zahlen bei","mantieni i numeri originali","özgün sayıları koru","zachowaj oryginalne liczby","मूल संख्याएँ बनाए रखो","giữ nguyên các số gốc","pertahankan angka asli"].includes(q))return true;
     if(kind==="document"&&["add a risks section to the document","добавь раздел рисков в документ","құжатқа тәуекелдер бөлімін қос","adicione uma seção de riscos ao documento","añade una sección de riesgos al documento","ajoute une section sur les risques au document","أضف قسم المخاطر إلى المستند","给文档添加风险章节","문서에 위험 섹션을 추가해","文書にリスクの節を追加して","füge dem dokument einen risikoabschnitt hinzu","aggiungi una sezione sui rischi al documento","belgeye riskler bölümü ekle","dodaj sekcję ryzyka do dokumentu","दस्तावेज़ में जोखिमों का अनुभाग जोड़ो","thêm phần rủi ro vào tài liệu","tambahkan bagian risiko pada dokumen"].includes(q))return true;
     if(kind==="programming"&&["explain the time and space complexity of the code","объясни временную и пространственную сложность кода","кодтың уақыттық және кеңістіктік күрделілігін түсіндір","explique a complexidade de tempo e espaço do código","explica la complejidad temporal y espacial del código","explique la complexité temporelle et spatiale du code","اشرح التعقيد الزمني والمكاني للكود","解释代码的时间和空间复杂度","코드의 시간 및 공간 복잡도를 설명해","コードの時間計算量と空間計算量を説明して","erkläre die zeit- und speicherkomplexität des codes","spiega la complessità temporale e spaziale del codice","kodun zaman ve alan karmaşıklığını açıkla","wyjaśnij złożoność czasową i pamięciową kodu","कोड की समय और स्थान जटिलता समझाओ","giải thích độ phức tạp thời gian và không gian của mã","jelaskan kompleksitas waktu dan ruang kode"].includes(q))return true;
+    if(kind==="translation"&&["preserve the original paragraph numbering","сохрани исходную нумерацию абзацев","абзацтардың бастапқы нөмірленуін сақта","preserve a numeração original dos parágrafos","conserva la numeración original de los párrafos","conserve la numérotation originale des paragraphes","حافظ على ترقيم الفقرات الأصلي","保留原文的段落编号","원래 문단 번호를 유지해","元の段落番号を維持して","behalte die ursprüngliche absatznummerierung bei","mantieni la numerazione originale dei paragrafi","özgün paragraf numaralandırmasını koru","zachowaj oryginalną numerację akapitów","मूल अनुच्छेद क्रमांकन बनाए रखो","giữ nguyên số thứ tự đoạn văn gốc","pertahankan penomoran paragraf asli"].includes(q))return true;
+    if(kind==="document"&&["add a responsibilities section to the document","добавь раздел обязанностей в документ","құжатқа міндеттер бөлімін қос","adicione uma seção de responsabilidades ao documento","añade una sección de responsabilidades al documento","ajoute une section sur les responsabilités au document","أضف قسم المسؤوليات إلى المستند","给文档添加职责章节","문서에 책임 항목을 추가해","文書に責任分担の節を追加して","füge dem dokument einen abschnitt zu verantwortlichkeiten hinzu","aggiungi una sezione sulle responsabilità al documento","belgeye sorumluluklar bölümü ekle","dodaj sekcję odpowiedzialności do dokumentu","दस्तावेज़ में जिम्मेदारियों का अनुभाग जोड़ो","thêm phần trách nhiệm vào tài liệu","tambahkan bagian tanggung jawab pada dokumen"].includes(q))return true;
+    if(kind==="programming"&&["add error handling to the code","добавь обработку ошибок в код","кодқа қателерді өңдеуді қос","adicione tratamento de erros ao código","añade manejo de errores al código","ajoute la gestion des erreurs au code","أضف معالجة الأخطاء إلى الكود","为代码添加错误处理","코드에 오류 처리를 추가해","コードにエラー処理を追加して","füge dem code eine fehlerbehandlung hinzu","aggiungi la gestione degli errori al codice","koda hata işleme ekle","dodaj obsługę błędów do kodu","कोड में त्रुटि प्रबंधन जोड़ो","thêm xử lý lỗi vào mã","tambahkan penanganan kesalahan pada kode"].includes(q))return true;
     const patterns={
       translation:/^(?:correct the translation|revise the translation|fix the translation|исправь перевод|уточни перевод|отредактируй перевод|аударманы түзет|аударманы қысқарт)$/u,
       document:/^(?:revise the document|edit the document|shorten the document|отредактируй документ|исправь документ|сократи документ|құжатты түзет|құжатты қысқарт)$/u,
@@ -1560,7 +1591,7 @@
             : chat.messages.at(-1)?.role==="user";
           showStatus("Дневной лимит ИИ исчерпан. Попробуйте после его обновления."+incident,true,Boolean(mayRetry));
         }
-        else if(data?.code==="AI_RATE_LIMITED"){
+        else if(data?.code==="AI_RATE_LIMITED"||(response.status===429&&!data?.code)){
           retryAnswerId=replaceId;
           showStatus("Слишком много запросов за короткое время. Попробуйте позднее."+incident,false,true);
         }else if(data?.code==="ACCESS_REQUIRED"){
@@ -2192,7 +2223,7 @@
       const fromRetryButton=document.activeElement?.id==="sessionRetry"||details.trigger?.id==="sessionRetry";
       const c=selected(),last=c?.messages.at(-1);
       const saved=c&&retryStates.get(c);
-      if(details.trigger&&(!saved||saved.lastId!==last?.id||saved.replaceId!==retryAnswerId))return;
+      if(!saved||saved.lastId!==last?.id||saved.replaceId!==retryAnswerId)return;
       if(last?.role==="user"){showStatus("");runAI(c)}
       else if(last?.role==="assistant"&&last.id===retryAnswerId){
         const target=retryAnswerId;

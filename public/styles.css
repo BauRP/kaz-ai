@@ -1005,3 +1005,9 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .font-small .session-retry{font-size:12px}
 .session-retry{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .status-banner{min-width:0;max-width:100%;overflow-wrap:anywhere}
+
+/* Keep long error/status text and rich content readable under large fonts. */
+.font-large .session-dialog .session-name-error,.font-large .session-dialog .session-length-count{font-size:15px}
+.font-small .session-dialog .session-name-error,.font-small .session-dialog .session-length-count{font-size:12px}
+.rich-answer .answer-math-block{min-width:0;max-width:100%;overscroll-behavior-x:contain}
+.rich-answer .answer-table-scroll,.rich-answer .answer-code-block pre{overscroll-behavior-x:contain}

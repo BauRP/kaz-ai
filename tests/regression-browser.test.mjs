@@ -4844,3 +4844,33 @@ test('focused stream table retains its focus through completion after a code blo
     assert.equal(await table.evaluate(el=>el===document.activeElement),true);
   });
 });
+
+
+test('untyped HTTP 429 keeps manual retry available without duplicating the question',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');let calls=0;
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      calls++;return route.fulfill(calls===1?{status:429,contentType:'text/plain',body:'Too Many Requests'}:{status:200,contentType:'application/json',body:JSON.stringify({text:'Reply'})});
+    });
+    await page.goto('https://kaz-ai.test/');await page.locator('#messageInput').fill('Question');await page.locator('#sendButton').click();
+    await page.locator('#sessionRetry').waitFor({state:'visible'});await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+    assert.match(await page.locator('#statusBanner').innerText(),/Слишком много запросов/);
+    await page.locator('#sessionRetry').click();await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0]?.messages===2);assert.equal(calls,2);
+  });
+});
+test('unfocused horizontal code scrolling survives a later answer redraw',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8'),tick=String.fromCharCode(96).repeat(3);let calls=0;
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      calls++;return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:calls===1?tick+'js\n'+'x'.repeat(500)+'\n'+tick:'Next reply'})});
+    });
+    await page.goto('https://kaz-ai.test/');await page.locator('#messageInput').fill('Code');await page.locator('#sendButton').click();
+    const pre=page.locator('#chatMessages .answer-code-block pre');await pre.waitFor();await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+    const offset=await pre.evaluate(el=>{el.scrollLeft=120;return el.scrollLeft});assert.ok(offset>0);
+    await page.locator('#messageInput').fill('Next');await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0]?.messages===4);
+    assert.equal(await pre.evaluate(el=>el.scrollLeft),offset);
+  });
+});

@@ -962,3 +962,7 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 /* The draft conflict action stays in the tool form without replacing text. */
 .session-helper-conflict{display:flex;flex-direction:column;gap:8px;min-width:0;overflow-wrap:anywhere;border-inline-start:2px solid var(--accent);padding-inline-start:8px}
 .session-helper-conflict .session-button{white-space:normal;overflow-wrap:anywhere;max-width:100%;min-height:36px}
+
+/* Nested answer lists inherit text size and keep indentation inside narrow chat columns. */
+.rich-answer .answer-list .answer-list{margin:.35em 0 .45em;padding-inline-start:1.3em}
+.rich-answer .answer-list li{min-width:0;overflow-wrap:anywhere}

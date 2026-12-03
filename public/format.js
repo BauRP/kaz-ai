@@ -270,24 +270,32 @@
         root.append(table(rows));continue;
       }
       if(item(line)){
-        const ordered=/^\s{0,6}\d+[.)]\s+/.test(line),list=node(ordered?"ol":"ul","answer-list");
-        let expected=null;
-        while(i<ls.length&&item(ls[i])&&(/^\s{0,6}\d+[.)]\s+/.test(ls[i])===ordered)){
-          const source=ls[i++];
+        const stack=[];
+        while(i<ls.length&&item(ls[i])){
+          const source=ls[i++],match=/^( {0,6}|\s{0,6})([-*+]|\d+[.)])\s+(.*)$/.exec(source);
+          if(!match){const literal=node("p","answer-paragraph");literal.textContent=source;root.append(literal);continue}
+          const indent=match[1].length,ordered=/^\d/.test(match[2]);
+          while(stack.length&&stack.at(-1).indent>indent)stack.pop();
+          let level=stack.at(-1);
+          if(level&&level.indent===indent&&level.ordered!==ordered){stack.pop();level=stack.at(-1)}
+          if(!level||level.indent!==indent){
+            const list=node(ordered?"ol":"ul","answer-list");
+            const parent=level?.last||root;
+            parent.append(list);
+            level={indent,ordered,list,last:null,expected:null};stack.push(level);
+          }
           const li=node("li");
           if(ordered){
-            const number=Number(source.match(/^\s{0,6}(\d+)[.)]\s+/)?.[1]);
-            // HTML ordered-list values are signed 32-bit integers.
-            // Preserve nonsequential source numbering for documents and code steps.
+            const number=Number(match[2].slice(0,-1));
             if(Number.isSafeInteger(number)&&number>=0&&number<=2147483647){
-              if(expected===null)list.start=number;
-              else if(number!==expected)li.value=number;
-              expected=number+1;
+              if(level.expected===null)level.list.start=number;
+              else if(number!==level.expected)li.value=number;
+              level.expected=number+1;
             }
           }
-          inline(li,source.replace(/^\s{0,6}(?:[-*+]\s+|\d+[.)]\s+)/,""));list.append(li);
+          inline(li,match[3]);level.list.append(li);level.last=li;
         }
-        root.append(list);continue;
+        continue;
       }
       const para=[line];i++;
       while(i<ls.length&&!special(ls[i])&&!(ls[i].includes("|")&&ls[i+1]&&separator(ls[i+1])))para.push(ls[i++]);

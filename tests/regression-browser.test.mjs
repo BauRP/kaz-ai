@@ -4673,3 +4673,14 @@ test('mixed error and final stream packet cannot save a completed answer',async(
     await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0].messages===2);assert.equal(calls,2);
   });
 });
+
+
+test('nested mixed answer lists preserve hierarchy and explicit numbering',async()=>{
+  await withPage(async page=>{
+    const result=await page.evaluate(()=>{
+      const root=window.KazFormat.render('4. Main\n  - Child\n    2. Nested\n    5. Another\n  - Second child\n8. Next\n- Separate');
+      const list=root.querySelector(':scope > ol'),child=list.children[0].querySelector(':scope > ul'),nested=child.children[0].querySelector(':scope > ol');
+      return {outer:list.start,second:list.children[1].value,children:child.children.length,nested:nested.start,another:nested.children[1].value,separate:root.querySelector(':scope > ul > li').textContent};
+    });assert.deepEqual(result,{outer:4,second:8,children:2,nested:2,another:5,separate:'Separate'});
+  });
+});

@@ -1218,6 +1218,9 @@
     if(/^(?:make it more concise|make it easier to understand|make it more detailed|сделай его лаконичнее|объясни его проще|сделай его подробнее|оны қысқаша жаз|оны түсініктірек жаз|оны толығырақ жаз|torne-o mais conciso|torne-o mais claro|torne-o mais detalhado|hazlo más breve|hazlo más claro|hazlo más detallado|rends-le plus court|rends-le plus clair|rends-le plus détaillé|اجعله أقصر|اجعله أوضح|اجعله أكثر تفصيلا|把它写得更简洁|把它写得更清楚|把它写得更详细|더 짧게 써 줘|더 명확하게 써 줘|더 자세히 써 줘|もっと短くして|もっとわかりやすくして|もっと詳しくして|mach es kürzer|mach es verständlicher|mach es ausführlicher|rendilo più breve|rendilo più chiaro|rendilo più dettagliato|onu daha kısa yap|onu daha anlaşılır yap|onu daha ayrıntılı yap|skróć to|napisz to jaśniej|opisz to dokładniej|इसे छोटा करो|इसे स्पष्ट करो|इसे विस्तार से लिखो|viết nó ngắn hơn|viết nó rõ hơn|viết nó chi tiết hơn|buat itu lebih singkat|buat itu lebih jelas|buat itu lebih terperinci)$/u.test(q))return true;
     if(/^(?:make it shorter and clearer|make it longer and more detailed|сделай короче и понятнее|сделай длиннее и подробнее|қысқа әрі түсінікті жаз|ұзақ әрі толық жаз|torne-o mais curto e claro|torne-o mais longo e detalhado|hazlo más breve y claro|hazlo más largo y detallado|rends-le plus court et plus clair|rends-le plus long et plus détaillé|اجعله أقصر وأوضح|اجعله أطول وأكثر تفصيلا|把它写得更简短清楚|把它写得更长更详细|더 짧고 명확하게 써 줘|더 길고 자세하게 써 줘|もっと短くわかりやすくして|もっと長く詳しくして|mach es kürzer und verständlicher|mach es länger und ausführlicher|rendilo più breve e chiaro|rendilo più lungo e dettagliato|onu daha kısa ve anlaşılır yap|onu daha uzun ve ayrıntılı yap|skróć to i napisz jaśniej|napisz to dłużej i dokładniej|इसे छोटा और स्पष्ट करो|इसे लंबा और विस्तृत करो|viết nó ngắn gọn và rõ ràng hơn|viết nó dài và chi tiết hơn|buat itu lebih singkat dan jelas|buat itu lebih panjang dan terperinci)$/u.test(q))return true;
     if(helperLanguageRevision(q,kind))return true;
+    if(kind==="translation"&&["preserve the original date formats","сохрани исходные форматы дат","бастапқы күн пішімдерін сақта"].includes(q))return true;
+    if(kind==="document"&&["add a conclusions section to the document","добавь раздел выводов в документ","құжатқа қорытынды бөлімін қос"].includes(q))return true;
+    if(kind==="programming"&&["explain what changed in the code","объясни что изменилось в коде","кодта не өзгергенін түсіндір"].includes(q))return true;
     if(kind==="translation"&&["preserve the original bullet lists","сохрани исходные маркированные списки","бастапқы таңбалы тізімдерді сақта","preserve as listas com marcadores originais","conserva las listas con viñetas originales","conserve les listes à puces d’origine","حافظ على القوائم النقطية الأصلية","保留原文的项目符号列表","원문의 글머리 기호 목록을 유지해","原文の箇条書きを維持して","behalte die ursprünglichen aufzählungen bei","mantieni gli elenchi puntati originali","özgün madde işaretli listeleri koru","zachowaj oryginalne listy punktowane","मूल बुलेट सूचियाँ बनाए रखो","giữ nguyên danh sách dấu đầu dòng của bản gốc","pertahankan daftar berpoin asli"].includes(q))return true;
     if(kind==="document"&&["add a deadline field to the document","добавь поле срока в документ","құжатқа мерзім өрісін қос","adicione um campo de prazo ao documento","añade un campo de plazo al documento","ajoute un champ de délai au document","أضف حقل الموعد النهائي إلى المستند","给文档添加截止日期字段","문서에 마감일 필드를 추가해","文書に期限欄を追加して","füge dem dokument ein fristfeld hinzu","aggiungi un campo scadenza al documento","belgeye son tarih alanı ekle","dodaj pole terminu do dokumentu","दस्तावेज़ में समय सीमा का स्थान जोड़ो","thêm trường thời hạn vào tài liệu","tambahkan kolom tenggat pada dokumen"].includes(q))return true;
     if(kind==="programming"&&["explain the error messages in the code","объясни сообщения об ошибках в коде","кодтағы қате хабарларын түсіндір","explique as mensagens de erro no código","explica los mensajes de error del código","explique les messages d’erreur du code","اشرح رسائل الخطأ في الكود","解释代码中的错误消息","코드의 오류 메시지를 설명해","コードのエラーメッセージを説明して","erkläre die fehlermeldungen im code","spiega i messaggi di errore nel codice","koddaki hata mesajlarını açıkla","wyjaśnij komunikaty błędów w kodzie","कोड के त्रुटि संदेश समझाओ","giải thích các thông báo lỗi trong mã","jelaskan pesan kesalahan dalam kode"].includes(q))return true;
@@ -1458,18 +1461,22 @@
         $("#chatMessages").append(streamingBubble);
         // A delayed first response must not displace an older message being read.
         if(following)viewport.scrollTop=viewport.scrollHeight;
-        let lastPaint=0;
+        let lastPaint=0,lastRenderedValue="";
         const streamed=await readAIStream(response,(value,status)=>{
           if(abort!==controller||controller.signal.aborted||current!==chat.id)return;
           if(value.trim()){
-            clearIncomplete(chat);
+            if(incompleteByThread.has(chat)){
+              const before=captureTextLayout();clearIncomplete(chat);
+              if(before)refreshTextLayout(before,false);
+            }
             streamedPartial=value;activeStreamText=value;
           }
           // Avoid parsing huge Markdown replies every 100 ms; long answers
           // update less often, keeping scrolling and Stop responsive.
           const minInterval=Math.min(1200,120+Math.floor(value.length/40));
-          if(!status&&Date.now()-lastPaint<minInterval)return;
-          lastPaint=Date.now();
+          if(value===lastRenderedValue){if(status)showStatus(status);return}
+          if(lastRenderedValue&&!status&&Date.now()-lastPaint<minInterval)return;
+          lastPaint=Date.now();lastRenderedValue=value;
           const area=$("#mainContent");
           const following=state.screen==="chat"&&area.scrollHeight-area.scrollTop-area.clientHeight<130;
           const reading=state.screen==="chat"&&!following?captureTextLayout():null;
@@ -1481,10 +1488,12 @@
           showStatus(status||"ИИ отвечает…");
         },controller.signal);
         if(abort!==controller||controller.signal.aborted)return;
-        const finalPosition=captureTextLayout();
-        if(window.KazFormat?.render)answerSpan.replaceChildren(window.KazFormat.render(streamed,formatting));
-        else answerSpan.textContent=streamed;
-        if(finalPosition)refreshTextLayout(finalPosition,false);
+        if(streamed!==lastRenderedValue){
+          const finalPosition=captureTextLayout();
+          if(window.KazFormat?.render)answerSpan.replaceChildren(window.KazFormat.render(streamed,formatting));
+          else answerSpan.textContent=streamed;
+          if(finalPosition)refreshTextLayout(finalPosition,false);
+        }
         data={text:streamed};
       }else{
         data=await readAIJson(response,controller.signal);
@@ -1653,9 +1662,10 @@
     resizeInput();
     // Only an explicit manual Stop action changes focus.
     if(reason==="manual"){
-      if(canRetry&&!$("#sessionRetry").hidden&&!$("#sessionRetry").disabled)$("#sessionRetry").focus({preventScroll:preservePosition});
-      else $("#messageInput").focus({preventScroll:preservePosition});
+      if(canRetry&&!$("#sessionRetry").hidden&&!$("#sessionRetry").disabled)$("#sessionRetry").focus({preventScroll:true});
+      else $("#messageInput").focus({preventScroll:true});
       if(preservePosition)viewport.scrollTop=previousTop;
+      else if(state.screen==="chat")viewport.scrollTop=viewport.scrollHeight;
     }
   }
   // This fixed family surprise never calls a model or changes real account limits.

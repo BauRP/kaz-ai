@@ -44,3 +44,41 @@ test('human report lists all 26 and green names and percentages for each complet
   const full=report.slice(report.indexOf('## Все 26 направлений:'),report.indexOf('## Прогресс по группам'));
   for(const i of all){const rows=full.split('\n').filter(l=>l.startsWith('| '+i.id+' |'));assert.equal(rows.length,1);if(i.status==='completed'){const path=i.id===25?'progress/completed-calculator-name.svg':'progress/completed-'+i.id+'-name.svg';assert.ok(rows[0].includes(path));assert.ok(rows[0].includes('completed-calculator-100.svg'));assert.ok(rows[0].includes('completed-calculator-done.svg'));assert.match(readFileSync(path,'utf8'),/fill="#16a34a"/)}else assert.ok(rows[0].includes('| '+i.name+' |'))}
 });
+
+function reportScoreIssues(markdown,progress){
+  const fmt=value=>value.toFixed(2).replace('.',',');
+  const delta=value=>(value>0?'🟩 +':value<0?'':'')+fmt(value)+' п.п.';
+  const errors=[];
+  const start=markdown.indexOf('## Все 26 направлений:');
+  const end=markdown.indexOf('## Прогресс по группам',start);
+  const groupsEnd=markdown.indexOf('## Завершено',end);
+  if(start<0||end<0||groupsEnd<0)return ['Missing progress sections'];
+  const directionRows=markdown.slice(start,end).split('\n');
+  for(const item of progress.items){
+    const expected='| '+item.id+' | '+item.name+' | '+fmt(item.previous)+'% | '+fmt(item.now)+'% | '+delta(item.delta)+' |';
+    if(!directionRows.includes(expected))errors.push('Active direction mismatch: '+item.id);
+  }
+  const groupRows=markdown.slice(end,groupsEnd).split('\n');
+  for(const group of progress.groups){
+    const expected='| '+group.name+' | '+group.previous_count+' → '+group.count+' | '+fmt(group.previous)+'% | '+fmt(group.now)+'% | '+delta(group.delta)+' |';
+    if(!groupRows.includes(expected))errors.push('Group mismatch: '+group.name);
+  }
+  const current=markdown.slice(0,start);
+  if(!current.includes('**'+fmt(progress.overall_previous)+'% → '+fmt(progress.overall_now)+'%**'))errors.push('Overall summary mismatch');
+  if(progress.items.length&&!current.includes('**'+fmt(progress.previous)+'% → '+fmt(progress.now)+'%**'))errors.push('Active summary mismatch');
+  return errors;
+}
+
+test('active report rows and group arithmetic match the machine-readable source exactly',()=>{
+  assert.deepEqual(reportScoreIssues(report,d),[]);
+  if(d.items.length){
+    const item=d.items[0];
+    const row=report.split('\n').find(l=>l.startsWith('| '+item.id+' | '+item.name+' |'));
+    assert.ok(row);
+    assert.ok(reportScoreIssues(report.replace(row,row.replace(item.now.toFixed(2).replace('.',',')+'%','0,01%')),d).some(x=>x.startsWith('Active direction mismatch')));
+  }
+  const group=d.groups.find(g=>g.count>0)||d.groups[0];
+  const row=report.split('\n').find(l=>l.startsWith('| '+group.name+' |'));
+  assert.ok(row);
+  assert.ok(reportScoreIssues(report.replace(row,row.replace(group.previous_count+' → '+group.count,'999 → 999')),d).some(x=>x.startsWith('Group mismatch')));
+});

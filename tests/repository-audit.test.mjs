@@ -153,3 +153,31 @@ test('PNG audit rejects missing palette bytes and a changed checksum',()=>{
   const damaged=Buffer.from(valid);damaged[palette+4]^=1;
   assert.throws(()=>verifyPng(damaged),/PNG CRC mismatch/);
 });
+
+function registryIssues(source,paths){
+  const rows=[...source.matchAll(/^\|\s*(\d+)\s*\|\s*`([^`]+)`\s*\|\s*(.*?)\s*\|$/gm)];
+  const issues=[],seen=new Set();
+  for(const [index,row] of rows.entries()){
+    const [,ordinal,path,status]=row;
+    if(Number(ordinal)!==index+1)issues.push('Invalid ordinal: '+path);
+    if(seen.has(path))issues.push('Duplicate registry entry: '+path);
+    if(!status.trim())issues.push('Missing audit status: '+path);
+    seen.add(path);
+  }
+  for(const path of paths)if(!seen.has(path))issues.push('Unregistered tracked file: '+path);
+  const tracked=new Set(paths);
+  for(const path of seen)if(!tracked.has(path))issues.push('Stale registry entry: '+path);
+  return issues;
+}
+
+test('audit registry exactly matches tracked files, with no duplicates or skipped ordinals',()=>{
+  const registry=readFileSync(resolve(root,'REPOSITORY_AUDIT.md'),'utf8');
+  assert.deepEqual(registryIssues(registry,files),[]);
+  const sample='| 1 | '+String.fromCharCode(96)+'one.js'+String.fromCharCode(96)+' | Reviewed |\n| 2 | '+String.fromCharCode(96)+'two.js'+String.fromCharCode(96)+' | Pending |';
+  assert.deepEqual(registryIssues(sample,['one.js','two.js']),[]);
+  assert.ok(registryIssues(sample,['one.js','new.js']).some(x=>x==='Unregistered tracked file: new.js'));
+  assert.ok(registryIssues(sample,['one.js']).some(x=>x==='Stale registry entry: two.js'));
+  assert.ok(registryIssues(sample.replace('two.js','one.js'),['one.js','two.js']).some(x=>x.startsWith('Duplicate')));
+  assert.ok(registryIssues(sample.replace('| 2 |','| 3 |'),['one.js','two.js']).some(x=>x.startsWith('Invalid ordinal')));
+  assert.ok(registryIssues(sample.replace('Pending',''),['one.js','two.js']).some(x=>x.startsWith('Missing audit status')));
+});

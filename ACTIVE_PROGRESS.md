@@ -1,4 +1,147 @@
-# Kaz AI: готовность 26 направлений текстового этапа
+# Kaz AI: готовность 48 согласованных направлений
+
+03.12.2026: владелец утвердил новый объём после проверки шести скриншотов и каталога. Сохраняются 26 ранее завершённых направлений; добавлены 19 запланированных инструментов каталога и три отдельные функции №51–53. Всего 48 направлений, 22 в работе. Новым направлениям установлена консервативная база 0% реализации согласованной функции: заглушка, демонстрационный вход, временная история и заблокированный deep не считаются реализацией. Это не отменяет прежних достижений. Сопоставимая готовность нового состава 54,17% → 54,17%, прирост 0 п.п.; прежние 100% относились только к 26 направлениям, не всему сайту.
+
+**26 направлений завершены на 100%, 22 незавершённых.** Основной Cloudflare Worker опубликован ранее, последнее исправление уведомления ещё не опубликовано. Ручное тестирование на чужих устройствах не является программным блокером. CI №1099 успешен; CI №1100 на момент сверки выполнялся.
+
+## Общая готовность 48 направлений
+
+**54,17% → 54,17%**, прирост 0,00 п.п. Прежний знаменатель: 26, готовность текстового этапа 100,00%.
+
+## Активная очередь: 22 незавершённых направлений
+
+**0,00% → 0,00%**, прирост 0,00 п.п. Приоритет: №27 (файлы), №28 (фото/Gemma 4), №32 и №35 (общая запись и Whisper), №29 (FLUX) с №31 (скачивание).
+
+## Все 48 направлений: 22 в работе и 26 завершено
+
+| № | Направление | Было | Сейчас | Прирост |
+|---:|---|---:|---:|---:|
+| 1 | ![Новый чат](progress/completed-1-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 2 | ![История чатов](progress/completed-2-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 3 | ![Поиск по перепискам](progress/completed-3-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 4 | ![Переименовать чат](progress/completed-4-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 5 | ![Удалить чат](progress/completed-5-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 6 | ![Закрепить чат](progress/completed-6-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 7 | ![Папки и проекты](progress/completed-7-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 9 | ![Повторить ответ](progress/completed-9-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 10 | ![Остановить ответ](progress/completed-10-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 13 | ![Оценка ответа](progress/completed-13-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 15 | ![Обычный чат с GPT-OSS](progress/completed-15-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 16 | ![Уровни рассуждения](progress/completed-16-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 22 | ![Переводчик с ИИ](progress/completed-22-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 23 | ![Программирование с ИИ](progress/completed-23-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 24 | ![Подготовка документов](progress/completed-24-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 25 | ![Простой калькулятор](progress/completed-calculator-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 40 | ![Личные инструкции](progress/completed-40-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 41 | ![Временный чат](progress/completed-41-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 42 | ![Светлая и тёмная тема](progress/completed-42-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 43 | ![Язык интерфейса](progress/completed-43-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 44 | ![Размер текста](progress/completed-44-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 45 | ![Экспорт истории](progress/completed-45-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 47 | ![внутренности настроек](progress/completed-47-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 48 | ![Расширение экрана](progress/completed-48-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 49 | ![Интеграция GPT-OSS 120B](progress/completed-49-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 50 | ![Полная проверка репозитория, ошибки и стабилизация](progress/completed-50-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 17 | Поиск в интернете | 0,00% | 0,00% | 0,00 п.п. |
+| 18 | Источники информации | 0,00% | 0,00% | 0,00 п.п. |
+| 19 | Глубокое исследование | 0,00% | 0,00% | 0,00 п.п. |
+| 20 | Ручной выбор модели ИИ | 0,00% | 0,00% | 0,00 п.п. |
+| 21 | Автоматический выбор модели ИИ | 0,00% | 0,00% | 0,00 п.п. |
+| 27 | Прикрепление файлов PDF, Word и других документов | 0,00% | 0,00% | 0,00 п.п. |
+| 28 | Прикрепление и анализ фотографий через Gemma 4 | 0,00% | 0,00% | 0,00 п.п. |
+| 29 | Генерация изображений через FLUX | 0,00% | 0,00% | 0,00 п.п. |
+| 30 | Редактирование изображений | 0,00% | 0,00% | 0,00 п.п. |
+| 31 | Скачивание созданных изображений | 0,00% | 0,00% | 0,00 п.п. |
+| 32 | Голосовой ввод через Whisper | 0,00% | 0,00% | 0,00 п.п. |
+| 33 | Озвучивание ответов | 0,00% | 0,00% | 0,00 п.п. |
+| 34 | Живой голосовой разговор | 0,00% | 0,00% | 0,00 п.п. |
+| 35 | Запись, загрузка и расшифровка аудио через Whisper | 0,00% | 0,00% | 0,00 п.п. |
+| 36 | Анализ видео | 0,00% | 0,00% | 0,00 п.п. |
+| 37 | Создание файлов PDF, Word, Excel и других | 0,00% | 0,00% | 0,00 п.п. |
+| 38 | Редактор рядом с чатом | 0,00% | 0,00% | 0,00 п.п. |
+| 39 | Память ИИ | 0,00% | 0,00% | 0,00 п.п. |
+| 46 | Подключение других сервисов | 0,00% | 0,00% | 0,00 п.п. |
+| 51 | Авторизация через Google | 0,00% | 0,00% | 0,00 п.п. |
+| 52 | Постоянное хранение переписок | 0,00% | 0,00% | 0,00 п.п. |
+| 53 | Четвёртый углублённый уровень рассуждения | 0,00% | 0,00% | 0,00 п.п. |
+
+## Прогресс по группам
+
+Таблица отражает активную очередь нового состава.
+
+| Группа | В работе (до → после) | Было | Сейчас | Изменение |
+|---|---:|---:|---:|---:|
+| Чаты | 1 → 1 | 0,00% | 0,00% | 0,00 п.п. |
+| Интеллект | 7 → 7 | 0,00% | 0,00% | 0,00 п.п. |
+| Настройки | 0 → 0 | 0,00% | 0,00% | 0,00 п.п. |
+| Экран | 0 → 0 | 0,00% | 0,00% | 0,00 п.п. |
+| Стабилизация | 0 → 0 | 0,00% | 0,00% | 0,00 п.п. |
+| Мультимедиа | 11 → 11 | 0,00% | 0,00% | 0,00 п.п. |
+| Аккаунты и данные | 3 → 3 | 0,00% | 0,00% | 0,00 п.п. |
+
+## Завершено (отдельно от рабочих направлений)
+
+| № | Направление | Статус |
+|---:|---|---|
+| 1 | ![Новый чат](progress/completed-1-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 2 | ![История чатов](progress/completed-2-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 3 | ![Поиск по перепискам](progress/completed-3-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 4 | ![Переименовать чат](progress/completed-4-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 5 | ![Удалить чат](progress/completed-5-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 6 | ![Закрепить чат](progress/completed-6-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 7 | ![Папки и проекты](progress/completed-7-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 9 | ![Повторить ответ](progress/completed-9-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 10 | ![Остановить ответ](progress/completed-10-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 13 | ![Оценка ответа](progress/completed-13-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 15 | ![Обычный чат с GPT-OSS](progress/completed-15-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 16 | ![Уровни рассуждения](progress/completed-16-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 22 | ![Переводчик с ИИ](progress/completed-22-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 23 | ![Программирование с ИИ](progress/completed-23-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 24 | ![Подготовка документов](progress/completed-24-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 25 | ![Простой калькулятор](progress/completed-calculator-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 40 | ![Личные инструкции](progress/completed-40-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 41 | ![Временный чат](progress/completed-41-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 42 | ![Светлая и тёмная тема](progress/completed-42-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 43 | ![Язык интерфейса](progress/completed-43-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 44 | ![Размер текста](progress/completed-44-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 45 | ![Экспорт истории](progress/completed-45-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 47 | ![внутренности настроек](progress/completed-47-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 48 | ![Расширение экрана](progress/completed-48-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 49 | ![Интеграция GPT-OSS 120B](progress/completed-49-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 50 | ![Полная проверка репозитория, ошибки и стабилизация](progress/completed-50-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+
+## 3 декабря 2026: расширение рабочего объёма владельцем
+
+**03.12.2026 — владелец утвердил расширение рабочего объёма.** 03.12.2026: владелец утвердил новый объём после проверки шести скриншотов и каталога. Сохраняются 26 ранее завершённых направлений; добавлены 19 запланированных инструментов каталога и три отдельные функции №51–53. Всего 48 направлений, 22 в работе. Новым направлениям установлена консервативная база 0% реализации согласованной функции: заглушка, демонстрационный вход, временная история и заблокированный deep не считаются реализацией. Это не отменяет прежних достижений. Сопоставимая готовность нового состава 54,17% → 54,17%, прирост 0 п.п.; прежние 100% относились только к 26 направлениям, не всему сайту. Новые ID: 17, 18, 19, 20, 21, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 46, 51, 52, 53. Обновлены три управляющих документа, ACTIVE_PROGRESS.md/JSON и тест согласованности; код сайта, Worker, дизайн, модели, квоты и секреты не менялись, публикация не запускалась. Кодовое исправление уведомления — `d96c122606e63f76be3238e65e1b1d5dde2aa90e`; CI №1100 на момент сверки выполнялся. Предыдущий CI №1099 успешен (235/235 unit, 366/366 browser, 151/151 structural). Следующее: подтвердить актуальный CI, начать реальную реализацию №27 (файлы), №28 (фото/Gemma 4), №32 и №35 (общая запись и Whisper), №29 (FLUX) с №31 (скачивание), затем остальные направления по зависимостям и 80/20. Новый CI отчётности необходим. Недоступные ручные устройства не блокируют программную работу.
+
+| ID | Направление | Критерий готовности |
+|---:|---|---|
+| 17 | Поиск в интернете | Реальный поиск, свежесть, безопасный адаптер согласованного провайдера, тайм-ауты и честные ошибки. |
+| 18 | Источники информации | После №17: ссылки на действительно полученные источники, связь с утверждениями; без выдуманных ссылок. |
+| 19 | Глубокое исследование | После №17/18: план, несколько источников, сравнение противоречий, итоговый отчёт, отмена и лимиты. |
+| 20 | Ручной выбор модели ИИ | Реально подключённые модели, выбор, серверный allowlist, совместимость запросов и ошибки недоступности. |
+| 21 | Автоматический выбор модели ИИ | После №20: маршрутизация по типу задачи, прозрачная недоступность, без скрытого расхода квоты. |
+| 27 | Прикрепление файлов PDF, Word и других документов | Выбор/удаление вложения, безопасное извлечение текста PDF/DOCX и согласованных форматов, проверка типа и размера, явная обработка сканов и ошибок, передача текста в GPT-OSS без потери черновика. |
+| 28 | Прикрепление и анализ фотографий через Gemma 4 | Выбор/предпросмотр/удаление фото, проверка типа и размера, серверный адаптер Gemma 4 при подтверждённой доступности, ответ по изображению, ошибки и отмена. |
+| 29 | Генерация изображений через FLUX | Реальный серверный вызов согласованной FLUX, отображение результата, ошибки, отмена и контроль квоты; скачивание в №31. |
+| 30 | Редактирование изображений | После №28/29: исходник, инструкция, FLUX с подтверждённой поддержкой редактирования, предпросмотр, сохранность исходника, ошибки. |
+| 31 | Скачивание созданных изображений | После №29: действительный файл, корректный формат, безопасное имя, освобождение объектных URL. |
+| 32 | Голосовой ввод через Whisper | Разрешение микрофона, запись/остановка/отмена, общая транскрипция с №35, редактируемый черновик без автоотправки, освобождение микрофона. |
+| 33 | Озвучивание ответов | Воспроизведение и остановка речи, поддерживаемый язык, ошибки; движок по согласованным ограничениям. |
+| 34 | Живой голосовой разговор | После №32/33: двусторонний голосовой сеанс, очередь речи, перебивание, индикация микрофона, отмена и освобождение ресурсов. |
+| 35 | Запись, загрузка и расшифровка аудио через Whisper | Запись или выбор аудиофайла, проверка контейнера/размера/длительности, общий адаптер Whisper, текст и ошибки, без постоянного хранения записи. |
+| 36 | Анализ видео | Выбор видео, обработка кадров/времени и при необходимости аудио, модель с подтверждёнными возможностями, лимиты и ответы по содержимому. |
+| 37 | Создание файлов PDF, Word, Excel и других | Действительные PDF, DOCX, XLSX, TXT, CSV, корректное содержимое, безопасное скачивание, проверка открытия; не дублирует текст №24. |
+| 38 | Редактор рядом с чатом | Боковой редактор текста/кода, связь с сообщением, явное применение, сохранение черновика и адаптивность. |
+| 39 | Память ИИ | Явное включение, просмотр/изменение/удаление памяти, изоляция пользователей, исключение временных чатов; согласовать политику хранения. |
+| 46 | Подключение других сервисов | Согласованные интеграции, минимальные разрешения, отзыв доступа, подтверждение внешних действий; конкретные сервисы согласовать. |
+| 51 | Авторизация через Google | Безопасный реальный вход/выход, проверка серверной сессии и OAuth state/redirect, изоляция пользователей; настройки и секреты через уполномоченный доступ. |
+| 52 | Постоянное хранение переписок | После защищённой идентификации: согласованное хранилище истории/проектов, восстановление, удаление, изоляция, миграции, сохранность; временные чаты не сохранять. |
+| 53 | Четвёртый углублённый уровень рассуждения | Реальный deep с подтверждённым серверным контрактом и бюджетом, не выдавать high за deep; не менять три текущих уровня и не возвращать уведомление. |
+
+
+## Исторический отчёт закрытого текстового этапа (26 направлений)
+
 
 **Граница оценки:** 100% относится к 26 согласованным направлениям предыдущего этапа, а не ко всем функциям сайта. Вне этой оценки остаются, в частности, №27 файлы, №28 фотографии, №29 генерация изображений, №32 голосовой ввод и №35 аудиорасшифровка. Они не реализованы. Исправление лишнего уведомления при смене уровня рассуждения от 03.12.2026 ожидает CI. Общий процент готовности всего сайта не установлен.
 

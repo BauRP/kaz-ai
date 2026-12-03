@@ -38,6 +38,9 @@
   function math(s,display=false){const el=node(display?"div":"span",display?"answer-math answer-math-block":"answer-math");el.textContent=mathValue(s);el.title=s;return el}
   function inline(p,s,depth=0){
     s=String(s);let i=0,plain="";
+    // Cache the next closing delimiter, including an absent delimiter. A long
+    // run of unmatched openers must not rescan the remaining text each time.
+    let nextLink=-2,nextMath=-2;
     const flush=()=>{if(plain){text(p,plain);plain=""}};
     function pair(open,close,tag){
       if(!s.startsWith(open,i))return false;
@@ -50,7 +53,8 @@
     }
     while(i<s.length){
       if(s.startsWith("\\(",i)){
-        const end=s.indexOf("\\)",i+2);
+        if(nextMath!==-1&&nextMath<i+2)nextMath=s.indexOf("\\)",i+2);
+        const end=nextMath;
         if(end>i+2){flush();p.append(math(s.slice(i+2,end)));i=end+2;continue}
       }
       if(s[i]==="$"&&s[i+1]!=="$"&&!/\s/u.test(s[i+1]||" ")){
@@ -84,7 +88,8 @@
         plain+=s.slice(i,openEnd);i=openEnd;continue;
       }
       if(s[i]==="["&&depth<3){
-        const m=s.indexOf("](",i+1),destination=m>i+1&&m-i<700?linkDestination(s,m+2):null;
+        if(nextLink!==-1&&nextLink<i+1)nextLink=s.indexOf("](",i+1);
+        const m=nextLink,destination=m>i+1&&m-i<700?linkDestination(s,m+2):null;
         if(destination?.value&&destination.end-i<700){
           const url=safeUrl(destination.value);
           if(url){flush();const a=node("a");a.href=url;a.target="_blank";a.rel="noopener noreferrer nofollow";inline(a,s.slice(i+1,m),depth+1);p.append(a);i=destination.end+1;continue}

@@ -5173,3 +5173,64 @@ test('a tool result too long for a complete refinement is never silently truncat
     assert.equal(await page.locator('.rich-answer').textContent(),'A'.repeat(20001));
   });
 });
+
+
+test('unmatched Markdown delimiters preserve long literal text without repeated suffix scans',async()=>{
+  await withPage(async page=>{
+    const result=await page.evaluate(()=>{
+      const source='['.repeat(30000)+' literal';
+      const original=String.prototype.indexOf;let scans=0;
+      String.prototype.indexOf=function(needle,...args){
+        if(needle===']('&&String(this)===source)scans++;
+        return original.call(this,needle,...args);
+      };
+      let root;
+      try{root=window.KazFormat.render(source)}finally{String.prototype.indexOf=original}
+      const valid=window.KazFormat.render('[first](https://example.com/a) and [second](https://example.com/b)');
+      return {exact:root.textContent===source,scans,links:Array.from(valid.querySelectorAll('a')).map(a=>a.textContent)};
+    });
+    assert.ok(result.exact);
+    assert.ok(result.scans<=1,'Unmatched links should search for a closing delimiter once');
+    assert.deepEqual(result.links,['first','second']);
+  });
+});
+
+test('current GPT-OSS availability text is translated in every supported locale',async()=>{
+  await withPage(async page=>{
+    const result=await page.evaluate(()=>{
+      const key='модель GPT-OSS 120B подключена через Cloudflare Workers AI; ответы доступны при наличии серверной настройки и квоты.';
+      const langs=['en','kk','pt','es','fr','ar','zh','ko','ja','de','it','tr','pl','hi','vi','id'];
+      const values=langs.map(lang=>window.KazI18n.translateFor(lang,key));
+      const paragraph=Array.from(document.querySelectorAll('#view-about p')).find(el=>el.textContent.includes(key));
+      window.KazI18n.set('kk');
+      const translated=paragraph?.textContent;
+      window.KazI18n.set('ru');
+      return {values,translated,restored:paragraph?.textContent,note:document.querySelector('#composerNote').textContent};
+    });
+    assert.equal(new Set(result.values).size,16);
+    assert.ok(result.values.every(v=>v.includes('GPT-OSS 120B')&&v.includes('Cloudflare Workers AI')));
+    assert.ok(result.translated.includes(result.values[1]));
+    assert.match(result.restored,/модель GPT-OSS 120B подключена/);
+    assert.match(result.note,/Cloudflare\.$/);
+    assert.doesNotMatch(result.note,/\.\.$/);
+  });
+});
+
+test('every tracked public raster image decodes in Chrome with valid intrinsic dimensions',async()=>{
+  await withPage(async page=>{
+    const assets=['earth.webp','favicon-16-v2.png','favicon-32-v2.png','favicon-48-v2.png','favicon-v2.ico','favicon.ico','favicon.png','kaz-ai-logo-20261116.png','kaz-ai-share.png'];
+    const result=await page.evaluate(async assets=>Promise.all(assets.map(async path=>{
+      const image=new Image();image.src=new URL(path,location.href).href;
+      await image.decode();
+      return {path,width:image.naturalWidth,height:image.naturalHeight};
+    })),assets);
+    assert.equal(result.length,assets.length);
+    for(const image of result)assert.ok(image.width>0&&image.height>0,image.path);
+    for(const size of [16,32,48]){
+      const image=result.find(x=>x.path==='favicon-'+size+'-v2.png');
+      assert.equal(image.width,size);assert.equal(image.height,size);
+    }
+    const share=result.find(x=>x.path==='kaz-ai-logo-20261116.png');
+    assert.equal(share.width,1200);assert.equal(share.height,630);
+  });
+});

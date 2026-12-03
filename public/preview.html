@@ -1329,7 +1329,7 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
           </div>
         </div>
       </div>
-      <p id="composerNote" class="composer-note">История временная. GPT-OSS 120B доступен при наличии лимита Cloudflare..</p>
+      <p id="composerNote" class="composer-note">История временная. GPT-OSS 120B доступен при наличии лимита Cloudflare.</p>
     </div>
   </div>
 </div>
@@ -1857,6 +1857,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   function math(s,display=false){const el=node(display?"div":"span",display?"answer-math answer-math-block":"answer-math");el.textContent=mathValue(s);el.title=s;return el}
   function inline(p,s,depth=0){
     s=String(s);let i=0,plain="";
+    // Cache the next closing delimiter, including an absent delimiter. A long
+    // run of unmatched openers must not rescan the remaining text each time.
+    let nextLink=-2,nextMath=-2;
     const flush=()=>{if(plain){text(p,plain);plain=""}};
     function pair(open,close,tag){
       if(!s.startsWith(open,i))return false;
@@ -1869,7 +1872,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     }
     while(i<s.length){
       if(s.startsWith("\\(",i)){
-        const end=s.indexOf("\\)",i+2);
+        if(nextMath!==-1&&nextMath<i+2)nextMath=s.indexOf("\\)",i+2);
+        const end=nextMath;
         if(end>i+2){flush();p.append(math(s.slice(i+2,end)));i=end+2;continue}
       }
       if(s[i]==="$"&&s[i+1]!=="$"&&!/\s/u.test(s[i+1]||" ")){
@@ -1903,7 +1907,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         plain+=s.slice(i,openEnd);i=openEnd;continue;
       }
       if(s[i]==="["&&depth<3){
-        const m=s.indexOf("](",i+1),destination=m>i+1&&m-i<700?linkDestination(s,m+2):null;
+        if(nextLink!==-1&&nextLink<i+1)nextLink=s.indexOf("](",i+1);
+        const m=nextLink,destination=m>i+1&&m-i<700?linkDestination(s,m+2):null;
         if(destination?.value&&destination.end-i<700){
           const url=safeUrl(destination.value);
           if(url){flush();const a=node("a");a.href=url;a.target="_blank";a.rel="noopener noreferrer nofollow";inline(a,s.slice(i+1,m),depth+1);p.append(a);i=destination.end+1;continue}
@@ -11118,6 +11123,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     "id": "Membaca berkas teks…"
   }
 }))dictionary[key]={...dictionary[key],...values};
+  // Current public text integration status, not the historical demo status.
+  dictionary["модель GPT-OSS 120B подключена через Cloudflare Workers AI; ответы доступны при наличии серверной настройки и квоты."]={"en":"The GPT-OSS 120B model is integrated through Cloudflare Workers AI; responses are available when the server is configured and quota remains.","kk":"GPT-OSS 120B моделі Cloudflare Workers AI арқылы қосылған; сервер дұрыс бапталған және квота бар кезде жауаптар қолжетімді.","pt":"O modelo GPT-OSS 120B está integrado através do Cloudflare Workers AI; as respostas estão disponíveis quando o servidor está configurado e há cota.","es":"El modelo GPT-OSS 120B está integrado mediante Cloudflare Workers AI; las respuestas están disponibles si el servidor está configurado y queda cuota.","fr":"Le modèle GPT-OSS 120B est intégré via Cloudflare Workers AI ; les réponses sont disponibles si le serveur est configuré et si le quota le permet.","ar":"تم دمج نموذج GPT-OSS 120B عبر Cloudflare Workers AI؛ تتوفر الردود عند تهيئة الخادم وتوفر الحصة.","zh":"GPT-OSS 120B 模型已通过 Cloudflare Workers AI 集成；服务器配置妥当且有剩余额度时可提供回答。","ko":"GPT-OSS 120B 모델은 Cloudflare Workers AI를 통해 연결되어 있으며, 서버 설정과 남은 할당량이 있을 때 응답을 제공합니다.","ja":"GPT-OSS 120B モデルは Cloudflare Workers AI 経由で統合されており、サーバーが設定済みで利用枠が残っている場合に回答を提供します。","de":"Das Modell GPT-OSS 120B ist über Cloudflare Workers AI eingebunden; Antworten sind bei eingerichteten Servern und verfügbarem Kontingent möglich.","it":"Il modello GPT-OSS 120B è integrato tramite Cloudflare Workers AI; le risposte sono disponibili se il server è configurato e la quota non è esaurita.","tr":"GPT-OSS 120B modeli Cloudflare Workers AI üzerinden entegre edilmiştir; sunucu yapılandırıldığında ve kota mevcut olduğunda yanıtlar kullanılabilir.","pl":"Model GPT-OSS 120B jest zintegrowany przez Cloudflare Workers AI; odpowiedzi są dostępne przy skonfigurowanym serwerze i dostępnym limicie.","hi":"GPT-OSS 120B मॉडल Cloudflare Workers AI के माध्यम से जुड़ा है; सर्वर कॉन्फ़िगर होने और कोटा उपलब्ध रहने पर उत्तर मिलते हैं।","vi":"Mô hình GPT-OSS 120B được tích hợp qua Cloudflare Workers AI; câu trả lời khả dụng khi máy chủ đã được cấu hình và còn hạn mức.","id":"Model GPT-OSS 120B terintegrasi melalui Cloudflare Workers AI; respons tersedia jika server telah dikonfigurasi dan kuota masih ada."};
   const selectors=[
     ".primary-nav", ".sidebar-header", ".new-chat-button",".sidebar-footer",".sidebar-recent-header",
     "#view-about",

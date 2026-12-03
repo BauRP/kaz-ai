@@ -259,7 +259,7 @@ function selectFont(value,quiet=false,external=false){
   const draftTop=composer.scrollTop;
   const draftAtEnd=composer.scrollHeight-composer.clientHeight-draftTop<=2;
   const editor=$("#sessionOverlay:not([hidden]) textarea");
-  const editorTop=editor?.scrollTop,editorAtEnd=editor&&editor.scrollHeight-editor.clientHeight-editorTop<=2;
+  const editorTop=editor?.scrollTop,editorLeft=editor?.scrollLeft,editorAtEnd=editor&&editor.scrollHeight-editor.clientHeight-editorTop<=2;
   document.body.classList.remove("font-small","font-large");
   if(value!=="normal")document.body.classList.add("font-"+value);
   $("#fontLabel").textContent={small:"Компактный",normal:"Обычный",large:"Крупный"}[value];
@@ -278,7 +278,7 @@ function selectFont(value,quiet=false,external=false){
   resizeInput();
   // Preserve the reading position inside a long unsent draft as well as the chat.
   composer.scrollTop=draftAtEnd?composer.scrollHeight:draftTop;
-  if(editor?.isConnected)editor.scrollTop=editorAtEnd?editor.scrollHeight:editorTop;
+  if(editor?.isConnected){editor.scrollTop=editorAtEnd?editor.scrollHeight:editorTop;editor.scrollLeft=editorLeft}
   window.KazSession?.refreshTextLayout?.(reading);
   if(!quiet)notify(window.KazI18n?.translate?.("Выбран размер текста для предпросмотра.")||"Выбран размер текста для предпросмотра.");
 }
@@ -368,12 +368,28 @@ document.addEventListener("keydown",event=>{
     const choices=Array.from(reasonMenu.querySelectorAll('button[data-reason]:not([data-reason="deep"]):not([disabled])')).filter(el=>!el.hidden&&el.getClientRects().length);
     if(choices.length){event.preventDefault();choices[event.key==="ArrowUp"?choices.length-1:0].focus();return}
   }
-  if(!reasonMenu.hidden&&reasonMenu.contains(document.activeElement)&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&["ArrowUp","ArrowDown","Home","End"].includes(event.key)){
+  const fontMenu=$("#fontMenu"),fontTrigger=$("#fontToggle");
+  const plainNavigation=!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey;
+  if(document.activeElement===fontTrigger&&plainNavigation&&["ArrowUp","ArrowDown"].includes(event.key)){
+    if(fontMenu.hidden)togglePopover("font",fontTrigger);
+    const options=Array.from(fontMenu.querySelectorAll("button[data-font]:not([disabled])")).filter(el=>!el.hidden&&el.getClientRects().length);
+    if(options.length){event.preventDefault();options[event.key==="ArrowUp"?options.length-1:0].focus();return}
+  }
+  if(!fontMenu.hidden&&fontMenu.contains(document.activeElement)&&plainNavigation&&["ArrowUp","ArrowDown","Home","End"].includes(event.key)){
+    const options=Array.from(fontMenu.querySelectorAll("button[data-font]:not([disabled])")).filter(el=>!el.hidden&&el.getClientRects().length);
+    const index=options.indexOf(document.activeElement);
+    if(index>=0&&options.length){
+      const next=event.key==="Home"?0:event.key==="End"?options.length-1:(index+(event.key==="ArrowUp"?-1:1)+options.length)%options.length;
+      event.preventDefault();options[next].focus();return;
+    }
+  }
+  if(!reasonMenu.hidden&&reasonMenu.contains(document.activeElement)&&plainNavigation&&["ArrowUp","ArrowDown","Home","End"].includes(event.key)){
     const options=Array.from(reasonMenu.querySelectorAll("button:not([disabled])")).filter(el=>!el.hidden&&el.getClientRects().length);
     const index=options.indexOf(document.activeElement);
     if(index>=0&&options.length){
       const next=event.key==="Home"?0:event.key==="End"?options.length-1:(index+(event.key==="ArrowUp"?-1:1)+options.length)%options.length;
-      event.preventDefault();options[next].focus({preventScroll:true});return;
+      // Let the focused reasoning option scroll into view in a short menu.
+      event.preventDefault();options[next].focus();return;
     }
   }
   if(event.key==="Escape"){

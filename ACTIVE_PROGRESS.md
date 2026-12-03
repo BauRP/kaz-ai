@@ -4,11 +4,11 @@
 
 ## Общая готовность 25 направлений
 
-**94,57% → 94,72%**, прирост 🟩 +0,15 п.п.
+**94,72% → 94,98%**, прирост 🟩 +0,26 п.п.
 
 ## Готовность 6 незавершённых направлений
 
-**77,38% → 78,00%**, прирост 🟩 +0,62 п.п..
+**78,00% → 79,10%**, прирост 🟩 +1,10 п.п.
 
 ## Все 25 направлений: 6 в работе и 19 завершено
 
@@ -25,19 +25,19 @@
 | 10 | ![Остановить ответ](progress/completed-10-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
 | 13 | ![Оценка ответа](progress/completed-13-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
 | 15 | ![Обычный чат с GPT-OSS](progress/completed-15-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
-| 16 | Уровни рассуждения | 78,30% | 79,00% | 🟩 +0,70 п.п. |
-| 22 | Переводчик с ИИ | 70,60% | 71,10% | 🟩 +0,50 п.п. |
-| 23 | Программирование с ИИ | 72,70% | 73,20% | 🟩 +0,50 п.п. |
-| 24 | Подготовка документов | 69,70% | 70,20% | 🟩 +0,50 п.п. |
+| 16 | Уровни рассуждения | 79,00% | 79,50% | 🟩 +0,50 п.п. |
+| 22 | Переводчик с ИИ | 71,10% | 71,90% | 🟩 +0,80 п.п. |
+| 23 | Программирование с ИИ | 73,20% | 74,60% | 🟩 +1,40 п.п. |
+| 24 | Подготовка документов | 70,20% | 71,50% | 🟩 +1,30 п.п. |
 | 25 | ![Простой калькулятор](progress/completed-calculator-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
 | 40 | ![Личные инструкции](progress/completed-40-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
 | 41 | ![Временный чат](progress/completed-41-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
 | 42 | ![Светлая и тёмная тема](progress/completed-42-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
 | 43 | ![Язык интерфейса](progress/completed-43-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
-| 44 | Размер текста | 97,85% | 98,65% | 🟩 +0,80 п.п. |
+| 44 | Размер текста | 98,65% | 99,65% | 🟩 +1,00 п.п. |
 | 45 | ![Экспорт истории](progress/completed-45-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
 | 47 | ![внутренности настроек](progress/completed-47-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
-| 48 | Расширение экрана | 75,15% | 75,85% | 🟩 +0,70 п.п. |
+| 48 | Расширение экрана | 75,85% | 77,45% | 🟩 +1,60 п.п. |
 | 49 | ![Интеграция GPT-OSS 120B](progress/completed-49-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
 
 ## Прогресс по группам
@@ -45,9 +45,9 @@
 | Группа | В работе (до → после) | Было | Сейчас | Изменение |
 |---|---:|---:|---:|---:|
 | Чаты | 0 → 0 | 0,00% | 0,00% | 0,00 п.п. |
-| Интеллект | 4 → 4 | 72,82% | 73,38% | 🟩 +0,55 п.п. |
-| Настройки | 1 → 1 | 97,85% | 98,65% | 🟩 +0,80 п.п. |
-| Экран | 1 → 1 | 75,15% | 75,85% | 🟩 +0,70 п.п. |
+| Интеллект | 4 → 4 | 73,38% | 74,38% | 🟩 +1,00 п.п. |
+| Настройки | 1 → 1 | 98,65% | 99,65% | 🟩 +1,00 п.п. |
+| Экран | 1 → 1 | 75,85% | 77,45% | 🟩 +1,60 п.п. |
 
 ## Завершено (отдельно от рабочих направлений)
 
@@ -77,6 +77,10 @@
 
 | 9 | ![Повторить ответ](progress/completed-9-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
 | 15 | ![Обычный чат с GPT-OSS](progress/completed-15-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+
+## 3 декабря 2026: расширенные текстовые редакторы и охват размера текста
+
+- **03.12.2026 — расширенные текстовые редакторы, точное форматирование и завершение охвата размера текста.** main, исходный кодовый коммит `06e6cef8b94e379aff0a209891b9bc8ea88f8571`. [CI №1072](https://github.com/BauRP/kaz-ai/actions/runs/47061382367) полностью успешен: 216/216 unit/API, 344/344 браузерных, lint/preview, dry-run Worker, HTTP. Ошибка №1071 устранена. Браузерный этап 309,16 с, unit 0,79 с; пилот Chrome проходит, но целевые 2–3 минуты ещё не достигнуты и сопоставимого ускорения не доказано. №44 — масштабирование карточек, описаний, статусов и калькулятора, клавиатурный выбор без изменения до активации; критерий закрытия — три размера и сохранение выбора/черновика/позиции, доступность основных экранов и успешный CI актуального пакета, без дальнейшей косметической полировки. №16 — видимость фокуса в прокручиваемом меню; №22/23/24/48 — увеличенная адаптивная область редактора, сохранение горизонтальной позиции, код без автокоррекции/переноса, дополнительные безопасные расширения, документные пустые строки и конечные символы без изменения обычной разметки. Добавлены 3 браузерных сценария, расширен существующий тест скачивания. Синтаксические разборы и точная синхронизация preview выполнены. Новый CI ещё не подтверждён; публикация и реальные вызовы модели не выполнялись. Общая готовность 94,72% → 94,98%; 19 завершено, 6 в работе, средняя 78,00% → 79,10%; инженерные оценки. Далее: подтвердить CI, закрыть №44 при выполнении перечисленных критериев, развивать оставшиеся пять направлений по 80/20. Модель, лимиты, хранилище, дизайн и арабская геометрия не изменены; недоступные ручные проверки исключены.
 
 ## 3 декабря 2026: отмена импорта и компактные редакторы
 

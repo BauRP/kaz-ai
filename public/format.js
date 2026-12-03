@@ -237,7 +237,16 @@
     let i=0;
     const special=l=>!l.trim()||head(l)||fence(l)||rule(l)||item(l)||/^\s*>/.test(l)||/^\s*(?:\$\$|\\\[)/.test(l);
     while(i<ls.length){
-      const line=ls[i];if(!line.trim()){i++;continue}
+      const line=ls[i];if(!line.trim()){
+        // A single empty line separates paragraphs; extra document lines can
+        // represent an intentional writing/signature area.
+        const start=i;while(i<ls.length&&!ls[i].trim())i++;
+        if(options.preserveLines&&start>0&&i<ls.length&&i-start>1){
+          const space=node("div","answer-document-space");space.setAttribute("aria-hidden","true");
+          space.textContent="\n".repeat(i-start-1);root.append(space);
+        }
+        continue;
+      }
       const f=fence(line);
       if(f){
         const marker=f[1],label=f[2].trim().split(/\s/)[0].slice(0,32),body=[];
@@ -343,7 +352,7 @@
       for(let j=0;j<para.length;j++){
         const line=para[j],explicitBreak=j<para.length-1&&(/ {2,}$/u.test(line)||line.endsWith("\\"));
         const hard=explicitBreak||(options.preserveLines&&j<para.length-1);
-        part+=explicitBreak?line.replace(/(?: {2,}|\\)$/u,""):line;
+        part+=explicitBreak&&!options.preserveLines?line.replace(/(?: {2,}|\\)$/u,""):line;
         if(hard){inline(p,part);p.append(node("br"));part=""}
         else if(j<para.length-1)part+=" ";
       }

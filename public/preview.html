@@ -1059,6 +1059,24 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .session-dialog select.session-input{min-height:40px}
 .reason-option small{overflow-wrap:anywhere;white-space:normal}
 
+/* Complete text preference coverage for existing catalog and menu typography. */
+.font-small .tool-card strong,.font-small .setting-item h2{font-size:11px}
+.font-large .tool-card strong,.font-large .setting-item h2{font-size:16px}
+.font-small .tool-card p,.font-small .popover-hint,.font-small .message-label{font-size:10px}
+.font-large .tool-card p,.font-large .popover-hint,.font-large .message-label{font-size:14px}
+.font-large .tool-card-top small,.font-large .popover-title{font-size:12px}
+.font-large .session-calc-output{font-size:20px}
+.font-small .session-calc-output{font-size:14px}
+.tool-card,.tool-card-top{min-width:0}
+.tool-card-top small,.tool-card strong,.tool-card p{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.reason-menu,.font-menu{max-height: min(55dvh,360px);overflow-y:auto;overscroll-behavior:contain}
+/* The existing text tools need a writing area on wide screens, with the same modal structure. */
+.session-overlay[data-dialog="text-helper"] .session-dialog{width:min(100%,760px);max-height:calc(100dvh - 24px)}
+.session-overlay[data-dialog="text-helper"] .session-textarea{height:clamp(150px,32dvh,360px);min-height:120px;max-height:none;line-height:1.5;overflow:auto}
+.session-overlay[data-dialog="text-helper"] .session-code-editor{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre;overflow-wrap:normal;word-break:normal;tab-size:4}
+@media(max-height:560px){.session-overlay[data-dialog="text-helper"] .session-dialog{max-height:calc(100dvh - 16px)}.session-overlay[data-dialog="text-helper"] .session-textarea{height:clamp(85px,27dvh,180px);min-height:85px}}
+.rich-answer .answer-document-space{white-space:pre-wrap;line-height:inherit}
+
 </style>
   
   
@@ -1588,7 +1606,7 @@ function selectFont(value,quiet=false,external=false){
   const draftTop=composer.scrollTop;
   const draftAtEnd=composer.scrollHeight-composer.clientHeight-draftTop<=2;
   const editor=$("#sessionOverlay:not([hidden]) textarea");
-  const editorTop=editor?.scrollTop,editorAtEnd=editor&&editor.scrollHeight-editor.clientHeight-editorTop<=2;
+  const editorTop=editor?.scrollTop,editorLeft=editor?.scrollLeft,editorAtEnd=editor&&editor.scrollHeight-editor.clientHeight-editorTop<=2;
   document.body.classList.remove("font-small","font-large");
   if(value!=="normal")document.body.classList.add("font-"+value);
   $("#fontLabel").textContent={small:"Компактный",normal:"Обычный",large:"Крупный"}[value];
@@ -1607,7 +1625,7 @@ function selectFont(value,quiet=false,external=false){
   resizeInput();
   // Preserve the reading position inside a long unsent draft as well as the chat.
   composer.scrollTop=draftAtEnd?composer.scrollHeight:draftTop;
-  if(editor?.isConnected)editor.scrollTop=editorAtEnd?editor.scrollHeight:editorTop;
+  if(editor?.isConnected){editor.scrollTop=editorAtEnd?editor.scrollHeight:editorTop;editor.scrollLeft=editorLeft}
   window.KazSession?.refreshTextLayout?.(reading);
   if(!quiet)notify(window.KazI18n?.translate?.("Выбран размер текста для предпросмотра.")||"Выбран размер текста для предпросмотра.");
 }
@@ -1697,12 +1715,28 @@ document.addEventListener("keydown",event=>{
     const choices=Array.from(reasonMenu.querySelectorAll('button[data-reason]:not([data-reason="deep"]):not([disabled])')).filter(el=>!el.hidden&&el.getClientRects().length);
     if(choices.length){event.preventDefault();choices[event.key==="ArrowUp"?choices.length-1:0].focus();return}
   }
-  if(!reasonMenu.hidden&&reasonMenu.contains(document.activeElement)&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&["ArrowUp","ArrowDown","Home","End"].includes(event.key)){
+  const fontMenu=$("#fontMenu"),fontTrigger=$("#fontToggle");
+  const plainNavigation=!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey;
+  if(document.activeElement===fontTrigger&&plainNavigation&&["ArrowUp","ArrowDown"].includes(event.key)){
+    if(fontMenu.hidden)togglePopover("font",fontTrigger);
+    const options=Array.from(fontMenu.querySelectorAll("button[data-font]:not([disabled])")).filter(el=>!el.hidden&&el.getClientRects().length);
+    if(options.length){event.preventDefault();options[event.key==="ArrowUp"?options.length-1:0].focus();return}
+  }
+  if(!fontMenu.hidden&&fontMenu.contains(document.activeElement)&&plainNavigation&&["ArrowUp","ArrowDown","Home","End"].includes(event.key)){
+    const options=Array.from(fontMenu.querySelectorAll("button[data-font]:not([disabled])")).filter(el=>!el.hidden&&el.getClientRects().length);
+    const index=options.indexOf(document.activeElement);
+    if(index>=0&&options.length){
+      const next=event.key==="Home"?0:event.key==="End"?options.length-1:(index+(event.key==="ArrowUp"?-1:1)+options.length)%options.length;
+      event.preventDefault();options[next].focus();return;
+    }
+  }
+  if(!reasonMenu.hidden&&reasonMenu.contains(document.activeElement)&&plainNavigation&&["ArrowUp","ArrowDown","Home","End"].includes(event.key)){
     const options=Array.from(reasonMenu.querySelectorAll("button:not([disabled])")).filter(el=>!el.hidden&&el.getClientRects().length);
     const index=options.indexOf(document.activeElement);
     if(index>=0&&options.length){
       const next=event.key==="Home"?0:event.key==="End"?options.length-1:(index+(event.key==="ArrowUp"?-1:1)+options.length)%options.length;
-      event.preventDefault();options[next].focus({preventScroll:true});return;
+      // Let the focused reasoning option scroll into view in a short menu.
+      event.preventDefault();options[next].focus();return;
     }
   }
   if(event.key==="Escape"){
@@ -1997,7 +2031,16 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     let i=0;
     const special=l=>!l.trim()||head(l)||fence(l)||rule(l)||item(l)||/^\s*>/.test(l)||/^\s*(?:\$\$|\\\[)/.test(l);
     while(i<ls.length){
-      const line=ls[i];if(!line.trim()){i++;continue}
+      const line=ls[i];if(!line.trim()){
+        // A single empty line separates paragraphs; extra document lines can
+        // represent an intentional writing/signature area.
+        const start=i;while(i<ls.length&&!ls[i].trim())i++;
+        if(options.preserveLines&&start>0&&i<ls.length&&i-start>1){
+          const space=node("div","answer-document-space");space.setAttribute("aria-hidden","true");
+          space.textContent="\n".repeat(i-start-1);root.append(space);
+        }
+        continue;
+      }
       const f=fence(line);
       if(f){
         const marker=f[1],label=f[2].trim().split(/\s/)[0].slice(0,32),body=[];
@@ -2103,7 +2146,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       for(let j=0;j<para.length;j++){
         const line=para[j],explicitBreak=j<para.length-1&&(/ {2,}$/u.test(line)||line.endsWith("\\"));
         const hard=explicitBreak||(options.preserveLines&&j<para.length-1);
-        part+=explicitBreak?line.replace(/(?: {2,}|\\)$/u,""):line;
+        part+=explicitBreak&&!options.preserveLines?line.replace(/(?: {2,}|\\)$/u,""):line;
         if(hard){inline(p,part);p.append(node("br"));part=""}
         else if(j<para.length-1)part+=" ";
       }
@@ -2320,7 +2363,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     // Copying is local but must still belong to the visible conversation.
     canCopy:()=>state.screen==="chat"&&selected()===chat});
   function codeExtension(language){
-    const extensions={javascript:"js",js:"js",typescript:"ts",ts:"ts",python:"py",py:"py",java:"java",kotlin:"kt",kt:"kt",c:"c",cpp:"cpp","c++":"cpp",csharp:"cs","c#":"cs",cs:"cs",fsharp:"fs","f#":"fs",fs:"fs",fsx:"fsx",vb:"vb",go:"go",rust:"rs",rs:"rs",sql:"sql",json:"json",yaml:"yaml",yml:"yaml",xml:"xml",html:"html",css:"css",bash:"sh",sh:"sh",shell:"sh",markdown:"md",md:"md",text:"txt",plaintext:"txt",jsx:"jsx",tsx:"tsx",mjs:"mjs",cjs:"cjs",swift:"swift",ruby:"rb",rb:"rb",php:"php",dart:"dart",lua:"lua",r:"r",racket:"rkt",scala:"scala",groovy:"groovy",gradle:"gradle",toml:"toml",ini:"ini",powershell:"ps1",ps1:"ps1",bat:"bat",batch:"bat",vue:"vue",svelte:"svelte",scss:"scss",sass:"sass",less:"less",dockerfile:"dockerfile",makefile:"mk",latex:"tex",tex:"tex",csv:"csv",tsv:"tsv",diff:"diff",patch:"patch",rst:"rst",properties:"properties",srt:"srt",vtt:"vtt",log:"log"};
+    const extensions={javascript:"js",js:"js",typescript:"ts",ts:"ts",python:"py",py:"py",java:"java",kotlin:"kt",kt:"kt",c:"c",h:"h",hpp:"hpp",hxx:"hxx",cxx:"cxx",cpp:"cpp","c++":"cpp",asm:"asm",nasm:"asm",cmake:"cmake",zsh:"zsh",fish:"fish",csharp:"cs","c#":"cs",cs:"cs",fsharp:"fs","f#":"fs",fs:"fs",fsx:"fsx",vb:"vb",go:"go",rust:"rs",rs:"rs",sql:"sql",json:"json",yaml:"yaml",yml:"yaml",xml:"xml",html:"html",css:"css",bash:"sh",sh:"sh",shell:"sh",markdown:"md",md:"md",text:"txt",plaintext:"txt",jsx:"jsx",tsx:"tsx",mjs:"mjs",cjs:"cjs",swift:"swift",ruby:"rb",rb:"rb",php:"php",dart:"dart",lua:"lua",r:"r",racket:"rkt",scala:"scala",groovy:"groovy",gradle:"gradle",toml:"toml",ini:"ini",powershell:"ps1",ps1:"ps1",bat:"bat",batch:"bat",vue:"vue",svelte:"svelte",scss:"scss",sass:"sass",less:"less",dockerfile:"dockerfile",makefile:"mk",latex:"tex",tex:"tex",csv:"csv",tsv:"tsv",diff:"diff",patch:"patch",rst:"rst",properties:"properties",srt:"srt",vtt:"vtt",log:"log"};
     const key=String(language||"").toLowerCase();
     return Object.hasOwn(extensions,key)?extensions[key]:"txt";
   }
@@ -4648,6 +4691,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         body.append(languageSelect);
       }
       const field=make("textarea","session-textarea");field.dir="auto";field.rows=6;field.maxLength=8000;
+      // Source code must not be autocorrected or visually wrapped mid-line.
+      if(kind===23){field.classList.add("session-code-editor");field.wrap="off";field.spellcheck=false;field.setAttribute("autocapitalize","off");field.setAttribute("autocorrect","off")}
       field.setAttribute("aria-label",kind===22?"Текст для перевода":kind===23?"Задача по программированию":"Описание документа");
       field.placeholder=kind===22?"Введите текст для перевода":kind===23?"Что нужно исправить или написать?":"Например: деловое письмо о встрече";
       field.value=prior?.text||"";
@@ -4659,7 +4704,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const stillOwnsDraft=()=>!prepared&&field.isConnected&&!$("#sessionOverlay").hidden&&selected()===owner&&Boolean($("#sessionTemporary")?.checked)===privateMode;
       const remember=()=>{
         if(stillOwnsDraft())saved.set(kind,{text:field.value,language:languageSelect?.value,rejectedPaste,
-          position:positionPending?prior.position:{start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,top:field.scrollTop}});
+          position:positionPending?prior.position:{start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,top:field.scrollTop,left:field.scrollLeft}});
       };
       saveDialogPosition=remember;
       // A translation selector can receive initial focus. Do not replace the
@@ -4669,7 +4714,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(position)field.addEventListener("focus",()=>{
         if(!positionPending)return;
         positionPending=false;
-        field.setSelectionRange(position.start,position.end,position.direction);field.scrollTop=position.top;
+        field.setSelectionRange(position.start,position.end,position.direction);field.scrollTop=position.top;field.scrollLeft=position.left??0;
       },{once:true});
       for(const event of ["select","scroll","blur"])field.addEventListener(event,remember);
       field.addEventListener("input",()=>{positionPending=false;rejectedPaste=false;remember()});
@@ -4685,11 +4730,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           const previous=clearedText;clearedText=null;field.value=previous.text;
           field.dispatchEvent(new Event("input",{bubbles:true}));
           rejectedPaste=previous.rejected;field.focus();
-          field.setSelectionRange(previous.start,previous.end,previous.direction);field.scrollTop=previous.top;
+          field.setSelectionRange(previous.start,previous.end,previous.direction);field.scrollTop=previous.top;field.scrollLeft=previous.left??0;
           remember();updateCapacity();updateClear();return;
         }
         if(field.value.length){
-          const previous={text:field.value,rejected:rejectedPaste,...(positionPending?position:{start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,top:field.scrollTop})};
+          const previous={text:field.value,rejected:rejectedPaste,...(positionPending?position:{start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,top:field.scrollTop,left:field.scrollLeft})};
           field.value="";field.dispatchEvent(new Event("input",{bubbles:true}));clearedText=previous;updateClear();field.focus();return;
         }
         field.dispatchEvent(new Event("input",{bubbles:true}));updateClear();field.focus();
@@ -4798,7 +4843,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       });
       refreshDraftConflict();
       const picker=make("input","session-helper-file");picker.type="file";picker.hidden=true;
-      picker.accept="text/*,.txt,.md,.csv,.json,.xml,.html,.css,.js,.ts,.py,.java,.kt,.c,.cpp,.h,.hpp,.cs,.fs,.fsx,.vb,.rs,.go,.sql,.sh,.yaml,.yml,.log,.jsx,.tsx,.mjs,.cjs,.swift,.rb,.php,.dart,.lua,.r,.rkt,.scala,.groovy,.gradle,.toml,.ini,.ps1,.bat,.vue,.svelte,.scss,.sass,.less,.dockerfile,.mk,.tex,.tsv,.diff,.patch,.rst,.properties,.srt,.vtt";
+      picker.accept="text/*,.txt,.md,.csv,.json,.xml,.html,.css,.js,.ts,.py,.java,.kt,.c,.cpp,.cxx,.h,.hpp,.hxx,.asm,.nasm,.cmake,.zsh,.fish,.cs,.fs,.fsx,.vb,.rs,.go,.sql,.sh,.yaml,.yml,.log,.jsx,.tsx,.mjs,.cjs,.swift,.rb,.php,.dart,.lua,.r,.rkt,.scala,.groovy,.gradle,.toml,.ini,.ps1,.bat,.vue,.svelte,.scss,.sass,.less,.dockerfile,.mk,.tex,.tsv,.diff,.patch,.rst,.properties,.srt,.vtt";
       const importButton=make("button","session-button",uiText("Загрузить текстовый файл"));importButton.type="button";
       picker.setAttribute("aria-label",uiText("Загрузить текстовый файл"));
       importButton.title=uiText("Можно перетащить или вставить текстовый файл из буфера обмена.");
@@ -4941,7 +4986,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         notify("Запрос подготовлен. Проверьте текст и нажмите отправку.");
       });
       body.append(prepare);
-    });
+    },"text-helper");
   }
   function showCalculator(){
     openDialog("Простой калькулятор","Поддерживает +, −, ×, ÷ и скобки. Не использует ИИ.",body=>{

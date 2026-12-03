@@ -78,7 +78,7 @@
     // Copying is local but must still belong to the visible conversation.
     canCopy:()=>state.screen==="chat"&&selected()===chat});
   function codeExtension(language){
-    const extensions={javascript:"js",js:"js",typescript:"ts",ts:"ts",python:"py",py:"py",java:"java",kotlin:"kt",kt:"kt",c:"c",cpp:"cpp","c++":"cpp",csharp:"cs","c#":"cs",cs:"cs",fsharp:"fs","f#":"fs",fs:"fs",fsx:"fsx",vb:"vb",go:"go",rust:"rs",rs:"rs",sql:"sql",json:"json",yaml:"yaml",yml:"yaml",xml:"xml",html:"html",css:"css",bash:"sh",sh:"sh",shell:"sh",markdown:"md",md:"md",text:"txt",plaintext:"txt",jsx:"jsx",tsx:"tsx",mjs:"mjs",cjs:"cjs",swift:"swift",ruby:"rb",rb:"rb",php:"php",dart:"dart",lua:"lua",r:"r",racket:"rkt",scala:"scala",groovy:"groovy",gradle:"gradle",toml:"toml",ini:"ini",powershell:"ps1",ps1:"ps1",bat:"bat",batch:"bat",vue:"vue",svelte:"svelte",scss:"scss",sass:"sass",less:"less",dockerfile:"dockerfile",makefile:"mk",latex:"tex",tex:"tex",csv:"csv",tsv:"tsv",diff:"diff",patch:"patch",rst:"rst",properties:"properties",srt:"srt",vtt:"vtt",log:"log"};
+    const extensions={javascript:"js",js:"js",typescript:"ts",ts:"ts",python:"py",py:"py",java:"java",kotlin:"kt",kt:"kt",c:"c",h:"h",hpp:"hpp",hxx:"hxx",cxx:"cxx",cpp:"cpp","c++":"cpp",asm:"asm",nasm:"asm",cmake:"cmake",zsh:"zsh",fish:"fish",csharp:"cs","c#":"cs",cs:"cs",fsharp:"fs","f#":"fs",fs:"fs",fsx:"fsx",vb:"vb",go:"go",rust:"rs",rs:"rs",sql:"sql",json:"json",yaml:"yaml",yml:"yaml",xml:"xml",html:"html",css:"css",bash:"sh",sh:"sh",shell:"sh",markdown:"md",md:"md",text:"txt",plaintext:"txt",jsx:"jsx",tsx:"tsx",mjs:"mjs",cjs:"cjs",swift:"swift",ruby:"rb",rb:"rb",php:"php",dart:"dart",lua:"lua",r:"r",racket:"rkt",scala:"scala",groovy:"groovy",gradle:"gradle",toml:"toml",ini:"ini",powershell:"ps1",ps1:"ps1",bat:"bat",batch:"bat",vue:"vue",svelte:"svelte",scss:"scss",sass:"sass",less:"less",dockerfile:"dockerfile",makefile:"mk",latex:"tex",tex:"tex",csv:"csv",tsv:"tsv",diff:"diff",patch:"patch",rst:"rst",properties:"properties",srt:"srt",vtt:"vtt",log:"log"};
     const key=String(language||"").toLowerCase();
     return Object.hasOwn(extensions,key)?extensions[key]:"txt";
   }
@@ -2406,6 +2406,8 @@
         body.append(languageSelect);
       }
       const field=make("textarea","session-textarea");field.dir="auto";field.rows=6;field.maxLength=8000;
+      // Source code must not be autocorrected or visually wrapped mid-line.
+      if(kind===23){field.classList.add("session-code-editor");field.wrap="off";field.spellcheck=false;field.setAttribute("autocapitalize","off");field.setAttribute("autocorrect","off")}
       field.setAttribute("aria-label",kind===22?"Текст для перевода":kind===23?"Задача по программированию":"Описание документа");
       field.placeholder=kind===22?"Введите текст для перевода":kind===23?"Что нужно исправить или написать?":"Например: деловое письмо о встрече";
       field.value=prior?.text||"";
@@ -2417,7 +2419,7 @@
       const stillOwnsDraft=()=>!prepared&&field.isConnected&&!$("#sessionOverlay").hidden&&selected()===owner&&Boolean($("#sessionTemporary")?.checked)===privateMode;
       const remember=()=>{
         if(stillOwnsDraft())saved.set(kind,{text:field.value,language:languageSelect?.value,rejectedPaste,
-          position:positionPending?prior.position:{start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,top:field.scrollTop}});
+          position:positionPending?prior.position:{start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,top:field.scrollTop,left:field.scrollLeft}});
       };
       saveDialogPosition=remember;
       // A translation selector can receive initial focus. Do not replace the
@@ -2427,7 +2429,7 @@
       if(position)field.addEventListener("focus",()=>{
         if(!positionPending)return;
         positionPending=false;
-        field.setSelectionRange(position.start,position.end,position.direction);field.scrollTop=position.top;
+        field.setSelectionRange(position.start,position.end,position.direction);field.scrollTop=position.top;field.scrollLeft=position.left??0;
       },{once:true});
       for(const event of ["select","scroll","blur"])field.addEventListener(event,remember);
       field.addEventListener("input",()=>{positionPending=false;rejectedPaste=false;remember()});
@@ -2443,11 +2445,11 @@
           const previous=clearedText;clearedText=null;field.value=previous.text;
           field.dispatchEvent(new Event("input",{bubbles:true}));
           rejectedPaste=previous.rejected;field.focus();
-          field.setSelectionRange(previous.start,previous.end,previous.direction);field.scrollTop=previous.top;
+          field.setSelectionRange(previous.start,previous.end,previous.direction);field.scrollTop=previous.top;field.scrollLeft=previous.left??0;
           remember();updateCapacity();updateClear();return;
         }
         if(field.value.length){
-          const previous={text:field.value,rejected:rejectedPaste,...(positionPending?position:{start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,top:field.scrollTop})};
+          const previous={text:field.value,rejected:rejectedPaste,...(positionPending?position:{start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,top:field.scrollTop,left:field.scrollLeft})};
           field.value="";field.dispatchEvent(new Event("input",{bubbles:true}));clearedText=previous;updateClear();field.focus();return;
         }
         field.dispatchEvent(new Event("input",{bubbles:true}));updateClear();field.focus();
@@ -2556,7 +2558,7 @@
       });
       refreshDraftConflict();
       const picker=make("input","session-helper-file");picker.type="file";picker.hidden=true;
-      picker.accept="text/*,.txt,.md,.csv,.json,.xml,.html,.css,.js,.ts,.py,.java,.kt,.c,.cpp,.h,.hpp,.cs,.fs,.fsx,.vb,.rs,.go,.sql,.sh,.yaml,.yml,.log,.jsx,.tsx,.mjs,.cjs,.swift,.rb,.php,.dart,.lua,.r,.rkt,.scala,.groovy,.gradle,.toml,.ini,.ps1,.bat,.vue,.svelte,.scss,.sass,.less,.dockerfile,.mk,.tex,.tsv,.diff,.patch,.rst,.properties,.srt,.vtt";
+      picker.accept="text/*,.txt,.md,.csv,.json,.xml,.html,.css,.js,.ts,.py,.java,.kt,.c,.cpp,.cxx,.h,.hpp,.hxx,.asm,.nasm,.cmake,.zsh,.fish,.cs,.fs,.fsx,.vb,.rs,.go,.sql,.sh,.yaml,.yml,.log,.jsx,.tsx,.mjs,.cjs,.swift,.rb,.php,.dart,.lua,.r,.rkt,.scala,.groovy,.gradle,.toml,.ini,.ps1,.bat,.vue,.svelte,.scss,.sass,.less,.dockerfile,.mk,.tex,.tsv,.diff,.patch,.rst,.properties,.srt,.vtt";
       const importButton=make("button","session-button",uiText("Загрузить текстовый файл"));importButton.type="button";
       picker.setAttribute("aria-label",uiText("Загрузить текстовый файл"));
       importButton.title=uiText("Можно перетащить или вставить текстовый файл из буфера обмена.");
@@ -2699,7 +2701,7 @@
         notify("Запрос подготовлен. Проверьте текст и нажмите отправку.");
       });
       body.append(prepare);
-    });
+    },"text-helper");
   }
   function showCalculator(){
     openDialog("Простой калькулятор","Поддерживает +, −, ×, ÷ и скобки. Не использует ИИ.",body=>{

@@ -3794,7 +3794,7 @@ test('AI progress stages and elapsed time translate without changing unknown tex
 test('new supported source extensions download exact code without model-controlled filenames',async()=>{
   await withPage(async page=>{
     const html=readFileSync('public/preview.html','utf8'),ticks=String.fromCharCode(96).repeat(3);
-    const samples=[['tsx','const App = () => <div/>;'],['swift','print("Hello")'],['toml','name = "example"'],['../../bad','plain']];
+    const samples=[['tsx','const App = () => <div/>;'],['swift','print("Hello")'],['toml','name = "example"'],['../../bad','plain'],['hpp','  #pragma once'],['cmake','project(Example)'],['zsh','echo "$HOME"']];
     const answer=samples.map(([language,code])=>ticks+language+'\n'+code+'\n'+ticks).join('\n\n');
     await page.route('https://kaz-ai.test/**',route=>new URL(route.request().url()).pathname==='/api/chat'?route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:answer})}):route.fulfill({status:200,contentType:'text/html',body:html}));
     await page.goto('https://kaz-ai.test/');await page.locator('#messageInput').fill('Code examples');await page.locator('#sendButton').click();
@@ -4881,5 +4881,59 @@ test('compact text scales all text tool editors and keeps controls inside narrow
       assert.deepEqual(actual,{size:'12px',fit:true,selects:true});
       await field.press('Escape');
     }
+  });
+});
+
+test('font menu keyboard navigation and catalog typography follow preference without premature selection',async()=>{
+  await withPage(async page=>{
+    await page.evaluate(()=>showScreen('tools'));
+    const card=page.locator('#toolGroups [data-feature="tool-22"] strong');
+    const normal=await card.evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+    await page.evaluate(()=>selectFont('large',true,true));
+    assert.ok(await card.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))>normal);
+    await page.evaluate(()=>selectFont('normal',true,true));
+    await page.locator('#toolGroups [data-feature="tool-44"]').click();
+    const trigger=page.locator('#fontToggle'),small=page.locator('#fontMenu [data-font="small"]'),normalChoice=page.locator('#fontMenu [data-font="normal"]'),large=page.locator('#fontMenu [data-font="large"]');
+    // The tool opens the font menu; Escape returns to its trigger.
+    await page.keyboard.press('Escape');await trigger.focus();await trigger.press('ArrowDown');
+    assert.equal(await small.evaluate(el=>el===document.activeElement),true);
+    assert.equal(await normalChoice.getAttribute('aria-pressed'),'true');
+    await small.press('End');assert.equal(await large.evaluate(el=>el===document.activeElement),true);
+    await large.press('Enter');assert.equal(await large.getAttribute('aria-pressed'),'true');
+    assert.equal(await trigger.getAttribute('aria-expanded'),'false');
+  });
+});
+test('wide text tool editors preserve original source and coding horizontal position on reopening',async()=>{
+  await withPage(async page=>{
+    await page.setViewportSize({width:1280,height:900});
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    for(const id of [22,23,24]){
+      const tool=page.locator('#toolGroups [data-feature="tool-'+id+'"]');await tool.click();
+      const field=page.locator('#sessionBody textarea');
+      const source='  '+ 'abcdefghij'.repeat(150)+'\n\tEnd';
+      await field.fill(source);
+      const before=await field.evaluate(el=>{
+        el.focus();el.setSelectionRange(2,8);el.scrollLeft=140;el.dispatchEvent(new Event('scroll'));
+        return {width:el.closest('.session-dialog').getBoundingClientRect().width,wrap:el.wrap,spell:el.spellcheck,left:el.scrollLeft};
+      });
+      assert.ok(before.width>=650);
+      if(id===23){assert.equal(before.wrap,'off');assert.equal(before.spell,false);assert.ok(before.left>0)}
+      await field.press('Escape');await tool.click();await field.focus();
+      assert.equal(await field.inputValue(),source);
+      assert.deepEqual(await field.evaluate(el=>[el.selectionStart,el.selectionEnd]),[2,8]);
+      if(id===23)assert.equal(await field.evaluate(el=>el.scrollLeft),before.left);
+      await field.press('Escape');
+    }
+  });
+});
+test('document output preserves intentional blank lines and trailing source characters',async()=>{
+  await withPage(async page=>{
+    const actual=await page.evaluate(()=>{
+      const raw='Name:  '+'\n'+'Path: '+String.fromCharCode(92)+'\n'+'End'+'\n\n\n\n'+'Signature';
+      const doc=window.KazFormat.render(raw,{preserveLines:true});
+      const normal=window.KazFormat.render(raw);
+      return {first:doc.querySelector('.answer-paragraph').textContent,space:doc.querySelector('.answer-document-space')?.textContent,normalSpace:!!normal.querySelector('.answer-document-space')};
+    });
+    assert.deepEqual(actual,{first:'Name:  Path: '+String.fromCharCode(92)+'End',space:'\n\n',normalSpace:false});
   });
 });

@@ -1032,3 +1032,21 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .session-dialog .session-button,.session-dialog .session-primary{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .session-dialog select.session-input{min-height:40px}
 .reason-option small{overflow-wrap:anywhere;white-space:normal}
+
+/* Complete text preference coverage for existing catalog and menu typography. */
+.font-small .tool-card strong,.font-small .setting-item h2{font-size:11px}
+.font-large .tool-card strong,.font-large .setting-item h2{font-size:16px}
+.font-small .tool-card p,.font-small .popover-hint,.font-small .message-label{font-size:10px}
+.font-large .tool-card p,.font-large .popover-hint,.font-large .message-label{font-size:14px}
+.font-large .tool-card-top small,.font-large .popover-title{font-size:12px}
+.font-large .session-calc-output{font-size:20px}
+.font-small .session-calc-output{font-size:14px}
+.tool-card,.tool-card-top{min-width:0}
+.tool-card-top small,.tool-card strong,.tool-card p{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.reason-menu,.font-menu{max-height: min(55dvh,360px);overflow-y:auto;overscroll-behavior:contain}
+/* The existing text tools need a writing area on wide screens, with the same modal structure. */
+.session-overlay[data-dialog="text-helper"] .session-dialog{width:min(100%,760px);max-height:calc(100dvh - 24px)}
+.session-overlay[data-dialog="text-helper"] .session-textarea{height:clamp(150px,32dvh,360px);min-height:120px;max-height:none;line-height:1.5;overflow:auto}
+.session-overlay[data-dialog="text-helper"] .session-code-editor{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre;overflow-wrap:normal;word-break:normal;tab-size:4}
+@media(max-height:560px){.session-overlay[data-dialog="text-helper"] .session-dialog{max-height:calc(100dvh - 16px)}.session-overlay[data-dialog="text-helper"] .session-textarea{height:clamp(85px,27dvh,180px);min-height:85px}}
+.rich-answer .answer-document-space{white-space:pre-wrap;line-height:inherit}

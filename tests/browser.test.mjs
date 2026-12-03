@@ -1833,7 +1833,7 @@ test('TXT export retains original messages while localizing headers and user lab
     assert.deepEqual(errors,[]);
   }finally{await browser.close()}
 });
-test('reasoning effort buttons announce selection and send existing low-medium-high values',async()=>{
+test('reasoning effort selection is silent and retains selected state and preferences',async()=>{
   const binary=['/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium'].find(existsSync);
   const browser=await chromium.launch({...(binary?{executablePath:binary}:{channel:'chrome'}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
   try{
@@ -1842,17 +1842,29 @@ test('reasoning effort buttons announce selection and send existing low-medium-h
     await page.goto(appUrl);
     assert.equal(await page.locator('[data-reason="medium"]').getAttribute('aria-pressed'),'true');
     assert.equal(await page.locator('[data-reason="low"]').getAttribute('aria-pressed'),'false');
+    assert.equal(await page.locator('#toast').isVisible(),false);
     await page.locator('#reasonToggle').click();
     await page.locator('[data-reason="high"]').click();
     assert.equal(await page.locator('[data-reason="high"]').getAttribute('aria-pressed'),'true');
     assert.equal(await page.locator('[data-reason="medium"]').getAttribute('aria-pressed'),'false');
     assert.equal(await page.locator('[data-feature="deep-reason"]').getAttribute('aria-pressed'),null);
+    assert.equal(await page.locator('#toast').isVisible(),false);
+    assert.equal(await page.locator('#reasonMenu').isVisible(),false);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('kaz-ai-reason-v1')),'high');
     await page.locator('#languageToggle').click();
     await page.locator('#languageMenu [data-language="en"]').click();
+    const languageNotice=await page.locator('#toast').textContent();
+    assert.equal(languageNotice,'Interface language: English');
     await page.locator('#reasonToggle').click();
     await page.locator('[data-reason="low"]').click();
-    assert.ok((await page.locator('#toast').innerText()).includes('Reasoning level:'));
+    assert.equal(await page.locator('#toast').textContent(),languageNotice);
     assert.equal(await page.locator('[data-reason="low"]').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('kaz-ai-reason-v1')),'low');
+    await page.locator('#reasonToggle').click();
+    await page.locator('[data-reason="medium"]').click();
+    assert.equal(await page.locator('#toast').textContent(),languageNotice);
+    assert.equal(await page.locator('[data-reason="medium"]').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('kaz-ai-reason-v1')),'medium');
     if(await page.locator('#sidebarPrimary[data-action="leave-settings"]').isVisible())await page.locator('#sidebarPrimary').click();
     await page.locator('.sidebar [data-screen="settings"]').click();
     assert.equal(await page.locator('.primary-nav [data-screen="settings"]').getAttribute('aria-current'),'page');

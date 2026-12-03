@@ -5266,3 +5266,48 @@ test('malformed completion metadata cannot save an AI answer in either client tr
     assert.match(await page.locator('#chatMessages').innerText(),/Complete answer/);assert.equal(calls,6);
   });
 });
+
+
+test('literal translation history search does not invent matches by removing formatting markers',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8'),translation='alpha**beta** gamma';
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname==='/api/chat')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({text:translation})});
+      return route.fulfill({status:200,contentType:'text/html',body:html});
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('Translate the following text into English. Preserve meaning, names, and formatting. Return only the translation.\n\nSource');
+    await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>document.querySelector('#chatMessages .rich-answer')?.textContent==='alpha**beta** gamma');
+    await page.locator('#mainNavigation [data-screen="history"]').click();
+    await page.locator('#historySearch').fill('alphabeta');
+    assert.equal(await page.locator('#historyList .session-chat-row').count(),0);
+    await page.locator('#historySearch').fill('alpha**beta**');
+    assert.equal(await page.locator('#historyList .session-chat-row').count(),1);
+    assert.equal(await page.locator('#historyList .session-search-snippet mark').textContent(),'alpha**beta**');
+    await page.locator('#historyList [data-session="open-chat"]').click();
+    assert.equal(await page.locator('#chatMessages .session-jump-hit mark').textContent(),'alpha**beta**');
+    assert.equal(await page.locator('#chatMessages .rich-answer').textContent(),translation);
+  });
+});
+
+test('calculator Enter does not evaluate during IME composition or legacy confirmation',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    await page.locator('#toolGroups [data-feature="tool-25"]').click();
+    const field=page.locator('#sessionBody input'),output=page.locator('#sessionBody output');
+    await field.fill('2+3');
+    const initial=await output.textContent();
+    await field.evaluate(el=>{
+      el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true,cancelable:true}));
+      const legacy=new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true});
+      Object.defineProperty(legacy,'keyCode',{get:()=>229});el.dispatchEvent(legacy);
+      el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+      el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+    });
+    assert.equal(await output.textContent(),initial);
+    await field.evaluate(el=>el.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true})));
+    await field.press('Enter');
+    assert.match(await output.textContent(),/5$/);
+  });
+});

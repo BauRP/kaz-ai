@@ -580,14 +580,16 @@
   const messageSearchCache=new WeakMap();
   function findMessageMatch(message,query){
     const cached=messageSearchCache.get(message);
-    if(cached&&cached.query===query&&cached.content===message.content&&cached.role===message.role)return cached.range;
+    if(cached&&cached.query===query&&cached.content===message.content&&cached.role===message.role&&cached.resultFormat===message.resultFormat)return cached.range;
     const range=computeMessageMatch(message,query);
-    messageSearchCache.set(message,{query,content:message.content,role:message.role,range});
+    messageSearchCache.set(message,{query,content:message.content,role:message.role,resultFormat:message.resultFormat,range});
     return range;
   }
   function computeMessageMatch(message,query){
     const direct=findTextMatch(message.content,query);
-    if(direct||message.role!=="assistant")return direct;
+    // Translation output is displayed literally; Markdown marker removal
+    // must not fabricate search hits that are absent from the visible text.
+    if(direct||message.role!=="assistant"||message.resultFormat==="translation")return direct;
     const source=message.content;
     // Avoid creating one large offset array per character of an AI reply.
     if(!/[*_~\x60]/u.test(source))return null;
@@ -2873,18 +2875,24 @@
       field.value="(15 + 7) × 2";field.setAttribute("aria-label","Выражение");
       const output=make("output","session-calc-output");output.setAttribute("aria-live","polite");
       const submit=button("Рассчитать","calc-run",null,"session-primary");
-      let result=null,errorKey="";
+      let result=null,errorKey="",composing=false;
+      field.addEventListener("compositionstart",()=>{composing=true});
+      field.addEventListener("compositionend",()=>{composing=false});
       const renderResult=()=>{
         output.textContent=errorKey?uiText(errorKey):result===null?uiText("Результат появится здесь"):uiText("Ответ:")+" "+result;
       };
       renderResult();
       refreshSessionDialog=()=>{if(output.isConnected)renderResult()};
       submit.addEventListener("click",()=>{
+        if(composing||!field.isConnected)return;
         try{result=window.KazCalculator.format(field.value);errorKey=""}
         catch(e){result=null;errorKey=e.message==="ZERO"?"На ноль делить нельзя.":e.message==="UNSAFE"?"Число слишком большое для точного расчёта.":"Проверьте математическое выражение."}
         renderResult();
       });
-      field.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();submit.click()}});
+      field.addEventListener("keydown",e=>{
+        if(composing||e.isComposing||e.keyCode===229)return;
+        if(e.key==="Enter"){e.preventDefault();submit.click()}
+      });
       body.append(field,submit,output);
     });
   }

@@ -1,11 +1,11 @@
 {
   "scope": "26 owner-approved directions: 25 completed features and 1 separate repository stabilization audit",
-  "basis": "2026-12-03: CI1091 successful; client SSE/JSON completion metadata hardened; 12 targeted checks passed; new browser regression pending CI; 77% engineering estimate.",
+  "basis": "2026-12-03: CI1092 passed; literal translation search and calculator IME fixes, 11 targeted checks and exact preview regeneration; 80% engineering estimate, new browser CI pending.",
   "branch": "main",
   "date": "2026-12-03",
-  "previous": 75,
-  "now": 77,
-  "delta": 2,
+  "previous": 77,
+  "now": 80,
+  "delta": 3,
   "groups": [
     {
       "name": "Чаты",
@@ -43,9 +43,9 @@
       "name": "Стабилизация",
       "count": 1,
       "previous_count": 1,
-      "previous": 75,
-      "now": 77,
-      "delta": 2
+      "previous": 77,
+      "now": 80,
+      "delta": 3
     }
   ],
   "items": [
@@ -53,10 +53,10 @@
       "id": 50,
       "name": "Полная проверка репозитория, ошибки и стабилизация",
       "group": "Стабилизация",
-      "previous": 75,
-      "now": 77,
-      "delta": 2,
-      "summary": "Проверены навигация/удаление, управление запросами и SSE/JSON-контракты session.js; исправлено подтверждение ошибочных метаданных, добавлена браузерная регрессия. Целевые проверки 12/12, новый CI ожидается.",
+      "previous": 77,
+      "now": 80,
+      "delta": 3,
+      "summary": "CI №1092 успешен (231/231 unit, 358/358 браузер). Исправлены ложные совпадения буквального перевода и преждевременный Enter калькулятора при IME; целевой JS-стенд пройден, preview синхронизирован. Новый CI ожидается; аудит продолжается.",
       "status": "in_progress"
     }
   ],
@@ -462,11 +462,11 @@
       }
     }
   ],
-  "overall_previous": 99.03846153846153,
-  "overall_now": 99.11538461538461,
-  "overall_delta": 0.0769230769230802,
+  "overall_previous": 99.11538461538461,
+  "overall_now": 99.23076923076923,
+  "overall_delta": 0.1153846153846132,
   "previous_incomplete_count": 1,
-  "previous_scope_overall": 99.03846153846153,
+  "previous_scope_overall": 99.11538461538461,
   "total_count": 26,
   "added_ids": []
 }

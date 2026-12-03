@@ -66,7 +66,7 @@
   };
   let current=null,serial=0,modalReturn=null,abort=null,pending=null,pendingReplaceId=null,personalInstructions="",retryAnswerId=null;
   let instructionsDraft=null,instructionsPasteRejected=false,instructionsEditorPosition=null;
-  let refreshSessionDialog=()=>{};
+  let refreshSessionDialog=()=>{},saveDialogPosition=()=>{};
   let activeStreamingBubble=null,activeStreamText="";
   let incompleteBubble=null; // Visible transient UI only, never a saved message.
   const incompleteByThread=new WeakMap();
@@ -331,7 +331,7 @@
   function openDialog(title,paragraph="",build,kind=""){
     modalReturn=document.activeElement;
     const overlay=$("#sessionOverlay");const titleEl=$("#sessionTitle"),body=$("#sessionBody");
-    refreshSessionDialog=()=>{};
+    refreshSessionDialog=()=>{};saveDialogPosition=()=>{};
     overlay.dataset.dialog=kind;
     titleEl.textContent=title;body.replaceChildren();
     if(paragraph)body.append(make("p","session-help",paragraph));
@@ -349,7 +349,8 @@
       const area=$("#sessionBody textarea");
       if(area)instructionsEditorPosition={start:area.selectionStart,end:area.selectionEnd,direction:area.selectionDirection,top:area.scrollTop};
     }
-    overlay.hidden=true;delete overlay.dataset.dialog;refreshSessionDialog=()=>{};
+    if(!overlay.hidden)saveDialogPosition();
+    overlay.hidden=true;delete overlay.dataset.dialog;refreshSessionDialog=()=>{};saveDialogPosition=()=>{};
     $("#sessionBody").replaceChildren();
     $("#sessionTitle").textContent="";
     // Editing chats/projects rebuilds their buttons. Restore focus to the same
@@ -1072,7 +1073,11 @@
             if(finished||preview||data!=="{}"){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
             finished=true;continue;
           }
-          if(!data)continue;
+          // Comment-only heartbeats are valid; named protocol events need data.
+          if(!data){
+            if(lines.some(line=>line.startsWith("event:"))){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
+            continue;
+          }
           if(finished){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
           if(data==="[DONE]"&&event==="message")continue; // upstream completion is not the server's final acknowledgement
           if(!["message","progress","preview","final","review","error"].includes(event)){
@@ -1128,7 +1133,7 @@
           }
           if((packet.response!==undefined&&typeof packet.response!=="string")
             ||(packet.choices!==undefined&&(!Array.isArray(packet.choices)||packet.choices.some(choice=>!choice||typeof choice!=="object"||Array.isArray(choice))))
-            ||(packet.choices?.[0]?.delta!=null&&(typeof packet.choices[0].delta!=="object"||Array.isArray(packet.choices[0].delta)))
+            ||(packet.choices?.some(choice=>choice.delta!=null&&(typeof choice.delta!=="object"||Array.isArray(choice.delta)||(choice.delta.content!=null&&typeof choice.delta.content!=="string"))))
             ||(packet.type==="response.output_text.delta"&&typeof packet.delta!=="string")
             ||(packet.choices?.[0]?.delta?.content!=null&&typeof packet.choices[0].delta.content!=="string")
             ||finalReceived){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
@@ -2190,7 +2195,7 @@
           if(!area.isConnected||composing)return;
           area.value=personalInstructions;
           area.dispatchEvent(new Event("input",{bubbles:true}));
-          instructionsDraft=null;refreshInstructionsSummary();area.focus();
+          instructionsDraft=null;refreshInstructionsSummary();area.focus({preventScroll:true});
         });
         refreshRestore();body.append(restore);
         refreshSessionDialog=()=>{if(area.isConnected){refreshRestore();refreshInstructionsSummary();validateInstructions()}};
@@ -2200,7 +2205,7 @@
         save.addEventListener("click",()=>{
           if(!area.isConnected||composing)return;
           if(rejectedPaste||!validateInstructions()){
-            notify(uiText("Личные инструкции не должны превышать 2000 символов."));area.focus();return;
+            notify(uiText("Личные инструкции не должны превышать 2000 символов."));area.focus({preventScroll:true});return;
           }
           personalInstructions=area.value;
           instructionsDraft=null;refreshInstructionsSummary();
@@ -2284,11 +2289,13 @@
       const fieldCount=body.querySelector(".session-length-count");fieldCount.id="sessionHelperLength";
       const privateMode=Boolean($("#sessionTemporary")?.checked);
       let rejectedPaste=prior?.rejectedPaste===true;
-      const stillOwnsDraft=()=>field.isConnected&&!$("#sessionOverlay").hidden&&selected()===owner&&Boolean($("#sessionTemporary")?.checked)===privateMode;
+      let prepared=false;
+      const stillOwnsDraft=()=>!prepared&&field.isConnected&&!$("#sessionOverlay").hidden&&selected()===owner&&Boolean($("#sessionTemporary")?.checked)===privateMode;
       const remember=()=>{
         if(stillOwnsDraft())saved.set(kind,{text:field.value,language:languageSelect?.value,rejectedPaste,
           position:{start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,top:field.scrollTop}});
       };
+      saveDialogPosition=remember;
       // Restore caret and scroll only on the initial focus, never after typing.
       const position=prior?.position;
       if(position)field.addEventListener("focus",()=>{
@@ -2541,6 +2548,8 @@
         if(prompt===null){notify("Выберите язык перевода.");languageSelect?.focus();return}
         if(prompt.length>8000){notify("Текст слишком длинный. Сократите описание.");field.focus();return}
         if(!latestFits(prompt)){notify("Запрос слишком большой. Сократите последнее сообщение.");field.focus();return}
+        // Prevent close/blur events from restoring the already prepared source.
+        prepared=true;
         // Retain the chosen target language, not a second copy of the source.
         if(languageSelect)saved.set(kind,{text:"",language:languageSelect.value});
         else saved.delete(kind);

@@ -502,7 +502,7 @@ function parseSSEAnswerPiece(data){
   if(data.response!==undefined&&typeof data.response!=="string"&&!envelope)invalid();
   if(data.type==="response.output_text.delta"&&typeof data.delta!=="string")invalid();
   if(data.choices!==undefined&&(!Array.isArray(data.choices)||data.choices.some(choice=>!choice||typeof choice!=="object"||Array.isArray(choice))))invalid();
-  if(data.choices?.[0]?.delta!=null&&(typeof data.choices[0].delta!=="object"||Array.isArray(data.choices[0].delta)))invalid();
+  if(data.choices?.some(choice=>choice.delta!=null&&(typeof choice.delta!=="object"||Array.isArray(choice.delta)||(choice.delta.content!=null&&typeof choice.delta.content!=="string"))))invalid();
   const delta=data.choices?.[0]?.delta?.content;
   if(delta!=null&&typeof delta!=="string")invalid();
   return typeof data.response==="string"?data.response:
@@ -772,6 +772,7 @@ function streamedAIResponse(env,messages,effort,auditMode=null,incidentId=newInc
               }
               let idx;
               while((idx=sseTail.indexOf("\n\n"))!==-1){
+                if(idx>200000){const error=new Error("Upstream SSE frame exceeds safe size");error.code="AI_STREAM_FRAME_LIMIT";throw error}
                 if(idx>200000){const error=new Error("Upstream SSE frame exceeds safe size");error.code="AI_STREAM_FRAME_LIMIT";throw error}
                 const frame=sseTail.slice(0,idx);
                 sseTail=sseTail.slice(idx+2);

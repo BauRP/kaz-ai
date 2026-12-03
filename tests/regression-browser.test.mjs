@@ -4596,7 +4596,7 @@ test('settings panel reading position survives reopening and direct opening of t
 test('unknown event and invalid choices never acknowledge a partial answer',async()=>{
   await withPage(async page=>{
     const html=readFileSync('public/preview.html','utf8');let calls=0;
-    const invalid=['event: unexpected\ndata: {"response":"Bad"}','data: {"choices":[null]}','data: {"choices":[{"delta":42}]}'];
+    const invalid=['event: unexpected\ndata: {"response":"Bad"}','data: {"choices":[null]}','data: {"choices":[{"delta":42}]}','event: progress','data: {"choices":[{"delta":{"content":"Visible"}},{"delta":{"content":42}}]}'];
     await page.route('https://kaz-ai.test/**',route=>{
       if(new URL(route.request().url()).pathname!=='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
       const bad=invalid[calls++];const body=bad?'data: {"response":"Partial answer"}\n\n'+bad+'\n\nevent: done\ndata: {}\n\n':'data: {"response":"Complete answer"}\n\nevent: done\ndata: {}\n\n';
@@ -4607,7 +4607,7 @@ test('unknown event and invalid choices never acknowledge a partial answer',asyn
       await page.locator('#sessionRetry').waitFor({state:'visible'});await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
       assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);await page.locator('#sessionRetry').click();
     }
-    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0].messages===2);assert.equal(calls,4);
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0].messages===2);assert.equal(calls,invalid.length+1);
   });
 });
 test('personal instructions save the final editor selection before closing',async()=>{
@@ -4616,5 +4616,22 @@ test('personal instructions save the final editor selection before closing',asyn
     const field=page.locator('#sessionBody textarea');await field.fill('My instruction text');
     await field.evaluate(el=>{el.setSelectionRange(3,10,'backward');document.querySelector('#sessionClose').click()});await tool.click();
     assert.deepEqual(await field.evaluate(el=>[el.value,el.selectionStart,el.selectionEnd,el.selectionDirection]),['My instruction text',3,10,'backward']);
+  });
+});
+
+
+test('text tool closes with the latest selection and clears a prepared source',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();
+    for(const id of [22,23,24]){
+      const tool=page.locator('#toolGroups [data-feature="tool-'+id+'"]');await tool.click();
+      const field=page.locator('#sessionBody textarea');await field.fill('Source text for a task');
+      await field.evaluate(el=>{el.setSelectionRange(2,8,'backward');document.querySelector('#sessionClose').click()});
+      await tool.click();assert.deepEqual(await field.evaluate(el=>[el.value,el.selectionStart,el.selectionEnd,el.selectionDirection]),['Source text for a task',2,8,'backward']);
+      await page.locator('#sessionBody [data-session="dialog-save"]').click();
+      assert.match(await page.locator('#messageInput').inputValue(),/Source text for a task/);
+      await page.locator('#messageInput').fill('');await page.locator('#mainNavigation [data-screen="tools"]').click();await tool.click();
+      assert.equal(await field.inputValue(),'');await page.keyboard.press('Escape');
+    }
   });
 });

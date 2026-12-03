@@ -4692,3 +4692,11 @@ test('Markdown checklist displays authored completion without interactive contro
     assert.deepEqual(result,{states:[[true,true,'checkbox'],[false,true,'checkbox'],[true,true,'checkbox']],labels:['Finished','Pending','Nested'],nested:true,normal:'Normal'});
   });
 });
+
+
+test('indented list continuation stays inside the corresponding item',async()=>{
+  await withPage(async page=>{
+    const result=await page.evaluate(()=>{const root=window.KazFormat.render('1. First\n   Continuation **important**\n   - Child\n     Nested continuation\n2. Second\n\nOutside');return {first:root.querySelector('ol > li > p')?.textContent,bold:root.querySelector('ol > li > p strong')?.textContent,nested:root.querySelector('ul li p')?.textContent,outside:root.querySelector(':scope > p')?.textContent}});
+    assert.deepEqual(result,{first:'Continuation important',bold:'important',nested:'Nested continuation',outside:'Outside'});
+  });
+});

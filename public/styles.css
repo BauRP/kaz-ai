@@ -972,3 +972,6 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .rich-answer .answer-task-label{display:inline-flex;align-items:baseline;gap:.5em;max-width:100%;min-width:0;vertical-align:top}
 .rich-answer .answer-task-marker{flex:none;width:1em;height:1em;margin:0;accent-color:var(--accent);opacity:1}
 .rich-answer .answer-task-label>span{min-width:0;overflow-wrap:anywhere}
+
+/* Indented list paragraphs remain attached to their item on narrow screens. */
+.rich-answer .answer-list-continuation{margin:.3em 0 .45em;min-width:0;overflow-wrap:anywhere;font-size:inherit}

@@ -999,6 +999,9 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .rich-answer .answer-task-marker{flex:none;width:1em;height:1em;margin:0;accent-color:var(--accent);opacity:1}
 .rich-answer .answer-task-label>span{min-width:0;overflow-wrap:anywhere}
 
+/* Indented list paragraphs remain attached to their item on narrow screens. */
+.rich-answer .answer-list-continuation{margin:.3em 0 .45em;min-width:0;overflow-wrap:anywhere;font-size:inherit}
+
 </style>
   
   
@@ -1955,7 +1958,12 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       }
       if(item(line)){
         const stack=[];
-        while(i<ls.length&&item(ls[i])){
+        while(i<ls.length){
+          if(!item(ls[i])){
+            const level=stack.at(-1),continuation=/^( +)(\S.*)$/.exec(ls[i]);
+            if(!level?.last||!continuation||continuation[1].length<=level.indent||special(ls[i]))break;
+            const paragraph=node("p","answer-list-continuation");inline(paragraph,continuation[2]);level.last.append(paragraph);i++;continue;
+          }
           const source=ls[i++],match=/^( {0,6}|\s{0,6})([-*+]|\d+[.)])\s+(.*)$/.exec(source);
           if(!match){const literal=node("p","answer-paragraph");literal.textContent=source;root.append(literal);continue}
           const indent=match[1].length,ordered=/^\d/.test(match[2]);
@@ -2217,6 +2225,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   }
   function retainIncomplete(chat,bubble,text,stopped=false){
     if(!chat||!bubble||!text.trim())return false;
+    const previous=incompleteByThread.get(chat);
+    if(previous&&previous!==bubble)previous.remove();
+    const reading=captureTextLayout();
     incompleteBubble=bubble;
     bubble.dataset.thread=chat.id;
     incompleteByThread.set(chat,bubble);
@@ -2231,6 +2242,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       :"⚠️ Ответ прервался. Текст выше неполный и не сохранён. Нажмите «Повторить запрос».";
     const notice=make("div","session-stream-interrupted",uiText(warning));
     notice.dataset.warning=warning;bubble.append(notice);
+    if(reading&&reading.chat===chat)refreshTextLayout(reading,false);
     return true;
   }
   function appendAnswerEffort(bubble,effort){
@@ -3343,7 +3355,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       programming:[/^explain the code in (.+?)(?: instead)?$/u,/^объясни код на (.+?)(?: языке)?$/u,/^кодты (.+?) тілінде түсіндір$/u,/^اشرح (?:الكود|الشفرة) (?:باللغة |ب)(.+)$/u,/^explica el código en (.+)$/u,/^explique le code en (.+)$/u,/^erkläre den code auf (.+)$/u,/^explique o código em (.+)$/u,/^spiega il codice in (.+)$/u,/^kodu (.+?) dilinde açıkla$/u,/^wyjaśnij kod po (.+)$/u,/^用\s*(.+?)\s*解释代码$/u,/^コードを\s*(.+?)で説明して$/u,/^코드를\s*(.+?)(?:으)?로 설명해(?: 줘| 주세요)?$/u,/^कोड को (.+?) में समझाओ$/u,/^giải thích mã bằng (.+)$/u,/^jelaskan kode dalam (?:bahasa )?(.+)$/u]
     };
     // Russian prepositional forms are explicit, not a wildcard.
-    const russianCases={"английском":"английский","русском":"русский","казахском":"казахский","португальском":"португальский","испанском":"испанский","французском":"французский","арабском":"арабский","китайском":"китайский","корейском":"корейский","японском":"японский","немецком":"немецкий","итальянском":"итальянский","турецком":"турецкий","польском":"польский","вьетнамском":"вьетнамский","индонезийском":"индонезийский"};
+    const russianCases={"английском":"английский","русском":"русский","казахском":"казахский","португальском":"португальский","испанском":"испанский","французском":"французский","арабском":"арабский","китайском":"китайский","корейском":"корейский","японском":"японский","немецком":"немецкий","итальянском":"итальянский","турецком":"турецкий","польском":"польский","хинди":"хинди","вьетнамском":"вьетнамский","индонезийском":"индонезийский"};
     return (patterns[kind]||[]).some(pattern=>{
       const match=pattern.exec(q);if(!match)return false;
       const language=match[1];
@@ -3356,6 +3368,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     if(/^(?:make it more concise|make it easier to understand|make it more detailed|сделай его лаконичнее|объясни его проще|сделай его подробнее|оны қысқаша жаз|оны түсініктірек жаз|оны толығырақ жаз|torne-o mais conciso|torne-o mais claro|torne-o mais detalhado|hazlo más breve|hazlo más claro|hazlo más detallado|rends-le plus court|rends-le plus clair|rends-le plus détaillé|اجعله أقصر|اجعله أوضح|اجعله أكثر تفصيلا|把它写得更简洁|把它写得更清楚|把它写得更详细|더 짧게 써 줘|더 명확하게 써 줘|더 자세히 써 줘|もっと短くして|もっとわかりやすくして|もっと詳しくして|mach es kürzer|mach es verständlicher|mach es ausführlicher|rendilo più breve|rendilo più chiaro|rendilo più dettagliato|onu daha kısa yap|onu daha anlaşılır yap|onu daha ayrıntılı yap|skróć to|napisz to jaśniej|opisz to dokładniej|इसे छोटा करो|इसे स्पष्ट करो|इसे विस्तार से लिखो|viết nó ngắn hơn|viết nó rõ hơn|viết nó chi tiết hơn|buat itu lebih singkat|buat itu lebih jelas|buat itu lebih terperinci)$/u.test(q))return true;
     if(/^(?:make it shorter and clearer|make it longer and more detailed|сделай короче и понятнее|сделай длиннее и подробнее|қысқа әрі түсінікті жаз|ұзақ әрі толық жаз|torne-o mais curto e claro|torne-o mais longo e detalhado|hazlo más breve y claro|hazlo más largo y detallado|rends-le plus court et plus clair|rends-le plus long et plus détaillé|اجعله أقصر وأوضح|اجعله أطول وأكثر تفصيلا|把它写得更简短清楚|把它写得更长更详细|더 짧고 명확하게 써 줘|더 길고 자세하게 써 줘|もっと短くわかりやすくして|もっと長く詳しくして|mach es kürzer und verständlicher|mach es länger und ausführlicher|rendilo più breve e chiaro|rendilo più lungo e dettagliato|onu daha kısa ve anlaşılır yap|onu daha uzun ve ayrıntılı yap|skróć to i napisz jaśniej|napisz to dłużej i dokładniej|इसे छोटा और स्पष्ट करो|इसे लंबा और विस्तृत करो|viết nó ngắn gọn và rõ ràng hơn|viết nó dài và chi tiết hơn|buat itu lebih singkat dan jelas|buat itu lebih panjang dan terperinci)$/u.test(q))return true;
     if(helperLanguageRevision(q,kind))return true;
+    if(kind==="translation"&&["preserve the original line breaks","сохрани исходные переносы строк","бастапқы жол тасымалдарын сақта"].includes(q))return true;
+    if(kind==="document"&&["preserve the original document sections","сохрани исходные разделы документа","құжаттың бастапқы бөлімдерін сақта"].includes(q))return true;
+    if(kind==="programming"&&["preserve the public function signatures","сохрани сигнатуры публичных функций","жария функциялардың сигнатураларын сақта"].includes(q))return true;
     if(kind==="translation"&&["preserve the original date formats","сохрани исходные форматы дат","бастапқы күн пішімдерін сақта","preserve os formatos de data originais","conserva los formatos de fecha originales","conserve les formats de date d’origine","حافظ على تنسيقات التاريخ الأصلية","保留原文的日期格式","원문의 날짜 형식을 유지해","原文の日付形式を維持して","behalte die ursprünglichen datumsformate bei","mantieni i formati di data originali","özgün tarih biçimlerini koru","zachowaj oryginalne formaty dat","मूल दिनांक प्रारूप बनाए रखो","giữ nguyên định dạng ngày của bản gốc","pertahankan format tanggal asli"].includes(q))return true;
     if(kind==="document"&&["add a conclusions section to the document","добавь раздел выводов в документ","құжатқа қорытынды бөлімін қос","adicione uma seção de conclusões ao documento","añade una sección de conclusiones al documento","ajoute une section de conclusions au document","أضف قسم الاستنتاجات إلى المستند","给文档添加结论章节","문서에 결론 섹션을 추가해","文書に結論の節を追加して","füge dem dokument einen abschnitt mit schlussfolgerungen hinzu","aggiungi una sezione di conclusioni al documento","belgeye sonuçlar bölümü ekle","dodaj sekcję wniosków do dokumentu","दस्तावेज़ में निष्कर्ष अनुभाग जोड़ो","thêm phần kết luận vào tài liệu","tambahkan bagian kesimpulan pada dokumen"].includes(q))return true;
     if(kind==="programming"&&["explain what changed in the code","объясни что изменилось в коде","кодта не өзгергенін түсіндір","explique o que mudou no código","explica qué cambió en el código","explique ce qui a changé dans le code","اشرح ما تغير في الكود","解释代码中发生了哪些变化","코드에서 무엇이 변경되었는지 설명해","コードで何が変わったか説明して","erkläre was sich im code geändert hat","spiega cosa è cambiato nel codice","kodda neyin değiştiğini açıkla","wyjaśnij co zmieniło się w kodzie","कोड में क्या बदला है समझाओ","giải thích những thay đổi trong mã","jelaskan apa yang berubah dalam kode"].includes(q))return true;
@@ -3701,8 +3716,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         throw error;
       }
       if(replaceId){
-        const existing=chat.messages.find(m=>m.id===replaceId && m.role==="assistant");
-        if(existing){existing.content=data.text;existing.rating=null;existing.effort=effort;existing.resultFormat=kind}
+        const existing=chat.messages.at(-1);
+        if(existing?.id!==replaceId||existing.role!=="assistant")throw new Error("STREAM_INVALID");
+        existing.content=data.text;existing.rating=null;existing.effort=effort;existing.resultFormat=kind;
       }else{
         if(threads.includes(chat))chat.messages.push({id:nextId(),role:"assistant",content:data.text,effort,resultFormat:kind});
       }

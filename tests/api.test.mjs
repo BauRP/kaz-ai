@@ -2183,3 +2183,18 @@ test('provider JSON error envelope with text never becomes a completed answer',a
     const result=await worker.fetch(post(good),env);assert.ok(result.status>=400);const data=await result.json();assert.equal(data.text,undefined);assert.equal(calls.length,1);
   }
 });
+
+
+test('abort releases a pending JSON provider wait without waiting for its stage deadline',{timeout:3000},async()=>{
+  const controller=new AbortController();let entered;const started=new Promise(resolve=>{entered=resolve});
+  const {env,calls}=envWithAI(()=>{entered();return new Promise(()=>{})});
+  const pending=worker.fetch(new Request(post(good),{signal:controller.signal}),env);await started;controller.abort();
+  const response=await pending;assert.equal(response.status,499);assert.equal(calls.length,1);
+});
+test('abnormal secondary choice cannot be acknowledged as a completed answer',async()=>{
+  const choices=[{message:{content:'Partial'},finish_reason:'stop'},{message:{content:'Other'},finish_reason:'length'}];
+  const {env}=envWithAI(async()=>({choices}));const json=await (await worker.fetch(post(good),env)).json();assert.equal(json.incomplete,true);
+  const packet={choices:[{delta:{content:'Partial'},finish_reason:'stop'},{delta:{},finish_reason:'length'}]};
+  const {env:streamEnv}=envWithAI(async()=>new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: '+JSON.stringify(packet)+'\n\ndata: [DONE]\n\n'));c.close()}}));
+  const body=await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),streamEnv)).text();assert.match(body,/AI_OUTPUT_INCOMPLETE/);assert.doesNotMatch(body,/event: done/);
+});

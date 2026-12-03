@@ -271,7 +271,12 @@
       }
       if(item(line)){
         const stack=[];
-        while(i<ls.length&&item(ls[i])){
+        while(i<ls.length){
+          if(!item(ls[i])){
+            const level=stack.at(-1),continuation=/^( +)(\S.*)$/.exec(ls[i]);
+            if(!level?.last||!continuation||continuation[1].length<=level.indent||special(ls[i]))break;
+            const paragraph=node("p","answer-list-continuation");inline(paragraph,continuation[2]);level.last.append(paragraph);i++;continue;
+          }
           const source=ls[i++],match=/^( {0,6}|\s{0,6})([-*+]|\d+[.)])\s+(.*)$/.exec(source);
           if(!match){const literal=node("p","answer-paragraph");literal.textContent=source;root.append(literal);continue}
           const indent=match[1].length,ordered=/^\d/.test(match[2]);

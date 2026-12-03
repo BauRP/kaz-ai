@@ -293,7 +293,13 @@
               level.expected=number+1;
             }
           }
-          inline(li,match[3]);level.list.append(li);level.last=li;
+          const task=/^\[([ xX])\]\s+(.*)$/.exec(match[3]);
+          if(task&&!ordered){
+            li.classList.add("answer-task-item");
+            const marker=node("input","answer-task-marker");marker.type="checkbox";marker.checked=task[1].toLowerCase()==="x";marker.disabled=true;
+            const label=node("label","answer-task-label");label.append(marker);const caption=node("span");inline(caption,task[2]);label.append(caption);li.append(label);
+          }else inline(li,match[3]);
+          level.list.append(li);level.last=li;
         }
         continue;
       }

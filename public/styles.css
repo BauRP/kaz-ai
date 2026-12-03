@@ -966,3 +966,9 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 /* Nested answer lists inherit text size and keep indentation inside narrow chat columns. */
 .rich-answer .answer-list .answer-list{margin:.35em 0 .45em;padding-inline-start:1.3em}
 .rich-answer .answer-list li{min-width:0;overflow-wrap:anywhere}
+
+/* Read-only Markdown task lists retain authored completion states and text sizing. */
+.rich-answer .answer-task-item{list-style:none}
+.rich-answer .answer-task-label{display:inline-flex;align-items:baseline;gap:.5em;max-width:100%;min-width:0;vertical-align:top}
+.rich-answer .answer-task-marker{flex:none;width:1em;height:1em;margin:0;accent-color:var(--accent);opacity:1}
+.rich-answer .answer-task-label>span{min-width:0;overflow-wrap:anywhere}

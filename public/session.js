@@ -726,7 +726,7 @@
     const following=area.scrollHeight-area.scrollTop-area.clientHeight<130;
     const bubble=Array.from($("#chatMessages").children).find(el=>el.getBoundingClientRect().bottom>top);
     const rect=bubble?.getBoundingClientRect();
-    return {chat,following,bubble,top:area.scrollTop,offset:rect?rect.top-top:0,
+    return {chat,following,bubble,messageId:bubble?.dataset.messageId,top:area.scrollTop,offset:rect?rect.top-top:0,
       fraction:rect&&rect.top<top&&rect.height>0?Math.min(1,(top-rect.top)/rect.height):0};
   }
   function refreshTextLayout(position,proportional=true){
@@ -734,8 +734,11 @@
     const area=$("#mainContent");
     if(!position||!area||state.screen!=="chat"||selected()!==position.chat)return;
     if(position.following){area.scrollTop=area.scrollHeight;return}
-    if(position.bubble?.isConnected&&$("#chatMessages").contains(position.bubble)){
-      const rect=position.bubble.getBoundingClientRect(),top=area.getBoundingClientRect().top;
+    const transcript=$("#chatMessages");
+    const anchor=position.bubble?.isConnected&&transcript.contains(position.bubble)?position.bubble
+      :position.messageId?Array.from(transcript.children).find(el=>el.dataset.messageId===position.messageId):null;
+    if(anchor){
+      const rect=anchor.getBoundingClientRect(),top=area.getBoundingClientRect().top;
       const offset=proportional&&position.offset<0?-position.fraction*rect.height:position.offset;
       area.scrollTop+=rect.top-top-offset;
     }else area.scrollTop=position.top;
@@ -810,6 +813,7 @@
     // open. Its base renderer must not scroll the currently visible screen.
     const preserveScroll=state.screen!=="chat"||Boolean(sameThread&&distance>140);
     const previousTop=viewport.scrollTop;
+    const reading=preserveScroll&&sameThread&&state.screen==="chat"?captureTextLayout():null;
     const restoreFocus=sameThread?captureTranscriptFocus(transcript):()=>{};
     baseRenderChat();
     transcript.dataset.renderedThread=chat?.id||"";
@@ -910,7 +914,8 @@
       refreshIncompleteNotice(incompleteBubble);
       transcript.append(incompleteBubble);
     }
-    if(preserveScroll)viewport.scrollTop=previousTop;
+    if(reading)refreshTextLayout(reading,false);
+    else if(preserveScroll)viewport.scrollTop=previousTop;
     restoreFocus();
     measureLongPrompts();
   }
@@ -1218,9 +1223,9 @@
     if(/^(?:make it more concise|make it easier to understand|make it more detailed|сделай его лаконичнее|объясни его проще|сделай его подробнее|оны қысқаша жаз|оны түсініктірек жаз|оны толығырақ жаз|torne-o mais conciso|torne-o mais claro|torne-o mais detalhado|hazlo más breve|hazlo más claro|hazlo más detallado|rends-le plus court|rends-le plus clair|rends-le plus détaillé|اجعله أقصر|اجعله أوضح|اجعله أكثر تفصيلا|把它写得更简洁|把它写得更清楚|把它写得更详细|더 짧게 써 줘|더 명확하게 써 줘|더 자세히 써 줘|もっと短くして|もっとわかりやすくして|もっと詳しくして|mach es kürzer|mach es verständlicher|mach es ausführlicher|rendilo più breve|rendilo più chiaro|rendilo più dettagliato|onu daha kısa yap|onu daha anlaşılır yap|onu daha ayrıntılı yap|skróć to|napisz to jaśniej|opisz to dokładniej|इसे छोटा करो|इसे स्पष्ट करो|इसे विस्तार से लिखो|viết nó ngắn hơn|viết nó rõ hơn|viết nó chi tiết hơn|buat itu lebih singkat|buat itu lebih jelas|buat itu lebih terperinci)$/u.test(q))return true;
     if(/^(?:make it shorter and clearer|make it longer and more detailed|сделай короче и понятнее|сделай длиннее и подробнее|қысқа әрі түсінікті жаз|ұзақ әрі толық жаз|torne-o mais curto e claro|torne-o mais longo e detalhado|hazlo más breve y claro|hazlo más largo y detallado|rends-le plus court et plus clair|rends-le plus long et plus détaillé|اجعله أقصر وأوضح|اجعله أطول وأكثر تفصيلا|把它写得更简短清楚|把它写得更长更详细|더 짧고 명확하게 써 줘|더 길고 자세하게 써 줘|もっと短くわかりやすくして|もっと長く詳しくして|mach es kürzer und verständlicher|mach es länger und ausführlicher|rendilo più breve e chiaro|rendilo più lungo e dettagliato|onu daha kısa ve anlaşılır yap|onu daha uzun ve ayrıntılı yap|skróć to i napisz jaśniej|napisz to dłużej i dokładniej|इसे छोटा और स्पष्ट करो|इसे लंबा और विस्तृत करो|viết nó ngắn gọn và rõ ràng hơn|viết nó dài và chi tiết hơn|buat itu lebih singkat dan jelas|buat itu lebih panjang dan terperinci)$/u.test(q))return true;
     if(helperLanguageRevision(q,kind))return true;
-    if(kind==="translation"&&["preserve the original date formats","сохрани исходные форматы дат","бастапқы күн пішімдерін сақта"].includes(q))return true;
-    if(kind==="document"&&["add a conclusions section to the document","добавь раздел выводов в документ","құжатқа қорытынды бөлімін қос"].includes(q))return true;
-    if(kind==="programming"&&["explain what changed in the code","объясни что изменилось в коде","кодта не өзгергенін түсіндір"].includes(q))return true;
+    if(kind==="translation"&&["preserve the original date formats","сохрани исходные форматы дат","бастапқы күн пішімдерін сақта","preserve os formatos de data originais","conserva los formatos de fecha originales","conserve les formats de date d’origine","حافظ على تنسيقات التاريخ الأصلية","保留原文的日期格式","원문의 날짜 형식을 유지해","原文の日付形式を維持して","behalte die ursprünglichen datumsformate bei","mantieni i formati di data originali","özgün tarih biçimlerini koru","zachowaj oryginalne formaty dat","मूल दिनांक प्रारूप बनाए रखो","giữ nguyên định dạng ngày của bản gốc","pertahankan format tanggal asli"].includes(q))return true;
+    if(kind==="document"&&["add a conclusions section to the document","добавь раздел выводов в документ","құжатқа қорытынды бөлімін қос","adicione uma seção de conclusões ao documento","añade una sección de conclusiones al documento","ajoute une section de conclusions au document","أضف قسم الاستنتاجات إلى المستند","给文档添加结论章节","문서에 결론 섹션을 추가해","文書に結論の節を追加して","füge dem dokument einen abschnitt mit schlussfolgerungen hinzu","aggiungi una sezione di conclusioni al documento","belgeye sonuçlar bölümü ekle","dodaj sekcję wniosków do dokumentu","दस्तावेज़ में निष्कर्ष अनुभाग जोड़ो","thêm phần kết luận vào tài liệu","tambahkan bagian kesimpulan pada dokumen"].includes(q))return true;
+    if(kind==="programming"&&["explain what changed in the code","объясни что изменилось в коде","кодта не өзгергенін түсіндір","explique o que mudou no código","explica qué cambió en el código","explique ce qui a changé dans le code","اشرح ما تغير في الكود","解释代码中发生了哪些变化","코드에서 무엇이 변경되었는지 설명해","コードで何が変わったか説明して","erkläre was sich im code geändert hat","spiega cosa è cambiato nel codice","kodda neyin değiştiğini açıkla","wyjaśnij co zmieniło się w kodzie","कोड में क्या बदला है समझाओ","giải thích những thay đổi trong mã","jelaskan apa yang berubah dalam kode"].includes(q))return true;
     if(kind==="translation"&&["preserve the original bullet lists","сохрани исходные маркированные списки","бастапқы таңбалы тізімдерді сақта","preserve as listas com marcadores originais","conserva las listas con viñetas originales","conserve les listes à puces d’origine","حافظ على القوائم النقطية الأصلية","保留原文的项目符号列表","원문의 글머리 기호 목록을 유지해","原文の箇条書きを維持して","behalte die ursprünglichen aufzählungen bei","mantieni gli elenchi puntati originali","özgün madde işaretli listeleri koru","zachowaj oryginalne listy punktowane","मूल बुलेट सूचियाँ बनाए रखो","giữ nguyên danh sách dấu đầu dòng của bản gốc","pertahankan daftar berpoin asli"].includes(q))return true;
     if(kind==="document"&&["add a deadline field to the document","добавь поле срока в документ","құжатқа мерзім өрісін қос","adicione um campo de prazo ao documento","añade un campo de plazo al documento","ajoute un champ de délai au document","أضف حقل الموعد النهائي إلى المستند","给文档添加截止日期字段","문서에 마감일 필드를 추가해","文書に期限欄を追加して","füge dem dokument ein fristfeld hinzu","aggiungi un campo scadenza al documento","belgeye son tarih alanı ekle","dodaj pole terminu do dokumentu","दस्तावेज़ में समय सीमा का स्थान जोड़ो","thêm trường thời hạn vào tài liệu","tambahkan kolom tenggat pada dokumen"].includes(q))return true;
     if(kind==="programming"&&["explain the error messages in the code","объясни сообщения об ошибках в коде","кодтағы қате хабарларын түсіндір","explique as mensagens de erro no código","explica los mensajes de error del código","explique les messages d’erreur du code","اشرح رسائل الخطأ في الكود","解释代码中的错误消息","코드의 오류 메시지를 설명해","コードのエラーメッセージを説明して","erkläre die fehlermeldungen im code","spiega i messaggi di errore nel codice","koddaki hata mesajlarını açıkla","wyjaśnij komunikaty błędów w kodzie","कोड के त्रुटि संदेश समझाओ","giải thích các thông báo lỗi trong mã","jelaskan pesan kesalahan dalam kode"].includes(q))return true;
@@ -1537,7 +1542,7 @@
         return;
       }
       if(abort!==controller||controller.signal.aborted||!threads.includes(chat))return;
-      if(data?.error){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
+      if(data?.error||data?.success===false||(Array.isArray(data?.errors)&&data.errors.length)){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
       if(!data||typeof data.text!=="string"||!data.text.trim())throw new Error("EMPTY_RESPONSE");
       if((data.effort!==undefined&&data.effort!==effort)
         ||(data.incomplete!==undefined&&typeof data.incomplete!=="boolean")){
@@ -2134,6 +2139,8 @@
       if(abort){notify("Дождитесь завершения текущего запроса.");return}
       const fromRetryButton=document.activeElement?.id==="sessionRetry"||details.trigger?.id==="sessionRetry";
       const c=selected(),last=c?.messages.at(-1);
+      const saved=c&&retryStates.get(c);
+      if(details.trigger&&(!saved||saved.lastId!==last?.id||saved.replaceId!==retryAnswerId))return;
       if(last?.role==="user"){showStatus("");runAI(c)}
       else if(last?.role==="assistant"&&last.id===retryAnswerId){
         const target=retryAnswerId;

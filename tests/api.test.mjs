@@ -2175,3 +2175,11 @@ test('cancelled provider failure is not misclassified as an unavailable model',a
   const response=await worker.fetch(new Request(post(good),{signal:controller.signal}),env);
   assert.equal(response.status,499);assert.equal((await response.json()).code,'AI_PROVIDER_ABORTED');assert.equal(calls.length,1);
 });
+
+
+test('provider JSON error envelope with text never becomes a completed answer',async()=>{
+  for(const extra of [{error:{code:3036}},{success:false},{errors:[{code:3007}]}]){
+    const {env,calls}=envWithAI(async()=>({output_text:'Must not be saved',...extra}));
+    const result=await worker.fetch(post(good),env);assert.ok(result.status>=400);const data=await result.json();assert.equal(data.text,undefined);assert.equal(calls.length,1);
+  }
+});

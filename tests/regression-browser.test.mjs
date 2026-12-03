@@ -4684,3 +4684,11 @@ test('nested mixed answer lists preserve hierarchy and explicit numbering',async
     });assert.deepEqual(result,{outer:4,second:8,children:2,nested:2,another:5,separate:'Separate'});
   });
 });
+
+
+test('Markdown checklist displays authored completion without interactive controls',async()=>{
+  await withPage(async page=>{
+    const result=await page.evaluate(()=>{const root=window.KazFormat.render('- [x] Finished\n- [ ] Pending\n  - [X] Nested\n- Normal');return {states:Array.from(root.querySelectorAll('input')).map(el=>[el.checked,el.disabled,el.type]),labels:Array.from(root.querySelectorAll('label')).map(el=>el.textContent),nested:root.querySelector('ul ul input')?.checked,normal:root.querySelector(':scope > ul > li:last-child').textContent}});
+    assert.deepEqual(result,{states:[[true,true,'checkbox'],[false,true,'checkbox'],[true,true,'checkbox']],labels:['Finished','Pending','Nested'],nested:true,normal:'Normal'});
+  });
+});

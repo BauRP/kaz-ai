@@ -501,7 +501,8 @@ function parseSSEAnswerPiece(data){
   const envelope=typeof data.type==="string"&&data.type.startsWith("response.")&&data.response&&typeof data.response==="object"&&!Array.isArray(data.response);
   if(data.response!==undefined&&typeof data.response!=="string"&&!envelope)invalid();
   if(data.type==="response.output_text.delta"&&typeof data.delta!=="string")invalid();
-  if(data.choices!==undefined&&!Array.isArray(data.choices))invalid();
+  if(data.choices!==undefined&&(!Array.isArray(data.choices)||data.choices.some(choice=>!choice||typeof choice!=="object"||Array.isArray(choice))))invalid();
+  if(data.choices?.[0]?.delta!=null&&(typeof data.choices[0].delta!=="object"||Array.isArray(data.choices[0].delta)))invalid();
   const delta=data.choices?.[0]?.delta?.content;
   if(delta!=null&&typeof delta!=="string")invalid();
   return typeof data.response==="string"?data.response:

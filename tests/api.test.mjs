@@ -1904,7 +1904,7 @@ test('native structural revisions across remaining interface languages retain to
 });
 
 test('valid JSON with invalid upstream packet shapes cannot complete a partial model answer',async()=>{
-  for(const invalid of [null,[],42,{response:3},{type:'response.output_text.delta',delta:false},{choices:[{delta:{content:9}}]}]){
+  for(const invalid of [null,[],42,{response:3},{type:'response.output_text.delta',delta:false},{choices:[{delta:{content:9}}]},{choices:[null]},{choices:[1]},{choices:[[]]},{choices:[{delta:42}]},{choices:[{delta:[]}]}]){
     const {env}=envWithAI(async()=>new ReadableStream({start(c){
       c.enqueue(new TextEncoder().encode('data: {"response":"Partial answer"}\n\ndata: '+JSON.stringify(invalid)+'\n\ndata: [DONE]\n\n'));c.close();
     }}));

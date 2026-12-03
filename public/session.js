@@ -344,6 +344,11 @@
   function closeDialog(){
     const previous=modalReturn;
     const overlay=$("#sessionOverlay");
+    // Save the editor position before the dialog becomes hidden.
+    if(overlay.dataset.dialog==="instructions"&&!overlay.hidden){
+      const area=$("#sessionBody textarea");
+      if(area)instructionsEditorPosition={start:area.selectionStart,end:area.selectionEnd,direction:area.selectionDirection,top:area.scrollTop};
+    }
     overlay.hidden=true;delete overlay.dataset.dialog;refreshSessionDialog=()=>{};
     $("#sessionBody").replaceChildren();
     $("#sessionTitle").textContent="";
@@ -363,9 +368,9 @@
       :state.screen==="history" ?$("#historySearch"):$("#messageInput");
     const visible=element=>element?.isConnected&&!element.disabled&&!element.closest("[hidden]")
       &&element.getClientRects().length>0&&typeof element.focus==="function";
-    if(visible(previous))previous.focus();
-    else if(visible(matching))matching.focus();
-    else if(visible(fallback))fallback.focus();
+    if(visible(previous))previous.focus({preventScroll:true});
+    else if(visible(matching))matching.focus({preventScroll:true});
+    else if(visible(fallback))fallback.focus({preventScroll:true});
     else $("#messageInput")?.focus();
     modalReturn=null;
   }
@@ -1067,9 +1072,12 @@
             if(finished||preview||data!=="{}"){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
             finished=true;continue;
           }
-          if(data==="[DONE]")continue; // upstream completion is not the server's final acknowledgement
           if(!data)continue;
           if(finished){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
+          if(data==="[DONE]"&&event==="message")continue; // upstream completion is not the server's final acknowledgement
+          if(!["message","progress","preview","final","review","error"].includes(event)){
+            const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error
+          }
           let packet;
           try{packet=JSON.parse(data)}
           catch{const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
@@ -1119,6 +1127,8 @@
             throw error;
           }
           if((packet.response!==undefined&&typeof packet.response!=="string")
+            ||(packet.choices!==undefined&&(!Array.isArray(packet.choices)||packet.choices.some(choice=>!choice||typeof choice!=="object"||Array.isArray(choice))))
+            ||(packet.choices?.[0]?.delta!=null&&(typeof packet.choices[0].delta!=="object"||Array.isArray(packet.choices[0].delta)))
             ||(packet.type==="response.output_text.delta"&&typeof packet.delta!=="string")
             ||(packet.choices?.[0]?.delta?.content!=null&&typeof packet.choices[0].delta.content!=="string")
             ||finalReceived){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
@@ -2362,7 +2372,7 @@
       const budget=make("output","session-length-count");budget.id="sessionHelperBudget";budget.dir="ltr";budget.setAttribute("aria-live","off");
       field.setAttribute("aria-describedby",capacity.id+" "+budget.id);
       field.setAttribute("aria-keyshortcuts","Control+Enter Meta+Enter");
-      let attemptedEmpty=false;
+      let attemptedEmpty=false,readingFile=false;
       const updateCapacity=()=>{
         // Reserve exactly the characters needed by the current tool header.
         // Changing the translation language must never truncate a saved draft.
@@ -2382,7 +2392,7 @@
         capacity.hidden=!(tooLong||missingText||rejectedPaste);
         field.setAttribute("aria-invalid",String(tooLong||missingText||rejectedPaste));
         // Invalid or rejected text must be corrected before preparation.
-        prepare.disabled=tooLong||composing||rejectedPaste;
+        prepare.disabled=tooLong||composing||rejectedPaste||readingFile;
       };
       field.addEventListener("compositionstart",()=>{composing=true;revision++;updateCapacity();updateClear()});
       field.addEventListener("compositionend",()=>{composing=false;updateCapacity();updateClear()});
@@ -2422,12 +2432,12 @@
       };
       field.addEventListener("input",()=>showImportError(""));
       if(rejectedPaste)showImportError("Текст слишком длинный. Сократите описание.");
-      let readingFile=false;
       const setFileReading=value=>{
         readingFile=value;
         importButton.disabled=value;
         importButton.textContent=uiText(value?"Читаю текстовый файл…":"Загрузить текстовый файл");
         if(value)importButton.setAttribute("aria-busy","true");else importButton.removeAttribute("aria-busy");
+        updateCapacity();
       };
       refreshSessionDialog=()=>{
         if(!stillOwnsDraft())return;
@@ -2522,7 +2532,7 @@
       prepare.addEventListener("click",()=>{
         // Leading whitespace and final newlines can be meaningful in code or
         // source text. Validate using trim, but preserve the original payload.
-        if(!stillOwnsDraft()||composing||rejectedPaste)return;
+        if(!stillOwnsDraft()||composing||rejectedPaste||readingFile)return;
         const value=field.value;
         if(!value.trim()){attemptedEmpty=true;updateCapacity();notify("Сначала введите текст или описание задачи.");field.focus();return}
         const input=$("#messageInput");

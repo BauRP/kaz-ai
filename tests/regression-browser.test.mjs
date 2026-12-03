@@ -4591,3 +4591,30 @@ test('settings panel reading position survives reopening and direct opening of t
     assert.equal(await page.evaluate(()=>document.querySelector('#mainContent').scrollTop),400);
   });
 });
+
+
+test('unknown event and invalid choices never acknowledge a partial answer',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');let calls=0;
+    const invalid=['event: unexpected\ndata: {"response":"Bad"}','data: {"choices":[null]}','data: {"choices":[{"delta":42}]}'];
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!=='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      const bad=invalid[calls++];const body=bad?'data: {"response":"Partial answer"}\n\n'+bad+'\n\nevent: done\ndata: {}\n\n':'data: {"response":"Complete answer"}\n\nevent: done\ndata: {}\n\n';
+      return route.fulfill({status:200,contentType:'text/event-stream',body});
+    });
+    await page.goto('https://kaz-ai.test/');await page.locator('#messageInput').fill('Test stream');await page.locator('#sendButton').click();
+    for(let i=0;i<invalid.length;i++){
+      await page.locator('#sessionRetry').waitFor({state:'visible'});await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+      assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);await page.locator('#sessionRetry').click();
+    }
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0].messages===2);assert.equal(calls,4);
+  });
+});
+test('personal instructions save the final editor selection before closing',async()=>{
+  await withPage(async page=>{
+    await page.locator('#mainNavigation [data-screen="tools"]').click();const tool=page.locator('#toolGroups [data-feature="tool-40"]');await tool.click();
+    const field=page.locator('#sessionBody textarea');await field.fill('My instruction text');
+    await field.evaluate(el=>{el.setSelectionRange(3,10,'backward');document.querySelector('#sessionClose').click()});await tool.click();
+    assert.deepEqual(await field.evaluate(el=>[el.value,el.selectionStart,el.selectionEnd,el.selectionDirection]),['My instruction text',3,10,'backward']);
+  });
+});

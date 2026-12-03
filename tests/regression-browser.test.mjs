@@ -4903,7 +4903,7 @@ test('font menu keyboard navigation and catalog typography follow preference wit
     assert.equal(await trigger.getAttribute('aria-expanded'),'false');
   });
 });
-test('wide text tool editors preserve original source and coding horizontal position on reopening',async()=>{
+test('compact text tool editors preserve original source and coding horizontal position on reopening',async()=>{
   await withPage(async page=>{
     await page.setViewportSize({width:1280,height:900});
     await page.locator('#mainNavigation [data-screen="tools"]').click();
@@ -4916,7 +4916,7 @@ test('wide text tool editors preserve original source and coding horizontal posi
         el.focus();el.setSelectionRange(2,8);el.scrollLeft=140;el.dispatchEvent(new Event('scroll'));
         return {width:el.closest('.session-dialog').getBoundingClientRect().width,wrap:el.wrap,spell:el.spellcheck,left:el.scrollLeft};
       });
-      assert.ok(before.width>=650);
+      assert.ok(before.width>400&&before.width<=461,'Keep the agreed compact dialog width');
       if(id===23){assert.equal(before.wrap,'off');assert.equal(before.spell,false);assert.ok(before.left>0)}
       await field.press('Escape');await tool.click();await field.focus();
       assert.equal(await field.inputValue(),source);
@@ -4935,5 +4935,47 @@ test('document output preserves intentional blank lines and trailing source char
       return {first:doc.querySelector('.answer-paragraph').textContent,space:doc.querySelector('.answer-document-space')?.textContent,normalSpace:!!normal.querySelector('.answer-document-space')};
     });
     assert.deepEqual(actual,{first:'Name:  Path: '+String.fromCharCode(92)+'End',space:'\n\n',normalSpace:false});
+  });
+});
+
+test('text tools fit the keyboard-reduced viewport while preserving compact desktop width and draft',async()=>{
+  await withPage(async page=>{
+    await page.setViewportSize({width:390,height:844});
+    await page.addInitScript(()=>{
+      const viewport=new EventTarget();
+      Object.assign(viewport,{scale:1,height:844,offsetTop:0});
+      Object.defineProperty(window,'visualViewport',{configurable:true,value:viewport});
+      window.__keyboardViewport=viewport;
+    });
+    await page.reload();await page.evaluate(()=>showScreen('tools'));
+    for(const id of [22,23,24]){
+      await page.locator('#toolGroups [data-feature="tool-'+id+'"]').click();
+      const field=page.locator('#sessionBody textarea');await field.fill('Original source');
+      await page.evaluate(()=>{Object.assign(window.__keyboardViewport,{height:340,offsetTop:20});window.__keyboardViewport.dispatchEvent(new Event('resize'))});
+      const bounds=await page.locator('#sessionOverlay .session-dialog').boundingBox();
+      assert.ok(bounds.y>=19&&bounds.y+bounds.height<=361,JSON.stringify(bounds));
+      assert.equal(await field.inputValue(),'Original source');
+      await page.evaluate(()=>{Object.assign(window.__keyboardViewport,{height:844,offsetTop:0});window.__keyboardViewport.dispatchEvent(new Event('resize'))});
+      assert.equal(await page.locator('#sessionOverlay').evaluate(el=>el.classList.contains('is-keyboard-viewport')),false);
+      await field.press('Escape');
+    }
+  });
+});
+test('in-flight reasoning label stays tied to submitted effort after preference and language changes',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    await page.route('https://kaz-ai.test/**',route=>route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.addInitScript(()=>{const original=window.fetch.bind(window);window.fetch=(url,options)=>{
+      if(!String(url).endsWith('/api/chat'))return original(url,options);
+      return new Promise((resolve,reject)=>options.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true}));
+    }});
+    await page.goto('https://kaz-ai.test/');
+    await page.evaluate(()=>selectReason('high',true,true));
+    await page.locator('#messageInput').fill('Explain this task');await page.locator('#sendButton').click();
+    const stop=page.locator('#sessionStop');assert.equal(await stop.getAttribute('data-effort'),'high');
+    await page.evaluate(()=>{selectReason('low',true,true);selectLanguage('en',true)});
+    assert.equal(await stop.getAttribute('data-effort'),'high');
+    assert.equal(await stop.getAttribute('aria-description'),await page.evaluate(()=>window.KazI18n.translate('Выбранный уровень рассуждения')+': '+window.KazI18n.translate('Высокий')));
+    await stop.click();assert.equal(await stop.getAttribute('data-effort'),null);
   });
 });

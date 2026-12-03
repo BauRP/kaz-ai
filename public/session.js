@@ -231,6 +231,12 @@
     else viewport.scrollTop=viewport.scrollHeight;
   }
   function refreshRetryControls(){
+    const stop=$("#sessionStop");
+    if(stop){
+      const effort=abort&&REASONS[stop.dataset.effort];
+      if(effort){const label=uiText("Выбранный уровень рассуждения")+": "+uiText(effort.name);stop.setAttribute("aria-description",label);stop.title=label}
+      else{stop.removeAttribute("aria-description");stop.removeAttribute("data-effort");stop.removeAttribute("title")}
+    }
     const retry=$("#sessionRetry");
     if(retry){retry.disabled=Boolean(abort)||composerComposing;retry.title=abort?uiText("Дождитесь завершения текущего запроса."):""}
     for(const control of document.querySelectorAll('#chatMessages [data-session="retry-answer"]')){
@@ -333,6 +339,16 @@
       return false;
     }finally{link?.remove()}
   }
+  // Only adapt text-tool dialogs to a keyboard-reduced visual viewport, not
+  // to pinch zoom. Retain the agreed compact desktop geometry.
+  function updateTextHelperViewport(){
+    const overlay=$("#sessionOverlay"),viewport=window.visualViewport;
+    if(!overlay)return;
+    const active=!overlay.hidden&&overlay.dataset.dialog==="text-helper"&&viewport&&Math.abs(viewport.scale-1)<0.01&&viewport.height<window.innerHeight-40;
+    overlay.classList.toggle("is-keyboard-viewport",Boolean(active));
+    if(active){overlay.style.setProperty("--kaz-keyboard-top",Math.max(0,viewport.offsetTop)+"px");overlay.style.setProperty("--kaz-keyboard-height",Math.max(1,viewport.height)+"px")}
+    else{overlay.style.removeProperty("--kaz-keyboard-top");overlay.style.removeProperty("--kaz-keyboard-height")}
+  }
   function openDialog(title,paragraph="",build,kind=""){
     modalReturn=document.activeElement;
     const overlay=$("#sessionOverlay");const titleEl=$("#sessionTitle"),body=$("#sessionBody");
@@ -342,6 +358,7 @@
     if(paragraph)body.append(make("p","session-help",paragraph));
     if(build)build(body);
     overlay.hidden=false;
+    updateTextHelperViewport();
     const focus=Array.from(body.querySelectorAll("input,textarea,select,button"))
       .find(el=>!el.disabled&&!el.hidden&&el.getClientRects().length)||$("#sessionClose");
     focus.focus();
@@ -355,7 +372,7 @@
       if(area)instructionsEditorPosition={start:area.selectionStart,end:area.selectionEnd,direction:area.selectionDirection,top:area.scrollTop};
     }
     if(!overlay.hidden)saveDialogPosition();
-    overlay.hidden=true;delete overlay.dataset.dialog;refreshSessionDialog=()=>{};saveDialogPosition=()=>{};
+    overlay.hidden=true;delete overlay.dataset.dialog;updateTextHelperViewport();refreshSessionDialog=()=>{};saveDialogPosition=()=>{};
     $("#sessionBody").replaceChildren();
     $("#sessionTitle").textContent="";
     // Editing chats/projects rebuilds their buttons. Restore focus to the same
@@ -1330,7 +1347,12 @@
       document:/^(?:revise the document|edit the document|shorten the document|отредактируй документ|исправь документ|сократи документ|құжатты түзет|құжатты қысқарт)$/u,
       programming:/^(?:fix the code|correct the code|refactor the code|исправь код|оптимизируй код|перепиши код|кодты түзет|кодты оңтайландыр)$/u
     };
-    return Boolean(patterns[kind]?.test(q));
+    // Explicit tool-specific edit followed by a colon and actual instructions.
+  // Keep the original result and constraints, but never revive an abandoned tool.
+  const explicitPrefixes={"translation":["revise the translation","исправь перевод","аударманы түзет","revise a tradução","corrige la traducción","corrige la traduction","صحح الترجمة","修改译文","번역을 수정해","翻訳を修正して","korrigiere die übersetzung","correggi la traduzione","çeviriyi düzelt","popraw tłumaczenie","अनुवाद सुधारो","sửa bản dịch","perbaiki terjemahan"],"programming":["fix the code","исправь код","кодты түзет","corrija o código","corrige el código","corrige le code","صحح الكود","修正代码","코드를 수정해","コードを修正して","korrigiere den code","correggi il codice","kodu düzelt","popraw kod","कोड सुधारो","sửa mã","perbaiki kode"],"document":["revise the document","исправь документ","құжатты түзет","revise o documento","corrige el documento","corrige le document","صحح المستند","修改文档","문서를 수정해","文書を修正して","überarbeite das dokument","correggi il documento","belgeyi düzelt","popraw dokument","दस्तावेज़ सुधारो","sửa tài liệu","perbaiki dokumen"]};
+  const colon=q.search(/[:：]/u);
+  if(colon>0&&(explicitPrefixes[kind]||[]).includes(q.slice(0,colon).trim())&&/[\p{L}\p{N}\p{S}]/u.test(q.slice(colon+1)))return true;
+  return Boolean(patterns[kind]?.test(q));
   }
   function resolveHelperMode(messages){
     const latest=messages.at(-1)?.content||"";
@@ -1492,7 +1514,7 @@
     const controller=new AbortController();abort=controller;pending=chat.id;pendingReplaceId=replaceId;retryAnswerId=null;
     // Do not stop complex inference after an arbitrary 45 seconds.
     // The user retains the explicit Stop button.
-    const stop=$("#sessionStop");stop.hidden=false;$("#sendButton").disabled=true;
+    const stop=$("#sessionStop");stop.dataset.effort=effort;stop.hidden=false;$("#sendButton").disabled=true;
     refreshRetryControls();
     showStatus("Анализирую запрос…");
     // Retry hides its own button; focus the visible Stop control, not a hidden element.
@@ -2772,6 +2794,9 @@
     const title=make("h2","");title.id="sessionTitle";
     const body=make("div","session-dialog-body");body.id="sessionBody";
     dialog.append(close,title,body);overlay.append(dialog);document.body.append(overlay);
+    window.visualViewport?.addEventListener("resize",updateTextHelperViewport);
+    window.visualViewport?.addEventListener("scroll",updateTextHelperViewport);
+    window.addEventListener("resize",updateTextHelperViewport);
     const stop=button("Остановить","stop",null,"session-stop");
     stop.id="sessionStop";stop.hidden=true;
     $("#sendButton").parentElement.insertBefore(stop,$("#sendButton"));

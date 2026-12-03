@@ -4,11 +4,11 @@
 
 ## Общая готовность 25 направлений
 
-**94,72% → 94,98%**, прирост 🟩 +0,26 п.п.
+**94,98% → 95,22%**, прирост 🟩 +0,23 п.п.
 
 ## Готовность 6 незавершённых направлений
 
-**78,00% → 79,10%**, прирост 🟩 +1,10 п.п.
+**79,10% → 80,07%**, прирост 🟩 +0,97 п.п.
 
 ## Все 25 направлений: 6 в работе и 19 завершено
 
@@ -25,19 +25,19 @@
 | 10 | ![Остановить ответ](progress/completed-10-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
 | 13 | ![Оценка ответа](progress/completed-13-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
 | 15 | ![Обычный чат с GPT-OSS](progress/completed-15-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
-| 16 | Уровни рассуждения | 79,00% | 79,50% | 🟩 +0,50 п.п. |
-| 22 | Переводчик с ИИ | 71,10% | 71,90% | 🟩 +0,80 п.п. |
-| 23 | Программирование с ИИ | 73,20% | 74,60% | 🟩 +1,40 п.п. |
-| 24 | Подготовка документов | 70,20% | 71,50% | 🟩 +1,30 п.п. |
+| 16 | Уровни рассуждения | 79,50% | 80,00% | 🟩 +0,50 п.п. |
+| 22 | Переводчик с ИИ | 71,90% | 73,40% | 🟩 +1,50 п.п. |
+| 23 | Программирование с ИИ | 74,60% | 76,10% | 🟩 +1,50 п.п. |
+| 24 | Подготовка документов | 71,50% | 73,00% | 🟩 +1,50 п.п. |
 | 25 | ![Простой калькулятор](progress/completed-calculator-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
 | 40 | ![Личные инструкции](progress/completed-40-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
 | 41 | ![Временный чат](progress/completed-41-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
 | 42 | ![Светлая и тёмная тема](progress/completed-42-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
 | 43 | ![Язык интерфейса](progress/completed-43-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
-| 44 | Размер текста | 98,65% | 99,65% | 🟩 +1,00 п.п. |
+| 44 | Размер текста | 99,65% | 99,65% | 0,00 п.п. |
 | 45 | ![Экспорт истории](progress/completed-45-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
 | 47 | ![внутренности настроек](progress/completed-47-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
-| 48 | Расширение экрана | 75,85% | 77,45% | 🟩 +1,60 п.п. |
+| 48 | Расширение экрана | 77,45% | 78,25% | 🟩 +0,80 п.п. |
 | 49 | ![Интеграция GPT-OSS 120B](progress/completed-49-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | ![Готово](progress/completed-calculator-done.svg) |
 
 ## Прогресс по группам
@@ -45,9 +45,9 @@
 | Группа | В работе (до → после) | Было | Сейчас | Изменение |
 |---|---:|---:|---:|---:|
 | Чаты | 0 → 0 | 0,00% | 0,00% | 0,00 п.п. |
-| Интеллект | 4 → 4 | 73,38% | 74,38% | 🟩 +1,00 п.п. |
-| Настройки | 1 → 1 | 98,65% | 99,65% | 🟩 +1,00 п.п. |
-| Экран | 1 → 1 | 75,85% | 77,45% | 🟩 +1,60 п.п. |
+| Интеллект | 4 → 4 | 74,38% | 75,63% | 🟩 +1,25 п.п. |
+| Настройки | 1 → 1 | 99,65% | 99,65% | 0,00 п.п. |
+| Экран | 1 → 1 | 77,45% | 78,25% | 🟩 +0,80 п.п. |
 
 ## Завершено (отдельно от рабочих направлений)
 
@@ -77,6 +77,10 @@
 
 | 9 | ![Повторить ответ](progress/completed-9-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
 | 15 | ![Обычный чат с GPT-OSS](progress/completed-15-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+
+## 3 декабря 2026: уточнения текстовых инструментов и мобильная клавиатура
+
+- **03.12.2026 — произвольные уточнения текстовых инструментов, активный уровень ИИ и мобильная клавиатура.** main, исходный кодовый коммит `f7d0d6419eeb2ce85704799ff6ad699158599ba0`. [CI №1073](https://github.com/BauRP/kaz-ai/actions/runs/47064331616): 216/216 unit/API, 346/347 браузерных; lint/preview успешно, dry-run и HTTP пропущены. Единственная ошибка — прежний контракт компактной ширины перевода (tests/regression-browser.test.mjs:3252); расширение до 760px из прошлого пакета было лишним. Возвращена исходная ширина 460px для трёх текстовых инструментов; старый тест не ослаблен, новый тест проверяет компактную ширину, сохранение исходника и прокрутки. №16 — описание Stop привязано к уровню отправленного запроса, не меняется при выборе следующего уровня. №22/23/24 — явные уточнения вида «исправь перевод/код/документ: …» на 17 языках, клиент/Worker одинаковы, требуют полный предыдущий результат, не возобновляют старый инструмент после смены темы. №48 — адаптация текстовых диалогов к уменьшенной visualViewport при открытии клавиатуры без изменения масштаба или обычной геометрии. Добавлены быстрый контрактный тест и 2 браузерных сценария. Синтаксис, целевые проверки классификатора и синхронизация preview выполнены в доступном JS-стенде; полный CI нового пакета пока не подтверждён. №44 остаётся 99,65% до зелёного CI. Общая готовность 94,98% → 95,22%, средняя оставшихся 79,10% → 80,07%; 19 завершено, 6 в работе. Оценки инженерные. Следующее действие: подтвердить исправление в новом CI, закрыть №44 в согласованном объёме, продолжать пять направлений. Не менять модель, лимиты, хранилище, дизайн или арабскую геометрию, публикация и реальные вызовы модели не выполнялись. Недоступные ручные проверки исключены.
 
 ## 3 декабря 2026: расширенные текстовые редакторы и охват размера текста
 

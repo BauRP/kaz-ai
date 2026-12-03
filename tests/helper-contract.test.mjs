@@ -118,3 +118,23 @@ test('line breaks, contents and change explanations retain exact text tool conte
     }
   }
 });
+
+test('explicit tool-specific edits accept detailed instructions in all 17 languages without resurrecting an abandoned task',()=>{
+  const prefixes={"translation":["revise the translation","исправь перевод","аударманы түзет","revise a tradução","corrige la traducción","corrige la traduction","صحح الترجمة","修改译文","번역을 수정해","翻訳を修正して","korrigiere die übersetzung","correggi la traduzione","çeviriyi düzelt","popraw tłumaczenie","अनुवाद सुधारो","sửa bản dịch","perbaiki terjemahan"],"programming":["fix the code","исправь код","кодты түзет","corrija o código","corrige el código","corrige le code","صحح الكود","修正代码","코드를 수정해","コードを修正して","korrigiere den code","correggi il codice","kodu düzelt","popraw kod","कोड सुधारो","sửa mã","perbaiki kode"],"document":["revise the document","исправь документ","құжатты түзет","revise o documento","corrige el documento","corrige le document","صحح المستند","修改文档","문서를 수정해","文書を修正して","überarbeite das dokument","correggi il documento","belgeyi düzelt","popraw dokument","दस्तावेज़ सुधारो","sửa tài liệu","perbaiki dokumen"]};
+  const headers={translation:"Translate the following text into Kazakh. Preserve meaning, names, and formatting. Return only the translation.",programming:"Help with programming. Ask for missing details. Explain simply and format code clearly. Task:",document:"Draft the document text. Structure it. Use the description language unless specified otherwise. Leave placeholders for unknown details. Return only the document. Description:"};
+  for(const [file,end] of [['public/session.js','function buildRequestHistory(messages'],['src/index.js','function auditKind(input)']]){
+    const source=readFileSync(file,'utf8'),lib=new Function(source.slice(source.indexOf('function isProgrammingHelper(question)'),source.indexOf(end))+'\nreturn {isHelperRevision,missingHelperResult,resolveHelperMode};')();
+    for(const [kind,values] of Object.entries(prefixes))for(const prefix of values){
+      for(const separator of [':','：']){
+        const edit=prefix+separator+' Details 123',task={role:'user',content:headers[kind]+'\n\nOriginal source'},answer={role:'assistant',content:'Exact prior result'},revision={role:'user',content:edit};
+        assert.equal(lib.isHelperRevision(edit,kind),true);
+        assert.equal(lib.isHelperRevision(prefix+separator,kind),false);
+        assert.equal(lib.isHelperRevision(prefix+separator+' \u200b',kind),false);
+        for(const other of Object.keys(prefixes).filter(x=>x!==kind))assert.equal(lib.isHelperRevision(edit,other),false);
+        assert.equal(lib.missingHelperResult([task,revision]),true);
+        assert.equal(lib.resolveHelperMode([task,answer,revision]),kind);
+        assert.equal(lib.resolveHelperMode([task,answer,{role:'user',content:'Unrelated new topic'},answer,revision]),null);
+      }
+    }
+  }
+});

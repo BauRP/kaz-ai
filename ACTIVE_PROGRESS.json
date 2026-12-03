@@ -1,11 +1,11 @@
 {
   "scope": "25 directions total: 6 active and 19 completed. Same-scope before/after.",
-  "basis": "2026-12-03: CI 1072 passed 216 unit/API and 344 browser, build and HTTP. Wider text tool editors, exact code source and document layout, font and keyboard improvements pending new CI. Engineering estimates.",
+  "basis": "2026-12-03: CI 1073 passed 216 unit/API, 346/347 browser; compact width contract restored. Explicit detailed revisions for 17 locales, active effort and keyboard viewport improvements pending CI. Engineering estimates.",
   "branch": "main",
   "date": "2026-12-03",
-  "previous": 78,
-  "now": 79.1,
-  "delta": 1.0999999999999943,
+  "previous": 79.1,
+  "now": 80.06666666666666,
+  "delta": 0.9666666666666686,
   "groups": [
     {
       "name": "Чаты",
@@ -18,25 +18,25 @@
     {
       "name": "Интеллект",
       "count": 4,
-      "previous": 73.375,
-      "now": 74.375,
-      "delta": 1,
+      "previous": 74.375,
+      "now": 75.625,
+      "delta": 1.25,
       "previous_count": 4
     },
     {
       "name": "Настройки",
       "count": 1,
-      "previous": 98.65,
+      "previous": 99.65,
       "now": 99.65,
-      "delta": 1,
+      "delta": 0,
       "previous_count": 1
     },
     {
       "name": "Экран",
       "count": 1,
-      "previous": 75.85,
-      "now": 77.45,
-      "delta": 1.6000000000000085,
+      "previous": 77.45,
+      "now": 78.25,
+      "delta": 0.7999999999999972,
       "previous_count": 1
     }
   ],
@@ -45,60 +45,60 @@
       "id": 16,
       "name": "Уровни рассуждения",
       "group": "Интеллект",
-      "previous": 79,
-      "now": 79.5,
+      "previous": 79.5,
+      "now": 80,
       "delta": 0.5,
-      "summary": "Фокус клавиатуры прокручивает выбранный пункт в видимую область короткого меню.",
+      "summary": "Кнопка остановки сообщает уровень именно выполняемого запроса, независимо от смены настройки и языка.",
       "status": "in_progress"
     },
     {
       "id": 22,
       "name": "Переводчик с ИИ",
       "group": "Интеллект",
-      "previous": 71.1,
-      "now": 71.9,
-      "delta": 0.8000000000000114,
-      "summary": "Широкая рабочая область и восстановление позиции текста после закрытия, дополнительные форматы локального источника.",
+      "previous": 71.9,
+      "now": 73.4,
+      "delta": 1.5,
+      "summary": "Явное уточнение перевода с произвольными инструкциями на 17 языках, сохранение исходника и предыдущего результата.",
       "status": "in_progress"
     },
     {
       "id": 23,
       "name": "Программирование с ИИ",
       "group": "Интеллект",
-      "previous": 73.2,
-      "now": 74.6,
-      "delta": 1.3999999999999915,
-      "summary": "Редактор без автокоррекции и переноса длинных строк, горизонтальная позиция и безопасные расширения скачивания.",
+      "previous": 74.6,
+      "now": 76.1,
+      "delta": 1.5,
+      "summary": "Явное исправление кода с произвольными инструкциями на 17 языках, сохранение полного предыдущего результата.",
       "status": "in_progress"
     },
     {
       "id": 24,
       "name": "Подготовка документов",
       "group": "Интеллект",
-      "previous": 70.2,
-      "now": 71.5,
-      "delta": 1.2999999999999972,
-      "summary": "Широкий редактор; документ сохраняет дополнительные пустые строки и значимые конечные символы.",
+      "previous": 71.5,
+      "now": 73,
+      "delta": 1.5,
+      "summary": "Явная правка документа с произвольными инструкциями на 17 языках и сохранение контекста.",
       "status": "in_progress"
     },
     {
       "id": 44,
       "name": "Размер текста",
       "group": "Настройки",
-      "previous": 98.65,
+      "previous": 99.65,
       "now": 99.65,
-      "delta": 1,
-      "summary": "Масштабирование текста карточек, статусов, подписей и калькулятора; управление выбором размера клавиатурой.",
+      "delta": 0,
+      "summary": "Критерии предыдущего пакета реализованы; ожидается успешный CI после исправления ширины диалога.",
       "status": "in_progress"
     },
     {
       "id": 48,
       "name": "Расширение экрана",
       "group": "Экран",
-      "previous": 75.85,
-      "now": 77.45,
-      "delta": 1.6000000000000085,
-      "summary": "Адаптивные широкие текстовые диалоги, прокрутка меню и длинных строк кода.",
+      "previous": 77.45,
+      "now": 78.25,
+      "delta": 0.7999999999999972,
+      "summary": "Восстановлена согласованная ширина диалогов; адаптация к уменьшенной видимой области при мобильной клавиатуре.",
       "status": "in_progress"
     }
   ],
@@ -408,11 +408,11 @@
       }
     }
   ],
-  "overall_previous": 94.72,
-  "overall_now": 94.984,
-  "overall_delta": 0.2639999999999958,
+  "overall_previous": 94.984,
+  "overall_now": 95.21600000000001,
+  "overall_delta": 0.23200000000001353,
   "previous_incomplete_count": 6,
-  "previous_scope_overall": 94.72,
+  "previous_scope_overall": 94.984,
   "total_count": 25,
   "added_ids": []
 }

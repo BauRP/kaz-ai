@@ -5699,6 +5699,24 @@
   dictionary["Нет доступа к микрофону."]={"en":"Microphone access denied.","kk":"Микрофонға қолжетімсіз."};
   dictionary["Не удалось записать аудио."]={"en":"Could not record audio.","kk":"Аудионы жазу мүмкін болмады."};
   dictionary["Выберите локальный голос и текст до 12000 символов."]={"en":"Select a local voice and text up to 12,000 characters.","kk":"Жергілікті дауыс пен 12 000 таңбаға дейінгі мәтінді таңдаңыз."};
+  dictionary["Здесь находятся изображения, сохранённые в переписках этой вкладки. Скачивание не запускает генерацию."]={"en":"Images saved in chats in this tab. Downloading does not start generation.","kk":"Осы қойындыдағы чаттарда сақталған суреттер. Жүктеу генерацияны бастамайды."};
+  dictionary["Поиск изображений"]={"en":"Search images","kk":"Суреттерді іздеу"};
+  dictionary["Изображения не найдены."]={"en":"No images found.","kk":"Суреттер табылмады."};
+  dictionary["Нет сохранённых изображений. Сначала создайте изображение и сохраните его в переписке."]={"en":"No saved images. Generate an image and save it to a chat first.","kk":"Сақталған суреттер жоқ. Алдымен сурет жасап, чатқа сақтаңыз."};
+  dictionary["Выберите видео до 25 МБ и 120 секунд. Шесть кадров извлекаются локально. Только после подтверждения они отправляются Gemma 4; звук и промежуточные события не анализируются."]={"en":"Choose a video up to 25 MB and 120 seconds. Six frames are extracted locally and sent to Gemma 4 only after confirmation. Audio and unsampled events are not analyzed.","kk":"25 МБ және 120 секундқа дейінгі видео таңдаңыз. Алты кадр жергілікті алынады, тек растаудан кейін Gemma 4 жүйесіне жіберіледі. Дыбыс пен аралық оқиғалар талданбайды."};
+  dictionary["Выберите MP4, WebM или MOV до 25 МБ."]={"en":"Choose MP4, WebM or MOV up to 25 MB.","kk":"25 МБ дейінгі MP4, WebM немесе MOV таңдаңыз."};
+  dictionary["Не удалось прочитать видео в этом браузере."]={"en":"Cannot read this video in this browser.","kk":"Бұл браузерде видео оқылмады."};
+  dictionary["Видео не успело загрузиться."]={"en":"Video loading timed out.","kk":"Видео жүктеліп үлгермеді."};
+  dictionary["Видео: до 120 секунд и 4096 × 4096."]={"en":"Video: up to 120 seconds and 4096 × 4096.","kk":"Видео: 120 секунд және 4096 × 4096 дейін."};
+  dictionary["Извлечение кадров недоступно."]={"en":"Frame extraction unavailable.","kk":"Кадрларды алу қолжетімсіз."};
+  dictionary["Не удалось подготовить кадры видео."]={"en":"Could not prepare video frames.","kk":"Видео кадрларын дайындау мүмкін болмады."};
+  dictionary["Вопрос по видео"]={"en":"Question about the video","kk":"Видео туралы сұрақ"};
+  dictionary["Извлекаю кадры видео..."]={"en":"Extracting video frames...","kk":"Видео кадрлары алынуда..."};
+  dictionary["Кадры видео"]={"en":"Video frames","kk":"Видео кадрлары"};
+  dictionary["Кадры готовы. Проверьте их перед отправкой."]={"en":"Frames ready. Review before sending.","kk":"Кадрлар дайын. Жібермес бұрын тексеріңіз."};
+  dictionary["Сначала подготовьте кадры видео."]={"en":"Prepare video frames first.","kk":"Алдымен видео кадрларын дайындаңыз."};
+  dictionary["Анализ выборочных кадров получен."]={"en":"Sampled-frame analysis received.","kk":"Таңдалған кадрлар талдауы алынды."};
+  dictionary["Экспорт документа"]={"en":"Export document","kk":"Құжатты экспорттау"};
   const selectors=[
     ".primary-nav", ".sidebar-header", ".new-chat-button",".sidebar-footer",".sidebar-recent-header",
     "#view-about",

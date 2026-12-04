@@ -4089,3 +4089,75 @@ test("voice conversation uses explicit Whisper and GPT-OSS turns, local speech a
     assert.equal(await page.locator("#voiceHistory .voice-turn").count(),0);
   });
 });
+
+
+test("download tool lists existing saved images and never generates a new one",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),png=readFileSync(resolve("public/favicon.png"));let calls=0;
+    await page.route("https://kaz-ai.test/**",async route=>{
+      if(new URL(route.request().url()).pathname==="/api/media"){calls++;return route.fulfill({json:{kind:"image",mime:"image/png",image:png.toString("base64")}})}
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-31"]').click();
+    assert.equal(await page.locator("#imageDownloadList .image-download-card").count(),0);assert.equal(calls,0);
+    await page.locator("#modalOverlay .modal-ok").click();
+    await page.locator('[data-feature="tool-29"]').click();
+    await page.locator("#mediaTool textarea").first().fill("Blue forest");await page.locator("#mediaRun").click();
+    await page.locator("#mediaKeep").waitFor({state:"visible"});await page.locator("#mediaKeep").click();
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-31"]').click();
+    assert.equal(await page.locator("#imageDownloadList .image-download-card").count(),1);
+    await page.locator("#imageDownloadSearch").fill("missing");assert.equal(await page.locator("#imageDownloadList .image-download-card").count(),0);
+    await page.locator("#imageDownloadSearch").fill("forest");
+    const [saved]=await Promise.all([page.waitForEvent("download"),page.locator("#imageDownloadList button").click()]);
+    assert.deepEqual(readFileSync(await saved.path()),png);assert.equal(calls,1);
+  });
+});
+test("video analysis sends only explicitly approved sampled frames to photo adapter",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8");const calls=[];
+    await page.route("https://kaz-ai.test/**",async route=>{
+      if(new URL(route.request().url()).pathname==="/api/media"){calls.push(route.request().postDataJSON());return route.fulfill({json:{kind:"photo",text:"Sampled frame result"}})}
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");
+    // Deterministic video decoder fixture; canvas JPEG encoding is real.
+    await page.evaluate(()=>{
+      const create=document.createElement.bind(document),draw=CanvasRenderingContext2D.prototype.drawImage;
+      document.createElement=function(tag,...args){
+        const node=create(tag,...args);
+        if(String(tag).toLowerCase()==="video"){
+          let time=0,src="";
+          Object.defineProperties(node,{duration:{get:()=>12},videoWidth:{get:()=>640},videoHeight:{get:()=>360},readyState:{get:()=>2},seeking:{get:()=>false},src:{get:()=>src,set:v=>src=v},currentTime:{get:()=>time,set:v=>{time=v;queueMicrotask(()=>node.dispatchEvent(new Event("seeked")))}}});
+          node.load=()=>{};node.pause=()=>{};node.dataset.fixtureVideo="true";
+        }
+        return node;
+      };
+      CanvasRenderingContext2D.prototype.drawImage=function(source,...args){
+        if(source?.dataset?.fixtureVideo){const [x,y,w,h]=args;this.fillStyle="#426688";this.fillRect(x,y,w,h);return}
+        return draw.call(this,source,...args);
+      };
+    });
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-36"]').click();
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"test.mp4",mimeType:"video/mp4",buffer:Buffer.from("fixture")});
+    await page.locator("#mediaPhotoPreview").waitFor({state:"visible"});
+    assert.equal(calls.length,0);
+    await page.locator("#mediaTool textarea").first().fill("What is visible?");
+    await page.locator("#mediaRun").click();await page.locator("#mediaKeep").waitFor({state:"visible"});
+    assert.equal(calls.length,1);assert.equal(calls[0].kind,"photo");assert.match(calls[0].prompt,/1\.00 s, 3\.00 s, 5\.00 s, 7\.00 s, 9\.00 s, 11\.00 s/);
+    assert.equal(Buffer.from(calls[0].data,"base64").readUInt16BE(0),0xffd8);
+    assert.equal(await page.locator("#mediaResult").inputValue(),"Sampled frame result");
+  });
+});
+test("side editor exports its edited content without overwriting its draft",async()=>{
+  await withDesignPreview(async page=>{
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-38"]').click();
+    await page.locator("#chatEditorText").fill("Edited document");
+    await page.locator("#chatEditorExport").click();assert.equal(await page.locator("#officeText").inputValue(),"Edited document");
+    await page.locator("#officeFormat").selectOption("DOCX");
+    const [doc]=await Promise.all([page.waitForEvent("download"),page.locator("#officeDownload").click()]);
+    assert.ok(readFileSync(await doc.path()).includes(Buffer.from("Edited document")));
+    await page.locator("#modalOverlay .modal-ok").click();assert.equal(await page.locator("#chatEditorText").inputValue(),"Edited document");
+    assert.equal(await page.locator("#messageInput").inputValue(),"");
+  });
+});

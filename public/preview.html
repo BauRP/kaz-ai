@@ -1109,6 +1109,15 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .chat-media-card h3,.chat-media-results h2,.chat-media-card p{margin:0;overflow-wrap:anywhere}
 .chat-media-content{white-space:pre-wrap;unicode-bidi:plaintext}
 
+.main-content.editor-open{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,36%);align-items:start;gap:0}
+.main-content.editor-open>.view:not([hidden]){grid-column:1;grid-row:1;min-width:0}
+.chat-side-editor{grid-column:2;grid-row:1;position:sticky;top:0;display:flex;flex-direction:column;gap:12px;min-width:0;max-height:calc(100dvh - 200px);overflow:auto;overscroll-behavior:contain;background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:12px 12px 12px 0;padding:14px;z-index:4}
+.chat-editor-header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chat-editor-header h2{font-size:16px;line-height:1.3;margin:0}
+.chat-editor-hint,.chat-side-editor .media-status{color:var(--muted);font-size:12px;line-height:1.5;margin:0;overflow-wrap:anywhere}
+.chat-side-editor textarea{min-height:180px;max-height:55vh;line-height:1.5;white-space:pre-wrap}
+@media(max-width:900px){.main-content.editor-open{display:block}.main-content.editor-open>.view:not([hidden]){min-height:0}.chat-side-editor{position:relative;max-height:none;margin:12px;}.chat-side-editor textarea{min-height:220px}}
+
 </style>
   
   
@@ -2347,6 +2356,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     return el;
   };
   const threads=[];
+  const editorDrafts=new WeakMap();
+  let welcomeEditor=null,editorOpen=null;
   const mediaResults=new WeakMap(); // Only explicitly saved results, scoped to one in-memory chat.
   const projects=[];
   const drafts=new Map();
@@ -2470,6 +2481,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     if(index<0)return false;
     forgetExpandedPrompts(chat);
     mediaResults.delete(chat);
+    editorDrafts.delete(chat);
+    if(editorOpen?.chat===chat)closeSideEditor();
     helperDrafts.delete(chat);retryStates.delete(chat);readingPositions.delete(chat);clearIncomplete(chat);
     drafts.delete(chat.id);rejectedComposerDrafts.delete(chat.id);
     for(const message of chat.messages)messageSearchCache.delete(message);
@@ -2498,6 +2511,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const input=$("#messageInput");
     if(current!==next){
       if(mediaCleanup)closeModal();
+      closeSideEditor();
       if(input){
         if(current&&threads.some(thread=>thread.id===current)){
           if(input.value)drafts.set(current,input.value);else drafts.delete(current);
@@ -2837,7 +2851,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     // Reopening the same empty welcome composer is not a new conversation.
     // Keep unsent tool drafts there, but never carry them across privacy modes.
     const sameWelcome=!previous&&!allowDiscard&&!privacyChanged&&Boolean($("#sessionTemporary")?.checked)===temporary;
-    welcomeDraft="";rejectedComposerDrafts.delete(null);if(!sameWelcome)welcomeHelperDrafts.clear();
+    closeSideEditor();
+    welcomeDraft="";rejectedComposerDrafts.delete(null);if(!sameWelcome){welcomeHelperDrafts.clear();welcomeEditor=null;}
     current=null;
     state.chat=[];state.draftTitle="Новый чат";
     $("#messageInput").value="";
@@ -2858,6 +2873,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const chat={id:nextId(),title,
       messages:[],pinned:false,projectId:null,temporary};
     if(initialHelpers.size)helperDrafts.set(chat,initialHelpers);
+    if(welcomeEditor&&welcomeEditor.privacy===temporary)editorDrafts.set(chat,welcomeEditor);
+    welcomeEditor=null;
     touchChat(chat);threads.unshift(chat);displayThread(chat);
     return chat;
   }
@@ -3354,7 +3371,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           event.preventDefault();(event.key==="Home"?up:event.key==="End"?down:control===up?down:up).focus({preventScroll:true});
         });
         const copy=button(uiText("Скопировать текст"),"copy-answer",message.id);
-        actions.append(copy,button(uiText("Скачать ответ"),"download-answer",message.id),button(uiText("Озвучить ответ"),"speak-answer",message.id));
+        actions.append(copy,button(uiText("Скачать ответ"),"download-answer",message.id),button(uiText("Озвучить ответ"),"speak-answer",message.id),button(uiText("Открыть в редакторе"),"edit-side-answer",message.id));
         const retry=button(uiText("Повторить ответ"),"retry-answer",message.id);
         // Keep the existing control but clearly disable actions that cannot run.
         // Older answers cannot be regenerated without discarding later turns.
@@ -4612,7 +4629,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       for(const c of threads)if(c.projectId===project.id)c.projectId=null;
       renderSessionProjects();renderHistory();
     });return}
-    if(["download-answer","copy-answer","rate-up","rate-down","retry-answer","refine-tool-answer","speak-answer"].includes(action)&&details.trigger){
+    if(["download-answer","copy-answer","rate-up","rate-down","retry-answer","refine-tool-answer","speak-answer","edit-side-answer"].includes(action)&&details.trigger){
       if(state.screen!=="chat"||!details.trigger.isConnected||details.trigger.hidden||details.trigger.disabled||!details.trigger.getClientRects().length||!$("#chatMessages").contains(details.trigger)||details.trigger.dataset.id!==id)return;
     }
     if(action==="refine-tool-answer"){
@@ -4630,6 +4647,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         input.focus();return;
       }
       input.value=prefix+" ";resizeInput();input.focus();input.setSelectionRange(input.value.length,input.value.length);
+      return;
+    }
+    if(action==="edit-side-answer"){
+      const message=selected()?.messages.find(m=>m.id===id&&m.role==="assistant"&&!m.localGreeting);
+      if(state.screen==="chat"&&message)openSideEditor(message);
       return;
     }
     if(action==="speak-answer"){
@@ -5575,27 +5597,101 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       return '"'+safe.replace(/"/g,'""')+'"'
     }).join(",")).join("\r\n");
   }
+
+  // Local, downloadable PDF 1.4. Raster pages preserve Unicode using installed
+  // fonts, without depending on a remote font, conversion service or printer.
+  // Text in this initial format is visual, not searchable/selectable.
+  async function makeLocalPDF(text,signal){
+    const canvas=document.createElement("canvas");canvas.width=1190;canvas.height=1684;
+    const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("Создание PDF недоступно.");
+    const margin=100,width=990,step=43,rowsPerPage=34,maxPages=40;
+    ctx.font='28px Arial, "Segoe UI", sans-serif';ctx.textBaseline="top";
+    const rows=[];
+    const add=line=>{rows.push(line);if(rows.length>rowsPerPage*maxPages)throw Error("PDF ограничен 40 страницами. Разделите документ.")};
+    // Wrap at whitespace when possible; split long runs by graphemes so an
+    // emoji or combined character is not separated by a page boundary.
+    for(const paragraph of text.replace(/\r\n?/g,"\n").replace(/\t/g,"    ").split("\n")){
+      let line="";
+      for(const token of paragraph.match(/\s+|\S+/gu)||[]){
+        if(ctx.measureText(line+token).width<=width){line+=token;continue}
+        if(line){add(line);line=""}
+        if(ctx.measureText(token).width<=width){line=token;continue}
+        const units=typeof Intl.Segmenter==="function"?Array.from(new Intl.Segmenter(undefined,{granularity:"grapheme"}).segment(token),x=>x.segment):Array.from(token);
+        for(const unit of units){
+          if(line&&ctx.measureText(line+unit).width>width){add(line);line=""}
+          if(ctx.measureText(unit).width>width)throw Error("Строка слишком широкая для PDF.");
+          line+=unit;
+        }
+      }
+      add(line);
+    }
+    const pages=[];
+    try{
+      for(let i=0;i<rows.length;i+=rowsPerPage){
+        if(signal.aborted)throw Error("Запрос отменён.");
+        ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.fillStyle="#172033";ctx.font='28px Arial, "Segoe UI", sans-serif';ctx.textBaseline="top";
+        for(const [j,line] of rows.slice(i,i+rowsPerPage).entries()){
+          ctx.direction=/^[\s\p{P}\p{N}]*[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(line)?"rtl":"ltr";
+          ctx.textAlign=ctx.direction==="rtl"?"right":"left";
+          ctx.fillText(line,ctx.direction==="rtl"?canvas.width-margin:margin,margin+j*step);
+        }
+        ctx.direction="ltr";ctx.textAlign="center";ctx.font="20px Arial, sans-serif";
+        ctx.fillText(String(pages.length+1),canvas.width/2,canvas.height-70);
+        const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.92));
+        if(!blob||signal.aborted)throw Error("Создание PDF прервано.");
+        const bytes=new Uint8Array(await blob.arrayBuffer());
+        if(bytes[0]!==255||bytes[1]!==216||bytes.at(-2)!==255||bytes.at(-1)!==217)throw Error("Не удалось создать страницу PDF.");
+        pages.push(bytes);
+        if(pages.reduce((n,p)=>n+p.length,0)>20*1024*1024)throw Error("PDF превышает 20 МБ. Разделите документ.");
+      }
+    }finally{canvas.width=canvas.height=1}
+    if(signal.aborted)throw Error("Запрос отменён.");
+    const chunks=[],offsets=[0];let length=0;
+    const push=value=>{const b=typeof value==="string"?officeUTF8.encode(value):value;chunks.push(b);length+=b.length};
+    const obj=(id,parts)=>{offsets[id]=length;push(id+" 0 obj\n");for(const part of parts)push(part);push("\nendobj\n")};
+    push("%PDF-1.4\n");push(new Uint8Array([37,226,227,207,211,10]));
+    obj(1,["<< /Type /Catalog /Pages 2 0 R >>"]);
+    obj(2,["<< /Type /Pages /Count "+pages.length+" /Kids ["+pages.map((_,i)=>(3+i*3)+" 0 R").join(" ")+"] >>"]);
+    for(const [i,bytes] of pages.entries()){
+      const p=3+i*3,im=p+1,content=p+2,commands="q\n595 0 0 842 0 0 cm\n/Im0 Do\nQ\n";
+      obj(p,["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 "+im+" 0 R >> >> /Contents "+content+" 0 R >>"]);
+      obj(im,["<< /Type /XObject /Subtype /Image /Width 1190 /Height 1684 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+bytes.length+" >>\nstream\n",bytes,"\nendstream"]);
+      obj(content,["<< /Length "+officeUTF8.encode(commands).length+" >>\nstream\n",commands,"endstream"]);
+    }
+    const xref=length,count=offsets.length;
+    push("xref\n0 "+count+"\n0000000000 65535 f \n");
+    for(let i=1;i<count;i++)push(String(offsets[i]).padStart(10,"0")+" 00000 n \n");
+    push("trailer\n<< /Size "+count+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n");
+    return chunks;
+  }
+
   function openExportTool(){
     if(mediaCleanup){const clean=mediaCleanup;mediaCleanup=null;clean()}
-    featureModal("Создание файлов","Подготовьте текст для TXT или Word. Для Excel и CSV разделяйте столбцы табуляцией, строки переносом. PDF пока не поддерживается.");
+    featureModal("Создание файлов","Подготовьте текст для TXT, Word или PDF. Для Excel и CSV разделяйте столбцы табуляцией, строки переносом. PDF сохраняется как изображение страниц без выделяемого текста.");
     const modal=$("#modalOverlay .feature-modal"),eyebrow=modal.querySelector(".eyebrow");eyebrow.textContent="Kaz AI";
     const panel=make("div","media-tool");panel.id="officeExport";
     const input=make("textarea","media-field");input.rows=8;input.dir="auto";input.id="officeText";input.setAttribute("aria-label","Текст документа");
     input.value=[...(selected()?.messages||[])].reverse().find(m=>m.role==="assistant"&&!m.localGreeting)?.content||"";
     const formats=make("select","media-field");formats.id="officeFormat";formats.setAttribute("aria-label","Формат файла");
-    for(const name of ["TXT","DOCX","XLSX","CSV"]){const opt=make("option","",name);opt.value=name;formats.append(opt)}
+    for(const name of ["TXT","DOCX","XLSX","CSV","PDF"]){const opt=make("option","",name);opt.value=name;formats.append(opt)}
     const action=make("button","session-button","Скачать");action.type="button";action.id="officeDownload";
     const status=make("p","media-status");status.setAttribute("role","status");
     panel.append(input,formats,action,status);modal.insertBefore(panel,modal.querySelector(".modal-ok"));
-    mediaCleanup=()=>{input.value="";panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
-    action.addEventListener("click",()=>{
+    let alive=true,exportController=null;
+    mediaCleanup=()=>{alive=false;exportController?.abort();input.value="";panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
+    action.addEventListener("click",async()=>{
+      if(!alive||exportController)return;
       const value=input.value;if(!value.trim()||value.length>100000){status.textContent="Требуется непустой текст до 100000 символов.";return}
+      const controller=new AbortController();exportController=controller;action.disabled=true;input.disabled=true;formats.disabled=true;
       try{
         const format=formats.value;
-        const body=format==="DOCX"?makeWord(value):format==="XLSX"?makeExcel(sheetRows(value)):format==="CSV"?makeCSV(sheetRows(value)):value;
-        const mime=format==="DOCX"?officeMime+"wordprocessingml.document":format==="XLSX"?officeMime+"spreadsheetml.sheet":format==="CSV"?"text/csv;charset=utf-8":"text/plain;charset=utf-8";
+        const body=format==="PDF"?await makeLocalPDF(value,controller.signal):format==="DOCX"?makeWord(value):format==="XLSX"?makeExcel(sheetRows(value)):format==="CSV"?makeCSV(sheetRows(value)):value;
+        if(!alive||controller.signal.aborted)return;
+        const mime=format==="PDF"?"application/pdf":format==="DOCX"?officeMime+"wordprocessingml.document":format==="XLSX"?officeMime+"spreadsheetml.sheet":format==="CSV"?"text/csv;charset=utf-8":"text/plain;charset=utf-8";
         if(download("Kaz-AI."+format.toLowerCase(),body,mime))status.textContent="Файл подготовлен.";
-      }catch(error){status.textContent=error?.message||"Не удалось подготовить файл."}
+      }catch(error){if(alive)status.textContent=error?.message||"Не удалось подготовить файл."}
+      finally{if(alive){exportController=null;action.disabled=false;input.disabled=false;formats.disabled=false}}
     });
   }
   function openSpeechTool(sourceText){
@@ -5638,6 +5734,77 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   }
 
 
+
+  function closeSideEditor(){
+    if(!editorOpen)return;
+    const open=editorOpen;editorOpen=null;
+    open.panel.remove();$("#mainContent")?.classList.remove("editor-open");
+  }
+  function editorDraft(chat,privacy){
+    if(chat)return editorDrafts.get(chat);
+    return welcomeEditor?.privacy===privacy?welcomeEditor:null;
+  }
+  function editorSet(chat,record){
+    if(chat)editorDrafts.set(chat,record);else welcomeEditor=record;
+  }
+  function appendResultText(value){
+    if(composerComposing||!["chat","welcome"].includes(state.screen))return false;
+    const input=$("#messageInput"),before=input.value;
+    const next=before+(before?"\n\n":"")+value;
+    if(!value.trim()||next.length>8000||!latestFits(next)||rejectedComposerDrafts.has(current)){
+      notify(uiText("Текст не помещается в сообщение. Сократите результат."));return false;
+    }
+    input.value=next;input.dispatchEvent(new Event("input",{bubbles:true}));input.focus();return true;
+  }
+  function openSideEditor(source){
+    const chat=selected(),privacy=Boolean($("#sessionTemporary")?.checked);
+    if(!["chat","welcome"].includes(state.screen))showScreen(chat?"chat":"welcome");
+    closeSideEditor();
+    let record=editorDraft(chat,privacy);
+    if(!record){
+      // Large answers must not be silently truncated by the editor.
+      if(source?.content.length>100000){notify(uiText("Текст редактора ограничен 100000 символами."));return}
+      record={text:source?.content||"",sourceId:source?.id||null,privacy};
+      editorSet(chat,record);
+    }
+    const panel=make("aside","chat-side-editor");panel.id="chatSideEditor";
+    panel.setAttribute("role","region");panel.setAttribute("aria-label",uiText("Редактор рядом с чатом"));
+    const header=make("div","chat-editor-header"),heading=make("h2","",uiText("Редактор рядом с чатом"));
+    const close=make("button","session-button",uiText("Закрыть"));close.type="button";close.id="chatEditorClose";
+    header.append(heading,close);
+    const text=make("textarea","media-field");text.id="chatEditorText";text.dir="auto";text.rows=16;text.maxLength=100000;
+    text.setAttribute("aria-label",uiText("Текст редактора"));text.value=record.text;
+    const controls=make("div","session-message-actions"),apply=make("button","session-button",uiText("Вставить в сообщение")),save=make("button","session-button",uiText("Скачать"));
+    apply.type=save.type="button";apply.id="chatEditorApply";save.id="chatEditorDownload";
+    const status=make("p","media-status");status.id="chatEditorStatus";status.setAttribute("role","status");
+    const hint=make("p","chat-editor-hint",uiText("Черновик хранится только в этой вкладке. Исходный ответ не изменяется."));
+    const valid=()=>editorOpen?.panel===panel&&selected()===chat&&Boolean($("#sessionTemporary")?.checked)===privacy&&["chat","welcome"].includes(state.screen);
+    const sync=()=>{
+      if(!valid())return false;
+      if(text.value.length>100000){text.value=record.text;status.textContent=uiText("Текст редактора ограничен 100000 символами.");return false}
+      const others=threads.reduce((n,c)=>n+(c===chat?0:editorDrafts.get(c)?.text.length||0),0)+(chat?(welcomeEditor?.text.length||0):0);
+      if(others+text.value.length>500000){text.value=record.text;status.textContent=uiText("Лимит черновиков редактора в этой вкладке.");return false}
+      record.text=text.value;return true;
+    };
+    text.addEventListener("input",sync);
+    apply.addEventListener("click",()=>{if(valid()&&sync()&&appendResultText(record.text))status.textContent=uiText("Текст добавлен в черновик сообщения.")});
+    save.addEventListener("click",()=>{if(valid()&&sync()&&record.text.trim())download("Kaz-AI-editor.txt",record.text,"text/plain;charset=utf-8")});
+    close.addEventListener("click",()=>{if(valid()){sync();closeSideEditor();$("#messageInput").focus()}});
+    controls.append(apply,save);
+    if(source&&record.sourceId!==source.id){
+      const load=make("button","session-button",uiText("Заменить черновик выбранным ответом"));load.type="button";load.id="chatEditorLoad";
+      load.addEventListener("click",()=>{
+        if(!valid()||source.content.length>100000||!chat?.messages.includes(source))return;
+        const before=record.text;text.value=source.content;
+        if(sync()){record.sourceId=source.id;load.remove();status.textContent=uiText("Ответ загружен в редактор.")}else text.value=before;
+      });
+      controls.append(load);
+    }
+    panel.append(header,hint,text,controls,status);$("#mainContent").append(panel);
+    editorOpen={chat,panel,privacy};$("#mainContent").classList.add("editor-open");
+    text.focus();if(window.innerWidth<=900)panel.scrollIntoView({block:"start"});
+  }
+
   function renderMediaResults(chat){
     const transcript=$("#chatMessages");
     let panel=$("#chatMediaResults");
@@ -5662,6 +5829,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           const bytes=Uint8Array.from(atob(entry.image.data),c=>c.charCodeAt(0));
           download("kaz-ai-image."+(entry.image.mime==="image/png"?"png":"jpg"),bytes,entry.image.mime);
         });controls.append(save);
+      }
+      if(entry.text){
+        const use=make("button","session-button",uiText("Вставить в сообщение"));use.type="button";use.dataset.mediaUse="true";
+        use.addEventListener("click",()=>{if(valid())appendResultText(entry.text)});
+        controls.append(use);
       }
       const remove=make("button","session-button",uiText("Удалить результат"));remove.type="button";
       remove.addEventListener("click",()=>{
@@ -5828,6 +6000,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     if(mediaKind){openMediaTool(mediaKind);return}
     if(key==="tool-37"){openExportTool();return}
     if(key==="tool-33"){openSpeechTool();return}
+    if(key==="tool-38"){openSideEditor();return}
     if(key.startsWith("tool-")){
       const number=Number(key.slice(5)),chat=selected();
       if(number===1){sessionNewChat();return}
@@ -5924,6 +6097,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const viewport=$("#mainContent");
     if(state.screen==="history"||state.screen==="projects")listPositions.set(state.screen,viewport.scrollTop);
     if(mediaCleanup&&name!==state.screen)closeModal();
+    if(!["chat","welcome"].includes(name)||name!==state.screen&&editorOpen)closeSideEditor();
     baseShowScreen(name);
     updateComposerViewport();
     // The composer may have been measured while hidden in settings/tools.
@@ -5969,11 +6143,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       control.textContent=uiText("Повторить ответ");
     }
     refreshRetryControls();
-    for(const [action,label] of [["copy-answer","Скопировать текст"],["download-answer","Скачать ответ"],["speak-answer","Озвучить ответ"],["refine-tool-answer","Уточнить результат"]])
+    for(const [action,label] of [["copy-answer","Скопировать текст"],["download-answer","Скачать ответ"],["speak-answer","Озвучить ответ"],["edit-side-answer","Открыть в редакторе"],["refine-tool-answer","Уточнить результат"]])
       for(const control of document.querySelectorAll('#chatMessages [data-session="'+action+'"]'))control.textContent=uiText(label);
     for(const level of document.querySelectorAll("#chatMessages .session-answer-effort")){
       const reason=REASONS[level.dataset.effort];if(reason)level.textContent=uiText("Выбранный уровень рассуждения")+": "+uiText(reason.name);
     }
+    const editor=editorOpen?.panel;
+    if(editor){editor.setAttribute("aria-label",uiText("Редактор рядом с чатом"));editor.querySelector("h2").textContent=uiText("Редактор рядом с чатом");editor.querySelector("#chatEditorClose").textContent=uiText("Закрыть");editor.querySelector("#chatEditorApply").textContent=uiText("Вставить в сообщение");editor.querySelector("#chatEditorDownload").textContent=uiText("Скачать");editor.querySelector("#chatEditorText").setAttribute("aria-label",uiText("Текст редактора"));editor.querySelector(".chat-editor-hint").textContent=uiText("Черновик хранится только в этой вкладке. Исходный ответ не изменяется.");const load=editor.querySelector("#chatEditorLoad");if(load)load.textContent=uiText("Заменить черновик выбранным ответом")}
+    renderMediaResults(selected());
     refreshIncompleteNotice(incompleteBubble);
     // Existing long prompts retain their expansion and original text while
     // Show more / Show less follows the newly selected interface language.
@@ -11654,6 +11831,21 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   dictionary["Не удалось сохранить результат в этой переписке."]={"en":"Could not save the result in this chat.","kk":"Нәтижені осы чатта сақтау мүмкін болмады."};
   dictionary["PDF должен быть не больше 2 МБ."]={"en":"PDF must be no larger than 2 MB.","kk":"PDF көлемі 2 МБ-тан аспауы тиіс."};
   dictionary["В PDF нет извлекаемого текста. Для сканов требуется распознавание."]={"en":"No extractable text in the PDF. Scans need OCR.","kk":"PDF файлында алынатын мәтін жоқ. Сканерлерді тану қажет."};
+  dictionary["Подготовьте текст для TXT, Word или PDF. Для Excel и CSV разделяйте столбцы табуляцией, строки переносом. PDF сохраняется как изображение страниц без выделяемого текста."]={"en":"Enter text for TXT, Word or PDF. Separate Excel and CSV columns with tabs and rows with newlines. PDF pages are images without selectable text.","kk":"TXT, Word немесе PDF үшін мәтін енгізіңіз. Excel және CSV бағандарын табуляциямен, жолдарын жаңа жолмен бөліңіз. PDF беттері мәтіні таңдалмайтын сурет түрінде сақталады."};
+  dictionary["Создание PDF недоступно."]={"en":"PDF creation is unavailable.","kk":"PDF жасау қолжетімсіз."};
+  dictionary["PDF ограничен 40 страницами. Разделите документ."]={"en":"PDF is limited to 40 pages. Split the document.","kk":"PDF 40 бетпен шектеледі. Құжатты бөліңіз."};
+  dictionary["PDF превышает 20 МБ. Разделите документ."]={"en":"PDF exceeds 20 MB. Split the document.","kk":"PDF көлемі 20 МБ-тан асады. Құжатты бөліңіз."};
+  dictionary["Создание PDF прервано."]={"en":"PDF creation interrupted.","kk":"PDF жасау тоқтатылды."};
+  dictionary["Не удалось создать страницу PDF."]={"en":"Could not create the PDF page.","kk":"PDF бетін жасау мүмкін болмады."};
+  dictionary["Строка слишком широкая для PDF."]={"en":"A line is too wide for PDF.","kk":"Жол PDF үшін тым кең."};
+  dictionary["Открыть в редакторе"]={"en":"Open in editor","kk":"Өңдегіште ашу"};
+  dictionary["Текст редактора"]={"en":"Editor text","kk":"Өңдегіш мәтіні"};
+  dictionary["Текст редактора ограничен 100000 символами."]={"en":"Editor text is limited to 100,000 characters.","kk":"Өңдегіш мәтіні 100 000 таңбамен шектеледі."};
+  dictionary["Лимит черновиков редактора в этой вкладке."]={"en":"Editor draft limit reached in this tab.","kk":"Осы қойындыдағы өңдегіш нобайларының шегіне жеттіңіз."};
+  dictionary["Черновик хранится только в этой вкладке. Исходный ответ не изменяется."]={"en":"The draft stays in this tab only. The original answer remains unchanged.","kk":"Нобай тек осы қойындыда сақталады. Бастапқы жауап өзгермейді."};
+  dictionary["Заменить черновик выбранным ответом"]={"en":"Replace draft with selected answer","kk":"Нобайды таңдалған жауаппен ауыстыру"};
+  dictionary["Ответ загружен в редактор."]={"en":"Answer loaded into editor.","kk":"Жауап өңдегішке жүктелді."};
+  dictionary["Текст добавлен в черновик сообщения."]={"en":"Text added to message draft.","kk":"Мәтін хабар нобайына қосылды."};
   const selectors=[
     ".primary-nav", ".sidebar-header", ".new-chat-button",".sidebar-footer",".sidebar-recent-header",
     "#view-about",

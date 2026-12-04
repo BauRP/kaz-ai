@@ -5667,6 +5667,21 @@
   dictionary["Не удалось сохранить результат в этой переписке."]={"en":"Could not save the result in this chat.","kk":"Нәтижені осы чатта сақтау мүмкін болмады."};
   dictionary["PDF должен быть не больше 2 МБ."]={"en":"PDF must be no larger than 2 MB.","kk":"PDF көлемі 2 МБ-тан аспауы тиіс."};
   dictionary["В PDF нет извлекаемого текста. Для сканов требуется распознавание."]={"en":"No extractable text in the PDF. Scans need OCR.","kk":"PDF файлында алынатын мәтін жоқ. Сканерлерді тану қажет."};
+  dictionary["Подготовьте текст для TXT, Word или PDF. Для Excel и CSV разделяйте столбцы табуляцией, строки переносом. PDF сохраняется как изображение страниц без выделяемого текста."]={"en":"Enter text for TXT, Word or PDF. Separate Excel and CSV columns with tabs and rows with newlines. PDF pages are images without selectable text.","kk":"TXT, Word немесе PDF үшін мәтін енгізіңіз. Excel және CSV бағандарын табуляциямен, жолдарын жаңа жолмен бөліңіз. PDF беттері мәтіні таңдалмайтын сурет түрінде сақталады."};
+  dictionary["Создание PDF недоступно."]={"en":"PDF creation is unavailable.","kk":"PDF жасау қолжетімсіз."};
+  dictionary["PDF ограничен 40 страницами. Разделите документ."]={"en":"PDF is limited to 40 pages. Split the document.","kk":"PDF 40 бетпен шектеледі. Құжатты бөліңіз."};
+  dictionary["PDF превышает 20 МБ. Разделите документ."]={"en":"PDF exceeds 20 MB. Split the document.","kk":"PDF көлемі 20 МБ-тан асады. Құжатты бөліңіз."};
+  dictionary["Создание PDF прервано."]={"en":"PDF creation interrupted.","kk":"PDF жасау тоқтатылды."};
+  dictionary["Не удалось создать страницу PDF."]={"en":"Could not create the PDF page.","kk":"PDF бетін жасау мүмкін болмады."};
+  dictionary["Строка слишком широкая для PDF."]={"en":"A line is too wide for PDF.","kk":"Жол PDF үшін тым кең."};
+  dictionary["Открыть в редакторе"]={"en":"Open in editor","kk":"Өңдегіште ашу"};
+  dictionary["Текст редактора"]={"en":"Editor text","kk":"Өңдегіш мәтіні"};
+  dictionary["Текст редактора ограничен 100000 символами."]={"en":"Editor text is limited to 100,000 characters.","kk":"Өңдегіш мәтіні 100 000 таңбамен шектеледі."};
+  dictionary["Лимит черновиков редактора в этой вкладке."]={"en":"Editor draft limit reached in this tab.","kk":"Осы қойындыдағы өңдегіш нобайларының шегіне жеттіңіз."};
+  dictionary["Черновик хранится только в этой вкладке. Исходный ответ не изменяется."]={"en":"The draft stays in this tab only. The original answer remains unchanged.","kk":"Нобай тек осы қойындыда сақталады. Бастапқы жауап өзгермейді."};
+  dictionary["Заменить черновик выбранным ответом"]={"en":"Replace draft with selected answer","kk":"Нобайды таңдалған жауаппен ауыстыру"};
+  dictionary["Ответ загружен в редактор."]={"en":"Answer loaded into editor.","kk":"Жауап өңдегішке жүктелді."};
+  dictionary["Текст добавлен в черновик сообщения."]={"en":"Text added to message draft.","kk":"Мәтін хабар нобайына қосылды."};
   const selectors=[
     ".primary-nav", ".sidebar-header", ".new-chat-button",".sidebar-footer",".sidebar-recent-header",
     "#view-about",

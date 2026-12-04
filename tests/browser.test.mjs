@@ -3937,3 +3937,61 @@ test("generated image can be explicitly saved in a session chat and downloaded a
     assert.equal(await page.locator("#chatMediaResults .chat-media-card").count(),0);
   });
 });
+
+
+test("PDF export downloads a real multi-page PDF with correct cross-reference offsets",async()=>{
+  await withDesignPreview(async page=>{
+    await page.locator('[data-screen="tools"]').first().click();
+    await page.locator('[data-feature="tool-37"]').click();
+    await page.locator("#officeText").fill(Array.from({length:40},(_,i)=>"Қазақстан / Русский / English "+i).join("\n"));
+    await page.locator("#officeFormat").selectOption("PDF");
+    const [pdf]=await Promise.all([page.waitForEvent("download"),page.locator("#officeDownload").click()]);
+    assert.equal(pdf.suggestedFilename(),"Kaz-AI.pdf");
+    const bytes=readFileSync(await pdf.path()),raw=bytes.toString("latin1");
+    assert.ok(raw.startsWith("%PDF-1.4"));assert.match(raw,/\/Type \/Pages \/Count 2 /);
+    assert.equal((raw.match(/\/Filter \/DCTDecode/g)||[]).length,2);
+    const xref=Number(raw.match(/startxref\n(\d+)\n%%EOF\n$/)[1]);
+    assert.equal(raw.slice(xref,xref+4),"xref");
+    const lines=raw.slice(xref).split("\n"),count=Number(lines[1].split(" ")[1]);
+    for(let i=1;i<count;i++){const offset=Number(lines[i+2].slice(0,10));assert.ok(raw.startsWith(i+" 0 obj\n",offset))}
+    assert.ok(bytes.length>10000);
+  });
+});
+test("side editor preserves local drafts, requires explicit apply and does not send messages",async()=>{
+  await withDesignPreview(async page=>{
+    await page.locator('[data-screen="tools"]').first().click();
+    await page.locator('[data-feature="tool-38"]').click();
+    await page.locator("#chatEditorText").fill("Edited text");
+    assert.equal(await page.locator("#messageInput").inputValue(),"");
+    await page.locator("#chatEditorClose").click();
+    await page.locator('[data-screen="tools"]').first().click();
+    await page.locator('[data-feature="tool-38"]').click();
+    assert.equal(await page.locator("#chatEditorText").inputValue(),"Edited text");
+    await page.locator("#messageInput").fill("Question");
+    await page.locator("#chatEditorApply").click();
+    assert.equal(await page.locator("#messageInput").inputValue(),"Question\n\nEdited text");
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
+    await page.locator("#chatEditorClose").click();
+    assert.equal(await page.locator("#chatSideEditor").count(),0);
+  });
+});
+test("saved media text is appended to draft only on user action",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),png=readFileSync(resolve("public/favicon.png"));
+    await page.route("https://kaz-ai.test/**",async route=>{
+      if(new URL(route.request().url()).pathname==="/api/media")return route.fulfill({json:{kind:"photo",text:"Photo result"}});
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");
+    await page.locator("#attachToggle").click();
+    await page.locator('#attachMenu [data-feature="photo"]').click();
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"photo.png",mimeType:"image/png",buffer:png});
+    await page.locator("#mediaPhotoPreview").waitFor({state:"visible"});
+    await page.locator("#mediaTool textarea").first().fill("Analyze");
+    await page.locator("#mediaRun").click();await page.locator("#mediaKeep").waitFor({state:"visible"});await page.locator("#mediaKeep").click();
+    assert.equal(await page.locator("#messageInput").inputValue(),"");
+    await page.locator("#chatMediaResults [data-media-use]").click();
+    assert.equal(await page.locator("#messageInput").inputValue(),"Photo result");
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),0);
+  });
+});

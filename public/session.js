@@ -15,6 +15,7 @@
     return el;
   };
   const threads=[];
+  const mediaResults=new WeakMap(); // Only explicitly saved results, scoped to one in-memory chat.
   const projects=[];
   const drafts=new Map();
   // A rejected paste belongs to its draft, never to another conversation.
@@ -136,6 +137,7 @@
     const index=threads.indexOf(chat);
     if(index<0)return false;
     forgetExpandedPrompts(chat);
+    mediaResults.delete(chat);
     helperDrafts.delete(chat);retryStates.delete(chat);readingPositions.delete(chat);clearIncomplete(chat);
     drafts.delete(chat.id);rejectedComposerDrafts.delete(chat.id);
     for(const message of chat.messages)messageSearchCache.delete(message);
@@ -163,6 +165,7 @@
     const next=c?.id||null;
     const input=$("#messageInput");
     if(current!==next){
+      if(mediaCleanup)closeModal();
       if(input){
         if(current&&threads.some(thread=>thread.id===current)){
           if(input.value)drafts.set(current,input.value);else drafts.delete(current);
@@ -312,7 +315,7 @@
   // Build each transcript as Blob parts. Even one huge conversation no longer
   // needs a second complete JavaScript string or a mapped array of all messages.
   const isExportable=chat=>Boolean(chat&&!chat.temporary&&chat.messages.length&&threads.includes(chat));
-  const exportableChats=()=>threads.filter(chat=>!chat.temporary&&chat.messages.length);
+  const exportableChats=()=>threads.filter(chat=>!chat.temporary&&(chat.messages.length||mediaResults.get(chat)?.length));
   const exportParts=c=>{
     const lang=window.KazI18n?.language||"ru";
     const labels={
@@ -337,6 +340,9 @@
     const parts=["Kaz AI — ",c.title,"\n",labels.note,"\n"];
     for(const m of c.messages){
       parts.push("\n",m.role==="assistant"?"Kaz AI: ":labels.user,m.content,"\n");
+    }
+    for(const entry of mediaResults.get(c)||[]){
+      parts.push("\n",uiText("Мультимедиа в этой переписке"),": ",uiText(entry.label),"\n",entry.prompt||"","\n",entry.text||uiText("Изображение скачивается отдельно."),"\n");
     }
     return parts;
   };
@@ -942,7 +948,7 @@
     const restoreScroll=sameThread?captureTranscriptScroll(transcript):()=>{};
     baseRenderChat();
     transcript.dataset.renderedThread=chat?.id||"";
-    if(!chat){if(preserveScroll)viewport.scrollTop=previousTop;return}
+    if(!chat){renderMediaResults(null);if(preserveScroll)viewport.scrollTop=previousTop;return}
     const bubbles=Array.from(transcript.children);
     chat.messages.forEach((message,i)=>{
       const bubble=bubbles[i];if(!bubble)return;
@@ -1016,7 +1022,7 @@
           event.preventDefault();(event.key==="Home"?up:event.key==="End"?down:control===up?down:up).focus({preventScroll:true});
         });
         const copy=button(uiText("Скопировать текст"),"copy-answer",message.id);
-        actions.append(copy,button(uiText("Скачать ответ"),"download-answer",message.id));
+        actions.append(copy,button(uiText("Скачать ответ"),"download-answer",message.id),button(uiText("Озвучить ответ"),"speak-answer",message.id));
         const retry=button(uiText("Повторить ответ"),"retry-answer",message.id);
         // Keep the existing control but clearly disable actions that cannot run.
         // Older answers cannot be regenerated without discarding later turns.
@@ -1048,6 +1054,7 @@
       refreshIncompleteNotice(incompleteBubble);
       transcript.append(incompleteBubble);
     }
+    renderMediaResults(chat);
     if(reading)refreshTextLayout(reading,false);
     else if(preserveScroll)viewport.scrollTop=previousTop;
     restoreScroll();restoreFocus();
@@ -2273,7 +2280,7 @@
       for(const c of threads)if(c.projectId===project.id)c.projectId=null;
       renderSessionProjects();renderHistory();
     });return}
-    if(["download-answer","copy-answer","rate-up","rate-down","retry-answer","refine-tool-answer"].includes(action)&&details.trigger){
+    if(["download-answer","copy-answer","rate-up","rate-down","retry-answer","refine-tool-answer","speak-answer"].includes(action)&&details.trigger){
       if(state.screen!=="chat"||!details.trigger.isConnected||details.trigger.hidden||details.trigger.disabled||!details.trigger.getClientRects().length||!$("#chatMessages").contains(details.trigger)||details.trigger.dataset.id!==id)return;
     }
     if(action==="refine-tool-answer"){
@@ -2291,6 +2298,11 @@
         input.focus();return;
       }
       input.value=prefix+" ";resizeInput();input.focus();input.setSelectionRange(input.value.length,input.value.length);
+      return;
+    }
+    if(action==="speak-answer"){
+      const message=selected()?.messages.find(m=>m.id===id&&m.role==="assistant"&&!m.localGreeting);
+      if(state.screen==="chat"&&message)openSpeechTool(message.content);
       return;
     }
     if(action==="download-answer"){
@@ -3254,13 +3266,13 @@
       }catch(error){status.textContent=error?.message||"Не удалось подготовить файл."}
     });
   }
-  function openSpeechTool(){
+  function openSpeechTool(sourceText){
     if(mediaCleanup){const clean=mediaCleanup;mediaCleanup=null;clean()}
     featureModal("Озвучивание ответов","Озвучивание использует только локальные голоса устройства. Выберите голос и нажмите воспроизведение.");
     const modal=$("#modalOverlay .feature-modal"),eyebrow=modal.querySelector(".eyebrow");eyebrow.textContent="Kaz AI";
     const panel=make("div","media-tool");panel.id="speechTool";
     const input=make("textarea","media-field");input.rows=7;input.dir="auto";input.id="speechText";input.setAttribute("aria-label","Текст для озвучивания");
-    input.value=[...(selected()?.messages||[])].reverse().find(m=>m.role==="assistant"&&!m.localGreeting)?.content||"";
+    input.value=typeof sourceText==="string"?sourceText:([... (selected()?.messages||[])].reverse().find(m=>m.role==="assistant"&&!m.localGreeting)?.content||"");
     const select=make("select","media-field");select.id="speechVoice";select.setAttribute("aria-label","Голос");
     const play=make("button","session-button","Воспроизвести");play.id="speechPlay";play.type="button";
     const stop=make("button","session-button","Остановить");stop.type="button";stop.disabled=true;
@@ -3293,12 +3305,61 @@
     stop.addEventListener("click",()=>{stopSpeech();status.textContent="Озвучивание остановлено."});
   }
 
+
+  function renderMediaResults(chat){
+    const transcript=$("#chatMessages");
+    let panel=$("#chatMediaResults");
+    if(!panel){panel=make("section","chat-media-results");panel.id="chatMediaResults";transcript.after(panel)}
+    const entries=chat?mediaResults.get(chat)||[]:[];
+    panel.replaceChildren();panel.hidden=!entries.length;
+    if(!entries.length)return;
+    panel.append(make("h2","",uiText("Мультимедиа в этой переписке")));
+    for(const entry of entries){
+      const card=make("article","chat-media-card"),heading=make("h3","",uiText(entry.label));
+      card.append(heading);
+      if(entry.prompt){const p=make("p","chat-media-content",entry.prompt);p.dir="auto";card.append(p)}
+      if(entry.image){
+        const img=make("img","media-picture");img.alt=uiText("Результат");img.src="data:"+entry.image.mime+";base64,"+entry.image.data;card.append(img);
+      }else{const p=make("p","chat-media-content",entry.text);p.dir="auto";card.append(p)}
+      const controls=make("div","session-message-actions");
+      const valid=()=>selected()===chat&&state.screen==="chat"&&card.isConnected&&(mediaResults.get(chat)||[]).includes(entry);
+      if(entry.image){
+        const save=make("button","session-button",uiText("Скачать"));save.type="button";
+        save.addEventListener("click",()=>{
+          if(!valid())return;
+          const bytes=Uint8Array.from(atob(entry.image.data),c=>c.charCodeAt(0));
+          download("kaz-ai-image."+(entry.image.mime==="image/png"?"png":"jpg"),bytes,entry.image.mime);
+        });controls.append(save);
+      }
+      const remove=make("button","session-button",uiText("Удалить результат"));remove.type="button";
+      remove.addEventListener("click",()=>{
+        if(!valid())return;
+        mediaResults.set(chat,(mediaResults.get(chat)||[]).filter(x=>x!==entry));renderMediaResults(chat);
+      });controls.append(remove);card.append(controls);panel.append(card);
+    }
+  }
+  function saveMediaResult(entry,owner,privacy,draft){
+    if(current!==owner||Boolean($("#sessionTemporary")?.checked)!==privacy||composeText()!==draft||composerComposing)return false;
+    // The saved payload is bounded across the entire tab, not just one chat.
+    const all=threads.flatMap(chat=>mediaResults.get(chat)||[]);
+    const cost=item=>(item.text?.length||0)*2+(item.prompt?.length||0)*2+(item.image?.data.length||0)*2;
+    if(all.length>=30||all.reduce((n,item)=>n+cost(item),cost(entry))>16*1024*1024){
+      notify(uiText("Лимит мультимедиа в этой вкладке. Удалите ненужные результаты."));return false;
+    }
+    if(!selected()&&draft){notify(uiText("Сначала отправьте или очистите черновик."));return false}
+    closeModal();
+    const chat=selected()||newThread(entry.prompt||entry.label);
+    mediaResults.set(chat,[...(mediaResults.get(chat)||[]),entry]);touchChat(chat);
+    renderChat();renderHistory();showScreen("chat");
+    $("#chatMediaResults")?.scrollIntoView({block:"end"});return true;
+  }
+
   function openMediaTool(kind){
     if(mediaCleanup){const clean=mediaCleanup;mediaCleanup=null;clean()}
     const local=kind==="file",audio=kind==="audio"||kind==="mic",dictation=kind==="mic";
     const titles={file:"Прикрепить файл",photo:"Прикрепить фотографию",image:"Создать изображение",audio:"Аудиозапись",mic:"Голосовой ввод"};
     const descriptions={
-      file:"Выберите TXT, CSV, MD или DOCX. PDF и старый формат DOC пока не поддерживаются.",
+      file:"TXT, CSV, MD и DOCX читаются локально. PDF до 2 МБ отправляется в Cloudflare после нажатия «Прочитать файл». Сканы и старый DOC пока не поддерживаются.",
       photo:"Выберите JPEG или PNG и задайте вопрос. После подтверждения фото будет отправлено Gemma 4.",
       image:"Опишите изображение. После подтверждения запрос будет отправлен FLUX.",
       audio:"Выберите или запишите аудио до 60 секунд. После подтверждения запись будет отправлена Whisper.",
@@ -3311,24 +3372,25 @@
     const panel=make("div","media-tool");panel.id="mediaTool";
     const status=make("p","media-status");status.setAttribute("role","status");
     const prompt=make("textarea","media-field");prompt.rows=3;prompt.maxLength=kind==="image"?2048:2000;prompt.dir="auto";prompt.placeholder=kind==="image"?"Описание изображения":"Вопрос по изображению";prompt.setAttribute("aria-label",prompt.placeholder);
-    const input=make("input","media-field");input.type="file";input.accept=local?".txt,.csv,.md,.docx":audio?"audio/*":"image/jpeg,image/png";input.setAttribute("aria-label",titles[kind]);
+    const input=make("input","media-field");input.type="file";input.accept=local?".txt,.csv,.md,.docx,.pdf":audio?"audio/*":"image/jpeg,image/png";input.setAttribute("aria-label",titles[kind]);
     const ctrl=(label,id)=>{const b=make("button","session-button",label);b.type="button";if(id)b.id=id;return b};
     const run=ctrl(local?"Прочитать файл":audio?"Распознать":"Отправить","mediaRun"),cancel=ctrl("Отменить запрос"),record=ctrl("Начать запись","mediaRecord"),stop=ctrl("Остановить запись"),insert=ctrl("Вставить в сообщение","mediaInsert"),save=ctrl("Скачать","mediaDownload");
     const output=make("textarea","media-field");output.id="mediaResult";output.rows=5;output.dir="auto";output.setAttribute("aria-label","Результат");
     const picture=make("img","media-picture");picture.alt="Результат";
     const photoPreview=make("img","media-picture");photoPreview.id="mediaPhotoPreview";photoPreview.alt="Прикреплённая фотография";photoPreview.hidden=true;let previewToken=0,photoData=null;
-    for(const e of [cancel,stop,insert,save,output,picture])e.hidden=true;
-    let alive=true,busy=false,controller=null,recording=null,stream=null,timer=null,recorded=null,image=null,token=0;
+    const keep=ctrl("Сохранить в переписке","mediaKeep");
+    for(const e of [cancel,stop,insert,save,output,picture,keep])e.hidden=true;
+    let alive=true,busy=false,controller=null,recording=null,stream=null,timer=null,recorded=null,image=null,token=0,resultEntry=null;
     const report=text=>{if(alive)status.textContent=text};
     const release=()=>{clearTimeout(timer);timer=null;stream?.getTracks().forEach(t=>t.stop());stream=null};
     const stopRecord=()=>{if(recording?.state==="recording")recording.stop();release();stop.hidden=true};
-    const reset=()=>{output.value="";output.hidden=true;insert.hidden=true;save.hidden=true;picture.hidden=true;picture.removeAttribute("src");image=null};
+    const reset=()=>{output.value="";output.hidden=true;insert.hidden=true;save.hidden=true;keep.hidden=true;picture.hidden=true;picture.removeAttribute("src");image=null;resultEntry=null};
     mediaCleanup=()=>{alive=false;token++;controller?.abort();stopRecord();recorded=null;previewToken++;photoData=null;photoPreview.removeAttribute("src");reset();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
     if(kind==="photo"||kind==="image")panel.append(prompt);
     if(kind!=="image"&&!dictation)panel.append(input);
     if(kind==="photo")panel.append(photoPreview);
     if(audio)panel.append(record,stop);
-    panel.append(run,cancel,status,output,insert,picture,save);modal.insertBefore(panel,modal.querySelector(".modal-ok"));
+    panel.append(run,cancel,status,output,insert,picture,save,keep);modal.insertBefore(panel,modal.querySelector(".modal-ok"));
     record.addEventListener("click",async()=>{
       if(busy||recording?.state==="recording")return;
       const generation=++token;record.disabled=true;run.disabled=true;input.disabled=true;
@@ -3368,13 +3430,14 @@
     run.addEventListener("click",async()=>{
       if(!alive||busy||recording?.state==="recording")return;
       const file=recorded||input.files?.[0],question=prompt.value.trim();
-      if(!local&&!allowRemote()){report("В автономном предпросмотре ИИ недоступен.");return}
+      const pdf=local&&/\.pdf$/i.test(file?.name||"");
+      if((!local||pdf)&&!allowRemote()){report("В автономном предпросмотре ИИ недоступен.");return}
       if(kind!=="image"&&!file){report("Сначала выберите файл или запишите аудио.");return}
       if((kind==="photo"||kind==="image")&&!question){report("Введите текст запроса.");return}
       busy=true;run.disabled=true;record.disabled=true;input.disabled=true;prompt.disabled=true;reset();
-      const attempt=new AbortController();controller=attempt;cancel.hidden=local;report("Обработка...");
+      const attempt=new AbortController();controller=attempt;cancel.hidden=local&&!pdf;report("Обработка...");
       try{
-        if(local){
+        if(local&&!pdf){
           let text;
           if(/\.docx$/i.test(file.name))text=await readWord(file);
           else {if(!/\.(txt|csv|md)$/i.test(file.name)||file.size>32000)throw Error("Поддерживаются TXT, CSV и MD до 32 КБ.");text=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer()).replace(/\r\n?/g,"\n");}
@@ -3383,7 +3446,10 @@
           output.value=text;output.hidden=false;insert.hidden=false;report("Файл прочитан. Проверьте текст перед вставкой.");return;
         }
         let body;
-        if(kind==="image")body={kind,prompt:question};
+        if(pdf){
+          if(!file.size||file.size>2*1024*1024)throw Error("PDF должен быть не больше 2 МБ.");
+          body={kind:"pdf",data:mediaEncode(new Uint8Array(await file.arrayBuffer()))};
+        }else if(kind==="image")body={kind,prompt:question};
         else if(audio)body={kind:"audio",data:await mediaAudio(file)};
         else{
           if(!photoData||photoData.file!==file)throw Error("Сначала выберите корректную фотографию.");
@@ -3401,10 +3467,13 @@
           const source="data:"+result.mime+";base64,"+result.image,probe=new Image();probe.src=source;await probe.decode();
           if(!alive||attempt.signal.aborted)return;
           if(!probe.naturalWidth||!probe.naturalHeight||probe.naturalWidth>4096||probe.naturalHeight>4096)throw Error("Некорректное изображение.");
-          image={bytes,mime:result.mime};picture.src=source;picture.hidden=false;save.hidden=false;report("Изображение получено.");
+          image={bytes,mime:result.mime};picture.src=source;picture.hidden=false;save.hidden=false;
+          resultEntry={label:titles[kind],prompt:question,image:{mime:result.mime,data:result.image}};keep.hidden=false;report("Изображение получено.");
         }else{
           if(typeof result.text!=="string"||result.text.length>24000)throw Error("Некорректный ответ.");
-          output.value=result.text;output.hidden=false;insert.hidden=!result.text.trim();report(result.text.trim()?"Результат получен.":"Речь не распознана.");
+          output.value=result.text;output.hidden=false;insert.hidden=!result.text.trim();
+          if(!local&&!dictation&&result.text.trim()){resultEntry={label:titles[kind],prompt:question,text:result.text};keep.hidden=false}
+          report(pdf?"Файл прочитан. Проверьте текст перед вставкой.":result.text.trim()?"Результат получен.":"Речь не распознана.");
         }
       }catch(error){if(alive)report(attempt.signal.aborted?"Запрос отменён.":error?.message||"Запрос не выполнен.")}
       finally{if(alive){busy=false;controller=null;run.disabled=false;record.disabled=false;input.disabled=false;prompt.disabled=false;cancel.hidden=true}}
@@ -3416,10 +3485,14 @@
       const target=$("#messageInput");target.value=next;target.dispatchEvent(new Event("input",{bubbles:true}));showScreen(selected()?"chat":"welcome");closeModal();target.focus();
     });
     save.addEventListener("click",()=>{if(alive&&image)download("kaz-ai-image."+(image.mime==="image/png"?"png":"jpg"),image.bytes,image.mime)});
+    keep.addEventListener("click",()=>{if(alive&&!busy&&resultEntry&&!saveMediaResult(resultEntry,owner,privacy,draft))report("Не удалось сохранить результат в этой переписке.")});
   }
 
   showFeature=function(key){
     const mediaKind=({file:"file",photo:"photo","image-create":"image",audio:"audio",mic:"mic","tool-27":"file","tool-28":"photo","tool-29":"image","tool-31":"image","tool-32":"mic","tool-35":"audio"})[key];
+    if(key==="tool-31"&&(mediaResults.get(selected())||[]).some(entry=>entry.image)){
+      showScreen("chat");renderMediaResults(selected());$("#chatMediaResults")?.scrollIntoView({block:"end"});return;
+    }
     if(mediaKind){openMediaTool(mediaKind);return}
     if(key==="tool-37"){openExportTool();return}
     if(key==="tool-33"){openSpeechTool();return}
@@ -3564,7 +3637,7 @@
       control.textContent=uiText("Повторить ответ");
     }
     refreshRetryControls();
-    for(const [action,label] of [["copy-answer","Скопировать текст"],["download-answer","Скачать ответ"],["refine-tool-answer","Уточнить результат"]])
+    for(const [action,label] of [["copy-answer","Скопировать текст"],["download-answer","Скачать ответ"],["speak-answer","Озвучить ответ"],["refine-tool-answer","Уточнить результат"]])
       for(const control of document.querySelectorAll('#chatMessages [data-session="'+action+'"]'))control.textContent=uiText(label);
     for(const level of document.querySelectorAll("#chatMessages .session-answer-effort")){
       const reason=REASONS[level.dataset.effort];if(reason)level.textContent=uiText("Выбранный уровень рассуждения")+": "+uiText(reason.name);

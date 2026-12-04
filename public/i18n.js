@@ -5656,6 +5656,17 @@
   dictionary["Отменить запрос"]={"en":"Cancel request","kk":"Сұрауды тоқтату"};
   dictionary["Обработка..."]={"en":"Processing...","kk":"Өңделуде..."};
   dictionary["Изображение получено."]={"en":"Image received.","kk":"Сурет алынды."};
+  dictionary["TXT, CSV, MD и DOCX читаются локально. PDF до 2 МБ отправляется в Cloudflare после нажатия «Прочитать файл». Сканы и старый DOC пока не поддерживаются."]={"en":"TXT, CSV, MD and DOCX are read locally. PDFs up to 2 MB are sent to Cloudflare when you press Read file. Scans and legacy DOC are not yet supported.","kk":"TXT, CSV, MD және DOCX жергілікті оқылады. 2 МБ дейінгі PDF «Файлды оқу» түймесін басқанда Cloudflare қызметіне жіберіледі. Сканерленген құжаттар мен ескі DOC әзірше қолжетімсіз."};
+  dictionary["Мультимедиа в этой переписке"]={"en":"Media in this chat","kk":"Осы чаттағы мультимедиа"};
+  dictionary["Сохранить в переписке"]={"en":"Save to chat","kk":"Чатта сақтау"};
+  dictionary["Удалить результат"]={"en":"Delete result","kk":"Нәтижені жою"};
+  dictionary["Изображение скачивается отдельно."]={"en":"Download the image separately.","kk":"Суретті бөлек жүктеңіз."};
+  dictionary["Озвучить ответ"]={"en":"Read answer aloud","kk":"Жауапты дыбыстау"};
+  dictionary["Сначала отправьте или очистите черновик."]={"en":"Send or clear the draft first.","kk":"Алдымен нобайды жіберіңіз немесе тазалаңыз."};
+  dictionary["Лимит мультимедиа в этой вкладке. Удалите ненужные результаты."]={"en":"Media limit reached in this tab. Delete unwanted results.","kk":"Осы қойындыдағы мультимедиа шегіне жеттіңіз. Қажетсіз нәтижелерді жойыңыз."};
+  dictionary["Не удалось сохранить результат в этой переписке."]={"en":"Could not save the result in this chat.","kk":"Нәтижені осы чатта сақтау мүмкін болмады."};
+  dictionary["PDF должен быть не больше 2 МБ."]={"en":"PDF must be no larger than 2 MB.","kk":"PDF көлемі 2 МБ-тан аспауы тиіс."};
+  dictionary["В PDF нет извлекаемого текста. Для сканов требуется распознавание."]={"en":"No extractable text in the PDF. Scans need OCR.","kk":"PDF файлында алынатын мәтін жоқ. Сканерлерді тану қажет."};
   const selectors=[
     ".primary-nav", ".sidebar-header", ".new-chat-button",".sidebar-footer",".sidebar-recent-header",
     "#view-about",

@@ -2437,3 +2437,25 @@ test("media rejects signature-only and oversized images before inference",async(
   const invalidOutput=envWithAI(async()=>({image:invalid}));
   assert.equal((await worker.fetch(mediaPost({kind:"image",prompt:"test"}),invalidOutput.env)).status,502);
 });
+
+
+test("PDF conversion validates input, shares limits and never returns scan or oversized text as success",async()=>{
+  const {env,calls}=envWithAI();const pdf=Buffer.from("%PDF-1.7\nfake fixture\n%%EOF\n").toString("base64");
+  const conversions=[];
+  env.AI.toMarkdown=async(doc,options)=>{conversions.push({doc,options});return {format:"text",data:"Текст PDF"}};
+  assert.equal((await worker.fetch(mediaPost({kind:"pdf",data:Buffer.from("not PDF").toString("base64")}),env)).status,400);
+  assert.equal((await worker.fetch(mediaPost({kind:"pdf",data:pdf,prompt:"unexpected"}),env)).status,400);
+  assert.equal((await worker.fetch(mediaPost({kind:"pdf",data:pdf}),{...env,CHAT_GLOBAL_LIMITER:{limit:async()=>({success:false})}})).status,429);
+  assert.equal(conversions.length,0);
+  const response=await worker.fetch(mediaPost({kind:"pdf",data:pdf}),env);
+  assert.deepEqual(await response.json(),{kind:"pdf",text:"Текст PDF"});
+  assert.equal(conversions[0].doc.name,"document.pdf");assert.equal(conversions[0].doc.blob.type,"application/pdf");
+  assert.deepEqual(conversions[0].options,{output:{format:"text"}});
+  env.AI.toMarkdown=async()=>({format:"text",data:" "});
+  assert.equal((await worker.fetch(mediaPost({kind:"pdf",data:pdf}),env)).status,422);
+  env.AI.toMarkdown=async()=>({format:"text",data:"a".repeat(8001)});
+  assert.equal((await worker.fetch(mediaPost({kind:"pdf",data:pdf}),env)).status,413);
+  env.AI.toMarkdown=async()=>({format:"error",error:"private provider detail"});
+  assert.equal((await worker.fetch(mediaPost({kind:"pdf",data:pdf}),env)).status,502);
+  assert.equal(calls.length,0);
+});

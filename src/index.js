@@ -1114,7 +1114,7 @@ async function handleMedia(request,env,url){
   try{const body=await readLimitedBody(request,MAX_MEDIA_BODY);if(body.tooLarge)return codeError("INVALID_REQUEST","Слишком большой файл.",413);p=JSON.parse(body.raw)}
   catch{return codeError("INVALID_REQUEST","Некорректный запрос.",400)}
   const kind=p?.kind;
-  if(!p||typeof p!=="object"||Array.isArray(p)||typeof kind!=="string"||!Object.hasOwn(MEDIA_MODELS,kind))return codeError("INVALID_REQUEST","Неподдерживаемый инструмент.",400);
+  if(!p||typeof p!=="object"||Array.isArray(p)||typeof kind!=="string"||!(kind==="pdf"||Object.hasOwn(MEDIA_MODELS,kind)))return codeError("INVALID_REQUEST","Неподдерживаемый инструмент.",400);
   const prompt=typeof p.prompt==="string"?p.prompt.trim():"";
   let opts;
   if(kind==="image"){
@@ -1123,7 +1123,14 @@ async function handleMedia(request,env,url){
   }else{
     if(Object.keys(p).some(k=>!["kind","prompt","data"].includes(k)))return codeError("INVALID_REQUEST","Некорректное вложение.",400);
     const bytes=mediaBytes(p.data,2*1024*1024);
-    if(kind==="photo"){
+    if(kind==="pdf"){
+      // A PDF goes only to the existing Cloudflare document converter.
+      // Never follow user URLs or infer text from binary bytes.
+      if(p.prompt!==undefined||!bytes||bytes.length<16||!/^%PDF-[12]\.[0-9]/.test(new TextDecoder("ascii").decode(bytes.subarray(0,8)))||
+        !/%%EOF[\x00\t\n\f\r ]*$/.test(new TextDecoder("ascii").decode(bytes.subarray(Math.max(0,bytes.length-1024)))))
+        return codeError("INVALID_REQUEST","Требуется корректный PDF до 2 МБ.",400);
+      opts={name:"document.pdf",blob:new Blob([bytes],{type:"application/pdf"})};
+    }else if(kind==="photo"){
       const mime=mediaImageType(bytes);
       if(!mime||!prompt||prompt.length>2000)return codeError("INVALID_REQUEST","Требуется JPEG/PNG и вопрос.",400);
       opts={messages:[{role:"user",content:[{type:"text",text:prompt},{type:"image_url",image_url:{url:"data:"+mime+";base64,"+p.data}}]}],max_completion_tokens:1024,stream:false,store:false};
@@ -1132,7 +1139,7 @@ async function handleMedia(request,env,url){
       opts={audio:p.data,task:"transcribe"};
     }
   }
-  if(typeof env.KAZ_AI_ACCESS_KEY!=="string"||env.KAZ_AI_ACCESS_KEY.length<24||env.KAZ_AI_ACCESS_KEY.length>1000||typeof env.AI?.run!=="function"||typeof env.CHAT_IP_LIMITER?.limit!=="function"||typeof env.CHAT_GLOBAL_LIMITER?.limit!=="function")
+  if(typeof env.KAZ_AI_ACCESS_KEY!=="string"||env.KAZ_AI_ACCESS_KEY.length<24||env.KAZ_AI_ACCESS_KEY.length>1000||(kind==="pdf"?typeof env.AI?.toMarkdown!=="function":typeof env.AI?.run!=="function")||typeof env.CHAT_IP_LIMITER?.limit!=="function"||typeof env.CHAT_GLOBAL_LIMITER?.limit!=="function")
     return codeError("ACCESS_REQUIRED","Серверный ИИ ещё не настроен.",503);
   const aborted=()=>codeError("AI_PROVIDER_ABORTED","Запрос отменён.",499);
   if(request.signal.aborted)return aborted();
@@ -1144,6 +1151,16 @@ async function handleMedia(request,env,url){
     }
   }catch{return request.signal.aborted?aborted():codeError("AI_UNAVAILABLE","Защита запросов временно недоступна.",503)}
   try{
+    if(kind==="pdf"){
+      const converted=await withStageDeadline(()=>env.AI.toMarkdown(opts,{output:{format:"text"}}),60000,request.signal);
+      if(request.signal.aborted)return aborted();
+      if(!converted||Array.isArray(converted)||converted.format!=="text"||converted.error||
+        typeof converted.data!=="string"||converted.data.includes("\0"))
+        return codeError("AI_UNAVAILABLE","Не удалось прочитать PDF.",502);
+      if(!converted.data.trim())return codeError("INVALID_REQUEST","В PDF нет извлекаемого текста. Для сканов требуется распознавание.",422);
+      if(converted.data.length>8000)return codeError("INVALID_REQUEST","Текст PDF длиннее 8000 символов. Разделите документ.",413);
+      return json({kind,text:converted.data});
+    }
     const result=await withStageDeadline(()=>env.AI.run(MEDIA_MODELS[kind],opts),90000,request.signal);
     if(request.signal.aborted)return aborted();
     rejectProviderFailure(result);

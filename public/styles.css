@@ -1076,3 +1076,9 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 
 .media-tool select.media-field option{color:#17283d;background:#fff}
 .media-tool textarea.media-field{white-space:pre-wrap}
+
+.chat-media-results{display:grid;gap:12px;width:100%;max-width:780px;margin:12px auto 24px;padding:12px;box-sizing:border-box}
+.chat-media-results[hidden]{display:none!important}
+.chat-media-card{display:grid;gap:8px;min-width:0;padding:12px;border:1px solid var(--line,rgba(120,160,200,.35));border-radius:12px}
+.chat-media-card h3,.chat-media-results h2,.chat-media-card p{margin:0;overflow-wrap:anywhere}
+.chat-media-content{white-space:pre-wrap;unicode-bidi:plaintext}

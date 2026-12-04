@@ -3892,3 +3892,48 @@ test("photo preview rejects corrupt images and speech refuses remote-only voices
     assert.equal(await page.locator("#speechPlay").isDisabled(),true);
   });
 });
+
+
+test("PDF requires explicit reading; extracted text is inserted only on confirmation",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8");let calls=0;
+    await page.route("https://kaz-ai.test/**",async route=>{
+      if(new URL(route.request().url()).pathname==="/api/media"){
+        calls++;assert.equal(route.request().postDataJSON().kind,"pdf");
+        return route.fulfill({json:{kind:"pdf",text:"PDF text"}});
+      }
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");
+    await page.locator("#messageInput").fill("Question");
+    await page.locator("#attachToggle").click();
+    await page.locator('#attachMenu [data-feature="file"]').click();
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"test.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-1.7\n%%EOF\n")});
+    assert.equal(calls,0);
+    await page.locator("#mediaRun").click();await page.locator("#mediaInsert").waitFor({state:"visible"});
+    assert.equal(calls,1);assert.equal(await page.locator("#messageInput").inputValue(),"Question");
+    await page.locator("#mediaInsert").click();assert.equal(await page.locator("#messageInput").inputValue(),"Question\n\nPDF text");
+  });
+});
+test("generated image can be explicitly saved in a session chat and downloaded after the dialog closes",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),png=readFileSync(resolve("public/favicon.png"));
+    await page.route("https://kaz-ai.test/**",async route=>{
+      if(new URL(route.request().url()).pathname==="/api/media")return route.fulfill({json:{kind:"image",mime:"image/png",image:png.toString("base64")}});
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");
+    await page.locator("#attachToggle").click();
+    await page.locator('#attachMenu [data-feature="image-create"]').click();
+    await page.locator("#mediaTool textarea").first().fill("My image");
+    await page.locator("#mediaRun").click();await page.locator("#mediaKeep").waitFor({state:"visible"});
+    assert.equal(await page.locator("#chatMediaResults .chat-media-card").count(),0);
+    await page.locator("#mediaKeep").click();
+    assert.equal(await page.locator("#chatMediaResults .chat-media-card").count(),1);
+    assert.equal(await page.locator("#modalOverlay").isVisible(),false);
+    const [saved]=await Promise.all([page.waitForEvent("download"),page.locator("#chatMediaResults button").first().click()]);
+    assert.deepEqual(readFileSync(await saved.path()),png);
+    await page.locator("#chatMediaResults button").last().click();
+    assert.equal(await page.locator("#chatMediaResults .chat-media-card").count(),0);
+  });
+});

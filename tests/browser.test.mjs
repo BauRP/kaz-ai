@@ -3995,3 +3995,97 @@ test("saved media text is appended to draft only on user action",async()=>{
     assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),0);
   });
 });
+
+
+// Controlled browser microphone: real PCM decoding/resampling, deterministic
+// recorder/permission and provider fixtures. No physical device or AI quota.
+async function installVoiceFixture(page){
+  await page.evaluate(()=>{
+    window.voiceFixture={stops:0,spoken:[],cancels:0,last:null};
+    const fixture=window.voiceFixture;
+    const bytes=new Uint8Array(44+3200),v=new DataView(bytes.buffer);
+    const label=(o,t)=>{for(let i=0;i<t.length;i++)bytes[o+i]=t.charCodeAt(i)};
+    label(0,"RIFF");v.setUint32(4,bytes.length-8,true);label(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);
+    v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);label(36,"data");v.setUint32(40,3200,true);
+    Object.defineProperty(navigator,"mediaDevices",{configurable:true,value:{getUserMedia:async()=>({getTracks:()=>[{stop:()=>fixture.stops++}]})}});
+    window.MediaRecorder=class{
+      constructor(){this.state="inactive";this.mimeType="audio/wav"}
+      start(){this.state="recording"}
+      stop(){if(this.state!=="recording")return;this.state="inactive";queueMicrotask(()=>{this.ondataavailable?.({data:new Blob([bytes],{type:"audio/wav"})});this.onstop?.()})}
+    };
+    window.SpeechSynthesisUtterance=class{constructor(text){this.text=text}};
+    Object.defineProperty(window,"speechSynthesis",{configurable:true,value:{
+      getVoices:()=>[{name:"Local",lang:"ru-RU",localService:true,voiceURI:"local"},{name:"Remote",lang:"ru-RU",localService:false,voiceURI:"remote"}],
+      addEventListener(){},removeEventListener(){},speak(utterance){fixture.spoken.push(utterance.text);fixture.last=utterance},cancel(){fixture.cancels++}
+    }});
+  });
+}
+test("dictation records, releases microphone, transcribes only explicitly and preserves the draft",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8");let requests=0;
+    await page.route("https://kaz-ai.test/**",async route=>{
+      if(new URL(route.request().url()).pathname==="/api/media"){
+        requests++;const body=route.request().postDataJSON();assert.equal(body.kind,"audio");assert.equal(Buffer.from(body.data,"base64").subarray(0,4).toString(),"RIFF");
+        return route.fulfill({json:{kind:"audio",text:"Dictated"}});
+      }
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");await installVoiceFixture(page);
+    await page.locator("#messageInput").fill("Original");
+    await page.locator('[data-feature="mic"]').first().click();
+    await page.locator("#mediaRecord").click();await page.locator("#mediaElapsed").waitFor({state:"visible"});
+    await page.locator("#mediaTool").getByRole("button",{name:"Остановить запись",exact:true}).click();
+    await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+    assert.equal(requests,0);assert.equal(await page.evaluate(()=>window.voiceFixture.stops),1);
+    await page.locator("#mediaRun").click();await page.locator("#mediaInsert").waitFor({state:"visible"});
+    assert.equal(requests,1);assert.equal(await page.locator("#messageInput").inputValue(),"Original");
+    await page.locator("#mediaInsert").click();assert.equal(await page.locator("#messageInput").inputValue(),"Original\n\nDictated");
+  });
+});
+test("local speech splits long replies and stopping invalidates late utterance callbacks",async()=>{
+  await withDesignPreview(async page=>{
+    await installVoiceFixture(page);
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-33"]').click();
+    await page.locator("#speechText").fill("Hello world. ".repeat(90));await page.locator("#speechPlay").click();
+    assert.equal(await page.locator("#speechVoice option").count(),1);
+    assert.equal(await page.evaluate(()=>window.voiceFixture.spoken.length),1);
+    await page.evaluate(()=>window.voiceFixture.last.onend());await page.waitForFunction(()=>window.voiceFixture.spoken.length===2);
+    await page.locator("#speechStop").click();
+    await page.evaluate(()=>window.voiceFixture.last.onend());
+    assert.equal(await page.evaluate(()=>window.voiceFixture.spoken.length),2);
+    assert.equal(await page.locator("#speechPlay").isDisabled(),false);
+  });
+});
+test("voice conversation uses explicit Whisper and GPT-OSS turns, local speech and clears on close",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8");let mediaCalls=0;const chats=[];
+    await page.route("https://kaz-ai.test/**",async route=>{
+      const path=new URL(route.request().url()).pathname;
+      if(path==="/api/media"){mediaCalls++;return route.fulfill({json:{kind:"audio",text:"Voice question "+mediaCalls}})}
+      if(path==="/api/chat"){const body=route.request().postDataJSON();chats.push(body);return route.fulfill({json:{text:"Voice answer "+chats.length,model:"gpt-oss-120b",effort:body.effort,incomplete:false}})}
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");await installVoiceFixture(page);
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-34"]').click();
+    for(let i=1;i<=2;i++){
+      await page.locator("#mediaRecord").click();await page.locator("#mediaElapsed").waitFor({state:"visible"});
+      await page.locator("#mediaTool").getByRole("button",{name:"Остановить запись",exact:true}).click();
+      await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+      assert.equal(mediaCalls,i-1);await page.locator("#mediaRun").click();
+      await page.waitForFunction(()=>!document.querySelector("#voiceSend").disabled);
+      assert.equal(chats.length,i-1);
+      await page.locator("#voiceSend").click();
+      await page.waitForFunction(count=>document.querySelectorAll("#voiceHistory .voice-turn").length===count,2*i);
+      await page.waitForFunction(count=>window.voiceFixture.spoken.length===count,i);
+      assert.equal(chats[i-1].messages.length,2*i-1);
+      assert.equal(chats[i-1].messages.at(-1).content,"Voice question "+i);
+    }
+    assert.equal(await page.evaluate(()=>window.voiceFixture.cancels),1);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
+    await page.locator("#modalOverlay .modal-ok").click();
+    assert.equal(await page.locator("#voiceHistory").count(),0);
+    assert.equal(await page.evaluate(()=>window.voiceFixture.cancels),2);
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-34"]').click();
+    assert.equal(await page.locator("#voiceHistory .voice-turn").count(),0);
+  });
+});

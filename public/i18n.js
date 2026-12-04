@@ -5682,6 +5682,23 @@
   dictionary["Заменить черновик выбранным ответом"]={"en":"Replace draft with selected answer","kk":"Нобайды таңдалған жауаппен ауыстыру"};
   dictionary["Ответ загружен в редактор."]={"en":"Answer loaded into editor.","kk":"Жауап өңдегішке жүктелді."};
   dictionary["Текст добавлен в черновик сообщения."]={"en":"Text added to message draft.","kk":"Мәтін хабар нобайына қосылды."};
+  dictionary["Разговор по очереди: запишите речь, распознайте её через Whisper, проверьте текст и отправьте GPT-OSS. Ответ озвучивается локальным голосом. История разговора удаляется при закрытии."]={"en":"Take turns: record speech, transcribe with Whisper, review the text and send it to GPT-OSS. Replies use a local voice. Closing deletes this voice conversation.","kk":"Кезекпен сөйлесіңіз: дауысты жазып, Whisper арқылы мәтінге айналдырып, тексеріп, GPT-OSS жүйесіне жіберіңіз. Жауап жергілікті дауыспен оқылады. Жапқанда әңгіме жойылады."};
+  dictionary["Удалить запись"]={"en":"Discard recording","kk":"Жазбаны жою"};
+  dictionary["Запись удалена."]={"en":"Recording discarded.","kk":"Жазба жойылды."};
+  dictionary["Отправить реплику"]={"en":"Send turn","kk":"Репликаны жіберу"};
+  dictionary["Остановить озвучивание"]={"en":"Stop speech","kk":"Дыбыстауды тоқтату"};
+  dictionary["Повторить озвучивание"]={"en":"Replay speech","kk":"Қайта дыбыстау"};
+  dictionary["Ответ получен. Локальные голоса недоступны."]={"en":"Reply received. Local voices unavailable.","kk":"Жауап алынды. Жергілікті дауыстар қолжетімсіз."};
+  dictionary["Ответ слишком длинный для озвучивания. Прочитайте его в окне разговора."]={"en":"The reply is too long to speak. Read it in the conversation.","kk":"Жауап дыбыстауға тым ұзын. Оны әңгіме терезесінен оқыңыз."};
+  dictionary["Некорректный или неполный ответ."]={"en":"Invalid or incomplete reply.","kk":"Жарамсыз немесе толық емес жауап."};
+  dictionary["Ответ получен."]={"en":"Reply received.","kk":"Жауап алынды."};
+  dictionary["Вы"]={"en":"You","kk":"Сіз"};
+  dictionary["Запись готова. Нажмите «Распознать»."]={"en":"Recording ready. Press Transcribe.","kk":"Жазба дайын. «Мәтінге айналдыру» түймесін басыңыз."};
+  dictionary["Запись пуста или слишком большая."]={"en":"Recording is empty or too large.","kk":"Жазба бос немесе тым үлкен."};
+  dictionary["Идёт запись..."]={"en":"Recording...","kk":"Жазылуда..."};
+  dictionary["Нет доступа к микрофону."]={"en":"Microphone access denied.","kk":"Микрофонға қолжетімсіз."};
+  dictionary["Не удалось записать аудио."]={"en":"Could not record audio.","kk":"Аудионы жазу мүмкін болмады."};
+  dictionary["Выберите локальный голос и текст до 12000 символов."]={"en":"Select a local voice and text up to 12,000 characters.","kk":"Жергілікті дауыс пен 12 000 таңбаға дейінгі мәтінді таңдаңыз."};
   const selectors=[
     ".primary-nav", ".sidebar-header", ".new-chat-button",".sidebar-footer",".sidebar-recent-header",
     "#view-about",

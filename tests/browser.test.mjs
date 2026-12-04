@@ -4079,6 +4079,7 @@ test("voice conversation uses explicit Whisper and GPT-OSS turns, local speech a
       await page.waitForFunction(count=>window.voiceFixture.spoken.length===count,i);
       assert.equal(chats[i-1].messages.length,2*i-1);
       assert.equal(chats[i-1].messages.at(-1).content,"Voice question "+i);
+      assert.equal(await page.locator("#voiceHistory .voice-turn-content").last().textContent(),"Voice answer "+i);
     }
     assert.equal(await page.evaluate(()=>window.voiceFixture.cancels),1);
     assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
@@ -4113,6 +4114,32 @@ test("download tool lists existing saved images and never generates a new one",a
     assert.deepEqual(readFileSync(await saved.path()),png);assert.equal(calls,1);
   });
 });
+test("image gallery preserves user text during language changes and downloads original bytes",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),png=readFileSync(resolve("public/favicon.png"));let calls=0;
+    await page.route("https://kaz-ai.test/**",async route=>{
+      if(new URL(route.request().url()).pathname==="/api/media"){calls++;return route.fulfill({json:{kind:"image",mime:"image/png",image:png.toString("base64")}})}
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-29"]').click();
+    await page.locator("#mediaTool textarea").first().fill("Скачать");await page.locator("#mediaRun").click();
+    await page.locator("#mediaKeep").waitFor({state:"visible"});await page.locator("#mediaKeep").click();
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-31"]').click();
+    const card=page.locator("#imageDownloadList .image-download-card"),search=page.locator("#imageDownloadSearch");
+    for(const lang of ["en","kk","fr","ar","ja","ru"]){
+      await page.evaluate(l=>selectLanguage(l,true),lang);
+      assert.equal(await card.locator(".chat-media-content").textContent(),"Скачать");
+      assert.equal(await search.getAttribute("placeholder"),await page.evaluate(()=>window.KazI18n.translate("Поиск изображений")));
+      assert.equal(await page.locator("html").getAttribute("dir"),"ltr");
+    }
+    await search.fill("Скачать");assert.equal(await card.count(),1);
+    const [saved]=await Promise.all([page.waitForEvent("download"),card.locator("button").click()]);
+    assert.deepEqual(readFileSync(await saved.path()),png);assert.equal(calls,1);
+    assert.equal(await page.locator("#imageDownloadStatus").textContent(),"Файл подготовлен.");
+  });
+});
+
 test("video analysis sends only explicitly approved sampled frames to photo adapter",async()=>{
   await withDesignPreview(async page=>{
     const html=readFileSync(resolve("public/preview.html"),"utf8");const calls=[];

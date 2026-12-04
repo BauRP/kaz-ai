@@ -5919,40 +5919,41 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   function openImageDownloads(){
     if(mediaCleanup){const clean=mediaCleanup;mediaCleanup=null;clean()}
     const owner=selected();
-    featureModal(uiText("Скачивание созданных изображений"),uiText("Здесь находятся изображения, сохранённые в переписках этой вкладки. Скачивание не запускает генерацию."));
+    featureModal("Скачивание созданных изображений","Здесь находятся изображения, сохранённые в переписках этой вкладки. Скачивание не запускает генерацию.");
     const modal=$("#modalOverlay .feature-modal"),eyebrow=modal.querySelector(".eyebrow");eyebrow.textContent="Kaz AI";
     const panel=make("div","media-tool");panel.id="imageDownloads";
-    const search=make("input","media-field");search.type="search";search.id="imageDownloadSearch";search.placeholder=uiText("Поиск изображений");search.setAttribute("aria-label",search.placeholder);
+    const search=make("input","media-field");search.type="search";search.id="imageDownloadSearch";search.placeholder="Поиск изображений";search.setAttribute("aria-label",search.placeholder);
     const list=make("div","image-download-list");list.id="imageDownloadList";
+    const status=make("p","media-status");status.id="imageDownloadStatus";status.setAttribute("role","status");
     const eligible=()=>threads.filter(c=>!c.temporary||c===owner&&c===selected());
     const entries=()=>eligible().flatMap(chat=>(mediaResults.get(chat)||[]).filter(entry=>entry.image).map(entry=>({chat,entry})));
     let alive=true;
     const render=()=>{
       if(!alive)return;
-      list.replaceChildren();
+      list.replaceChildren();status.textContent="";
       const query=search.value.trim().toLowerCase(),all=entries(),visible=all.filter(({chat,entry})=>[chat.title,entry.prompt||""].some(s=>s.toLowerCase().includes(query)));
       if(!visible.length){
-        list.append(make("p","media-status",uiText(all.length?"Изображения не найдены.":"Нет сохранённых изображений. Сначала создайте изображение и сохраните его в переписке.")));return;
+        list.append(make("p","media-status",all.length?"Изображения не найдены.":"Нет сохранённых изображений. Сначала создайте изображение и сохраните его в переписке."));return;
       }
       for(const {chat,entry} of visible){
         const card=make("article","image-download-card"),img=make("img","media-picture");img.alt=uiText("Результат");img.loading="lazy";
         img.src="data:"+entry.image.mime+";base64,"+entry.image.data;
-        const title=make("strong","",chat.title),prompt=make("p","chat-media-content",entry.prompt||"");prompt.dir="auto";
-        const save=make("button","session-button",uiText("Скачать"));save.type="button";
+        const title=make("strong","session-chat-name",chat.title),prompt=make("p","chat-media-content",entry.prompt||"");title.dir="auto";prompt.dir="auto";
+        const save=make("button","session-button","Скачать");save.type="button";
         save.addEventListener("click",()=>{
-          if(!alive||!eligible().includes(chat)||!(mediaResults.get(chat)||[]).includes(entry))return;
-          downloadStoredImage(entry.image);
+          if(!alive||!card.isConnected||!eligible().includes(chat)||!(mediaResults.get(chat)||[]).includes(entry))return;
+          status.textContent=downloadStoredImage(entry.image)?"Файл подготовлен.":"Не удалось подготовить файл для скачивания. Попробуйте ещё раз.";
         });
         card.append(img,title,prompt,save);list.append(card);
       }
     };
     search.addEventListener("input",render);
-    panel.append(search,list);modal.insertBefore(panel,modal.querySelector(".modal-ok"));render();
+    panel.append(search,list,status);modal.insertBefore(panel,modal.querySelector(".modal-ok"));render();
     mediaCleanup=()=>{alive=false;list.replaceChildren();search.value="";panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
   }
   function downloadStoredImage(image){
     try{
-      if(!image||!["image/png","image/jpeg"].includes(image.mime)||typeof image.data!=="string"||image.data.length>5600000)return false;
+      if(!image||!["image/png","image/jpeg"].includes(image.mime)||typeof image.data!=="string"||!image.data.length||image.data.length>5600000)throw Error("Invalid saved image");
       return download("kaz-ai-image."+(image.mime==="image/png"?"png":"jpg"),Uint8Array.from(atob(image.data),c=>c.charCodeAt(0)),image.mime);
     }catch{notify(uiText("Не удалось подготовить файл для скачивания. Попробуйте ещё раз."));return false}
   }
@@ -6042,7 +6043,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const releaseSpeech=()=>{speechQueue.stop();voiceStop.disabled=true;voiceReplay.disabled=busy||!lastSpoken||!voices.length};
     for(const e of [cancel,stop,insert,save,output,picture,keep])e.hidden=true;
     let alive=true,busy=false,controller=null,recording=null,stream=null,timer=null,recorded=null,image=null,token=0,resultEntry=null;
-    const report=text=>{if(alive)status.textContent=uiText(text)};
+    const report=text=>{if(alive)status.textContent=text};
     const release=()=>{clearTimeout(timer);clearInterval(tick);timer=tick=null;stream?.getTracks().forEach(t=>{try{t.stop()}catch{}});stream=null;elapsed.hidden=true};
     const stopRecord=()=>{try{if(recording?.state==="recording")recording.stop()}finally{release();stop.hidden=true}};
     const reset=()=>{output.value="";output.hidden=true;insert.hidden=true;save.hidden=true;keep.hidden=true;picture.hidden=true;picture.removeAttribute("src");image=null;resultEntry=null;voiceSend.disabled=true};
@@ -6100,7 +6101,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         if(!alive||generation!==previewToken)return;
         if(!probe.naturalWidth||!probe.naturalHeight||probe.naturalWidth>4096||probe.naturalHeight>4096)throw Error("Максимальный размер фотографии: 4096 × 4096.");
         photoData={file,data:encoded};photoPreview.src=source;photoPreview.hidden=false;
-      }catch(error){if(alive&&generation===previewToken){report(error?.message||"Не удалось открыть изображение.");photoData=null}}
+      }catch(error){if(alive&&generation===previewToken){report(error?.name==="AbortError"?"Запрос отменён.":error?.message||"Не удалось открыть изображение.");photoData=null}}
       finally{if(alive&&generation===previewToken){videoPreparation=null;run.disabled=false;cancel.hidden=true}}
     });
     cancel.addEventListener("click",()=>{controller?.abort();videoPreparation?.abort();report("Запрос отменён.")});
@@ -6202,7 +6203,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         for(const turn of turns){
           const item=make("div","voice-turn");
           item.append(make("strong","",turn.role==="user"?uiText("Вы"):"Kaz AI"));
-          const paragraph=make("p","",turn.content);paragraph.dir="auto";item.append(paragraph);voiceHistory.append(item);
+          const paragraph=make("p","voice-turn-content",turn.content);paragraph.dir="auto";item.append(paragraph);voiceHistory.append(item);
         }
         voiceHistory.scrollTop=voiceHistory.scrollHeight;
         lastSpoken=result.text;output.value="";output.hidden=true;recorded=null;discard.hidden=true;success=true;
@@ -6225,7 +6226,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(!value||next.length>8000||!latestFits(next)||rejectedComposerDrafts.has(current)){report("Текст не помещается в сообщение. Сократите результат.");return}
       const target=$("#messageInput");target.value=next;target.dispatchEvent(new Event("input",{bubbles:true}));showScreen(selected()?"chat":"welcome");closeModal();target.focus();
     });
-    save.addEventListener("click",()=>{if(alive&&image)download("kaz-ai-image."+(image.mime==="image/png"?"png":"jpg"),image.bytes,image.mime)});
+    save.addEventListener("click",()=>{if(alive&&image&&resultEntry?.image)report(downloadStoredImage(resultEntry.image)?"Файл подготовлен.":"Не удалось подготовить файл для скачивания. Попробуйте ещё раз.")});
     keep.addEventListener("click",()=>{if(alive&&!busy&&resultEntry&&!saveMediaResult(resultEntry,owner,privacy,draft))report("Не удалось сохранить результат в этой переписке.")});
   }
 
@@ -12116,6 +12117,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   dictionary["Сначала подготовьте кадры видео."]={"en":"Prepare video frames first.","kk":"Алдымен видео кадрларын дайындаңыз."};
   dictionary["Анализ выборочных кадров получен."]={"en":"Sampled-frame analysis received.","kk":"Таңдалған кадрлар талдауы алынды."};
   dictionary["Экспорт документа"]={"en":"Export document","kk":"Құжатты экспорттау"};
+  Object.assign(dictionary["Поиск изображений"],{"pt":"Pesquisar imagens","es":"Buscar imágenes","fr":"Rechercher des images","ar":"البحث عن الصور","zh":"搜索图片","ko":"이미지 검색","ja":"画像を検索","de":"Bilder suchen","it":"Cerca immagini","tr":"Görselleri ara","pl":"Szukaj obrazów","hi":"चित्र खोजें","vi":"Tìm hình ảnh","id":"Cari gambar"});
+  Object.assign(dictionary["Изображения не найдены."],{"pt":"Nenhuma imagem encontrada.","es":"No se encontraron imágenes.","fr":"Aucune image trouvée.","ar":"لم يتم العثور على صور.","zh":"未找到图片。","ko":"이미지를 찾을 수 없습니다.","ja":"画像が見つかりません。","de":"Keine Bilder gefunden.","it":"Nessuna immagine trovata.","tr":"Görsel bulunamadı.","pl":"Nie znaleziono obrazów.","hi":"कोई चित्र नहीं मिला।","vi":"Không tìm thấy hình ảnh.","id":"Tidak ada gambar ditemukan."});
+  Object.assign(dictionary["Нет сохранённых изображений. Сначала создайте изображение и сохраните его в переписке."],{"pt":"Nenhuma imagem salva. Crie uma imagem e salve-a na conversa primeiro.","es":"No hay imágenes guardadas. Crea una imagen y guárdala en el chat primero.","fr":"Aucune image enregistrée. Créez une image et enregistrez-la d'abord dans la conversation.","ar":"لا توجد صور محفوظة. أنشئ صورة واحفظها في المحادثة أولاً.","zh":"没有已保存的图片。请先生成图片并保存到对话。","ko":"저장된 이미지가 없습니다. 먼저 이미지를 생성하고 채팅에 저장하세요.","ja":"保存された画像がありません。先に画像を生成してチャットに保存してください。","de":"Keine gespeicherten Bilder. Erstellen Sie zuerst ein Bild und speichern Sie es im Chat.","it":"Nessuna immagine salvata. Crea prima un'immagine e salvala nella chat.","tr":"Kaydedilmiş görsel yok. Önce bir görsel oluşturun ve sohbete kaydedin.","pl":"Brak zapisanych obrazów. Najpierw utwórz obraz i zapisz go w czacie.","hi":"कोई सहेजा गया चित्र नहीं है। पहले चित्र बनाकर चैट में सहेजें।","vi":"Không có hình ảnh đã lưu. Hãy tạo ảnh và lưu vào cuộc trò chuyện trước.","id":"Tidak ada gambar tersimpan. Buat gambar dan simpan ke chat terlebih dahulu."});
+  Object.assign(dictionary["Здесь находятся изображения, сохранённые в переписках этой вкладки. Скачивание не запускает генерацию."],{"pt":"Imagens salvas nas conversas desta aba. Baixar não inicia a geração.","es":"Imágenes guardadas en los chats de esta pestaña. Descargar no inicia la generación.","fr":"Images enregistrées dans les conversations de cet onglet. Le téléchargement ne lance pas de génération.","ar":"الصور المحفوظة في محادثات علامة التبويب هذه. لا يبدأ التنزيل عملية الإنشاء.","zh":"此标签页对话中保存的图片。下载不会启动生成。","ko":"이 탭의 채팅에 저장된 이미지입니다. 다운로드는 생성을 시작하지 않습니다.","ja":"このタブのチャットに保存した画像です。ダウンロードしても生成は開始されません。","de":"In Chats dieses Tabs gespeicherte Bilder. Das Herunterladen startet keine Generierung.","it":"Immagini salvate nelle chat di questa scheda. Il download non avvia la generazione.","tr":"Bu sekmedeki sohbetlerde kaydedilen görseller. İndirme, üretimi başlatmaz.","pl":"Obrazy zapisane w czatach tej karty. Pobieranie nie uruchamia generowania.","hi":"इस टैब की चैट में सहेजे गए चित्र। डाउनलोड करने से नया चित्र नहीं बनता।","vi":"Hình ảnh lưu trong các cuộc trò chuyện của tab này. Tải xuống không bắt đầu tạo ảnh.","id":"Gambar yang disimpan dalam chat di tab ini. Mengunduh tidak memulai pembuatan gambar."});
   const selectors=[
     ".primary-nav", ".sidebar-header", ".new-chat-button",".sidebar-footer",".sidebar-recent-header",
     "#view-about",
@@ -12133,7 +12138,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   let language="ru";
   function shouldSkip(node){
     const parent=node.parentElement;
-    return !parent||Boolean(parent.closest("input,textarea,option,script,style,[data-session='open-chat'],.session-project-title,.session-project-chat,.session-chat-name,.session-chat-label,.session-search-snippet,.session-recent,.session-calc-output,.session-chat-ops [data-id] .session-user-label"));
+    return !parent||Boolean(parent.closest("input,textarea,option,script,style,[data-session='open-chat'],.session-project-title,.session-project-chat,.session-chat-name,.session-chat-label,.session-search-snippet,.session-recent,.session-calc-output,.session-chat-ops [data-id] .session-user-label,.chat-media-content,.voice-turn-content"));
   }
   function translateNode(node){
     if(shouldSkip(node))return;

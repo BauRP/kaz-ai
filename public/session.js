@@ -3568,40 +3568,41 @@
   function openImageDownloads(){
     if(mediaCleanup){const clean=mediaCleanup;mediaCleanup=null;clean()}
     const owner=selected();
-    featureModal(uiText("Скачивание созданных изображений"),uiText("Здесь находятся изображения, сохранённые в переписках этой вкладки. Скачивание не запускает генерацию."));
+    featureModal("Скачивание созданных изображений","Здесь находятся изображения, сохранённые в переписках этой вкладки. Скачивание не запускает генерацию.");
     const modal=$("#modalOverlay .feature-modal"),eyebrow=modal.querySelector(".eyebrow");eyebrow.textContent="Kaz AI";
     const panel=make("div","media-tool");panel.id="imageDownloads";
-    const search=make("input","media-field");search.type="search";search.id="imageDownloadSearch";search.placeholder=uiText("Поиск изображений");search.setAttribute("aria-label",search.placeholder);
+    const search=make("input","media-field");search.type="search";search.id="imageDownloadSearch";search.placeholder="Поиск изображений";search.setAttribute("aria-label",search.placeholder);
     const list=make("div","image-download-list");list.id="imageDownloadList";
+    const status=make("p","media-status");status.id="imageDownloadStatus";status.setAttribute("role","status");
     const eligible=()=>threads.filter(c=>!c.temporary||c===owner&&c===selected());
     const entries=()=>eligible().flatMap(chat=>(mediaResults.get(chat)||[]).filter(entry=>entry.image).map(entry=>({chat,entry})));
     let alive=true;
     const render=()=>{
       if(!alive)return;
-      list.replaceChildren();
+      list.replaceChildren();status.textContent="";
       const query=search.value.trim().toLowerCase(),all=entries(),visible=all.filter(({chat,entry})=>[chat.title,entry.prompt||""].some(s=>s.toLowerCase().includes(query)));
       if(!visible.length){
-        list.append(make("p","media-status",uiText(all.length?"Изображения не найдены.":"Нет сохранённых изображений. Сначала создайте изображение и сохраните его в переписке.")));return;
+        list.append(make("p","media-status",all.length?"Изображения не найдены.":"Нет сохранённых изображений. Сначала создайте изображение и сохраните его в переписке."));return;
       }
       for(const {chat,entry} of visible){
         const card=make("article","image-download-card"),img=make("img","media-picture");img.alt=uiText("Результат");img.loading="lazy";
         img.src="data:"+entry.image.mime+";base64,"+entry.image.data;
-        const title=make("strong","",chat.title),prompt=make("p","chat-media-content",entry.prompt||"");prompt.dir="auto";
-        const save=make("button","session-button",uiText("Скачать"));save.type="button";
+        const title=make("strong","session-chat-name",chat.title),prompt=make("p","chat-media-content",entry.prompt||"");title.dir="auto";prompt.dir="auto";
+        const save=make("button","session-button","Скачать");save.type="button";
         save.addEventListener("click",()=>{
-          if(!alive||!eligible().includes(chat)||!(mediaResults.get(chat)||[]).includes(entry))return;
-          downloadStoredImage(entry.image);
+          if(!alive||!card.isConnected||!eligible().includes(chat)||!(mediaResults.get(chat)||[]).includes(entry))return;
+          status.textContent=downloadStoredImage(entry.image)?"Файл подготовлен.":"Не удалось подготовить файл для скачивания. Попробуйте ещё раз.";
         });
         card.append(img,title,prompt,save);list.append(card);
       }
     };
     search.addEventListener("input",render);
-    panel.append(search,list);modal.insertBefore(panel,modal.querySelector(".modal-ok"));render();
+    panel.append(search,list,status);modal.insertBefore(panel,modal.querySelector(".modal-ok"));render();
     mediaCleanup=()=>{alive=false;list.replaceChildren();search.value="";panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
   }
   function downloadStoredImage(image){
     try{
-      if(!image||!["image/png","image/jpeg"].includes(image.mime)||typeof image.data!=="string"||image.data.length>5600000)return false;
+      if(!image||!["image/png","image/jpeg"].includes(image.mime)||typeof image.data!=="string"||!image.data.length||image.data.length>5600000)throw Error("Invalid saved image");
       return download("kaz-ai-image."+(image.mime==="image/png"?"png":"jpg"),Uint8Array.from(atob(image.data),c=>c.charCodeAt(0)),image.mime);
     }catch{notify(uiText("Не удалось подготовить файл для скачивания. Попробуйте ещё раз."));return false}
   }
@@ -3691,7 +3692,7 @@
     const releaseSpeech=()=>{speechQueue.stop();voiceStop.disabled=true;voiceReplay.disabled=busy||!lastSpoken||!voices.length};
     for(const e of [cancel,stop,insert,save,output,picture,keep])e.hidden=true;
     let alive=true,busy=false,controller=null,recording=null,stream=null,timer=null,recorded=null,image=null,token=0,resultEntry=null;
-    const report=text=>{if(alive)status.textContent=uiText(text)};
+    const report=text=>{if(alive)status.textContent=text};
     const release=()=>{clearTimeout(timer);clearInterval(tick);timer=tick=null;stream?.getTracks().forEach(t=>{try{t.stop()}catch{}});stream=null;elapsed.hidden=true};
     const stopRecord=()=>{try{if(recording?.state==="recording")recording.stop()}finally{release();stop.hidden=true}};
     const reset=()=>{output.value="";output.hidden=true;insert.hidden=true;save.hidden=true;keep.hidden=true;picture.hidden=true;picture.removeAttribute("src");image=null;resultEntry=null;voiceSend.disabled=true};
@@ -3749,7 +3750,7 @@
         if(!alive||generation!==previewToken)return;
         if(!probe.naturalWidth||!probe.naturalHeight||probe.naturalWidth>4096||probe.naturalHeight>4096)throw Error("Максимальный размер фотографии: 4096 × 4096.");
         photoData={file,data:encoded};photoPreview.src=source;photoPreview.hidden=false;
-      }catch(error){if(alive&&generation===previewToken){report(error?.message||"Не удалось открыть изображение.");photoData=null}}
+      }catch(error){if(alive&&generation===previewToken){report(error?.name==="AbortError"?"Запрос отменён.":error?.message||"Не удалось открыть изображение.");photoData=null}}
       finally{if(alive&&generation===previewToken){videoPreparation=null;run.disabled=false;cancel.hidden=true}}
     });
     cancel.addEventListener("click",()=>{controller?.abort();videoPreparation?.abort();report("Запрос отменён.")});
@@ -3851,7 +3852,7 @@
         for(const turn of turns){
           const item=make("div","voice-turn");
           item.append(make("strong","",turn.role==="user"?uiText("Вы"):"Kaz AI"));
-          const paragraph=make("p","",turn.content);paragraph.dir="auto";item.append(paragraph);voiceHistory.append(item);
+          const paragraph=make("p","voice-turn-content",turn.content);paragraph.dir="auto";item.append(paragraph);voiceHistory.append(item);
         }
         voiceHistory.scrollTop=voiceHistory.scrollHeight;
         lastSpoken=result.text;output.value="";output.hidden=true;recorded=null;discard.hidden=true;success=true;
@@ -3874,7 +3875,7 @@
       if(!value||next.length>8000||!latestFits(next)||rejectedComposerDrafts.has(current)){report("Текст не помещается в сообщение. Сократите результат.");return}
       const target=$("#messageInput");target.value=next;target.dispatchEvent(new Event("input",{bubbles:true}));showScreen(selected()?"chat":"welcome");closeModal();target.focus();
     });
-    save.addEventListener("click",()=>{if(alive&&image)download("kaz-ai-image."+(image.mime==="image/png"?"png":"jpg"),image.bytes,image.mime)});
+    save.addEventListener("click",()=>{if(alive&&image&&resultEntry?.image)report(downloadStoredImage(resultEntry.image)?"Файл подготовлен.":"Не удалось подготовить файл для скачивания. Попробуйте ещё раз.")});
     keep.addEventListener("click",()=>{if(alive&&!busy&&resultEntry&&!saveMediaResult(resultEntry,owner,privacy,draft))report("Не удалось сохранить результат в этой переписке.")});
   }
 

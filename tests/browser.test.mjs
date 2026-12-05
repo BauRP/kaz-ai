@@ -3914,6 +3914,30 @@ test("saved media can be exported or opened in local speech without changing the
   });
 });
 
+test("a selected excerpt of a long document can enter the draft without sending or truncating the source",async()=>{
+  await withDesignPreview(async page=>{
+    const original="start\n"+"Данные ".repeat(1500)+"\nchosen excerpt\nend";
+    await page.locator("#messageInput").fill("Question");
+    await page.locator("#attachToggle").click();await page.locator('#attachMenu [data-feature="file"]').click();
+    const file=page.locator("#mediaTool input[type=file]");
+    await file.setInputFiles({name:"removed.txt",mimeType:"text/plain",buffer:Buffer.from("removed")});
+    await page.locator("#mediaClearFile").click();assert.equal(await file.evaluate(el=>el.files.length),0);
+    await file.setInputFiles({name:"long.txt",mimeType:"text/plain",buffer:Buffer.from(original)});
+    await page.locator("#mediaRun").click();await page.locator("#mediaInsert").waitFor({state:"visible"});
+    const result=page.locator("#mediaResult");assert.equal(await result.inputValue(),original);
+    await result.evaluate(el=>{const at=el.value.indexOf("chosen excerpt");el.focus();el.setSelectionRange(at,at+14);el.dispatchEvent(new Event("select"))});
+    await page.locator("#mediaInsertSelection").click();
+    assert.equal(await page.locator("#messageInput").inputValue(),"Question\n\nchosen excerpt");
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-38"]').click();
+    const editor=page.locator("#chatEditorText");await editor.fill(original);
+    await editor.evaluate(el=>{el.focus();el.setSelectionRange(0,5);el.dispatchEvent(new Event("select"))});
+    await page.locator("#chatEditorSelection").click();
+    assert.equal(await page.locator("#messageInput").inputValue(),"Question\n\nchosen excerpt\n\nstart");
+    assert.equal(await editor.inputValue(),original);
+  });
+});
+
 test("Word export creates a real DOCX that the local file tool can read back; Excel and CSV use real formats",async()=>{
   await withDesignPreview(async page=>{
     await page.locator('[data-screen="tools"]').first().click();
@@ -4129,6 +4153,24 @@ test("local speech splits long replies and stopping invalidates late utterance c
     assert.equal(await page.locator("#speechPlay").isDisabled(),false);
   });
 });
+test("speech reads only the selected excerpt and localizes controls without modifying text",async()=>{
+  await withDesignPreview(async page=>{
+    await installVoiceFixture(page);
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-33"]').click();
+    const field=page.locator("#speechText"),original="Beginning chosen ending";
+    await field.fill(original);await page.evaluate(()=>selectLanguage("fr",true));
+    assert.equal(await page.locator("#speechPlay").textContent(),"Lire");
+    await field.evaluate(el=>{el.focus();el.setSelectionRange(10,16);el.dispatchEvent(new Event("select"))});
+    await page.locator("#speechSelection").click();
+    assert.deepEqual(await page.evaluate(()=>window.voiceFixture.spoken),["chosen"]);
+    await page.evaluate(()=>window.voiceFixture.last.onend());
+    await page.waitForFunction(()=>!document.querySelector("#speechPlay").disabled);
+    assert.equal(await field.inputValue(),original);
+    await page.evaluate(()=>selectLanguage("ru",true));
+    assert.equal(await page.locator("#speechPlay").textContent(),"Воспроизвести");
+  });
+});
+
 test("voice conversation uses explicit Whisper and GPT-OSS turns, local speech and clears on close",async()=>{
   await withDesignPreview(async page=>{
     const html=readFileSync(resolve("public/preview.html"),"utf8");let mediaCalls=0;const chats=[];

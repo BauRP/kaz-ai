@@ -3127,7 +3127,7 @@
   // silently stopping long utterances. Stale callbacks cannot restart speech.
   function createLocalSpeech(synth){
     let active=null;
-    const stop=()=>{const was=Boolean(active);active=null;if(was){try{synth?.cancel()}catch{}}};
+    const stop=()=>{const job=active;active=null;if(job){clearTimeout(job.timer);try{synth?.cancel()}catch{}}};
     function speak(text,voice,finish){
       stop();
       if(!voice||voice.localService!==true||typeof SpeechSynthesisUtterance!=="function"||typeof synth?.speak!=="function")return false;
@@ -3139,15 +3139,17 @@
       if(part)parts.push(part);
       if(!parts.length)return false;
       const job={};active=job;
-      const complete=ok=>{if(active!==job)return;active=null;finish(ok)};
+      const complete=ok=>{if(active!==job)return;clearTimeout(job.timer);active=null;if(!ok){try{synth.cancel()}catch{}}finish(ok)};
       const next=i=>{
         if(active!==job)return;
         if(i>=parts.length){complete(true);return}
         try{
           const utterance=new SpeechSynthesisUtterance(parts[i]);utterance.voice=voice;utterance.lang=voice.lang;
           let settled=false;
-          utterance.onend=()=>{if(settled||active!==job)return;settled=true;queueMicrotask(()=>next(i+1))};
-          utterance.onerror=()=>{if(settled)return;settled=true;complete(false)};
+          utterance.onend=()=>{if(settled||active!==job)return;settled=true;clearTimeout(job.timer);queueMicrotask(()=>next(i+1))};
+          utterance.onerror=()=>{if(settled||active!==job)return;settled=true;complete(false)};
+          // A broken local speech engine may never send end/error. Release the UI.
+          job.timer=setTimeout(()=>{if(!settled&&active===job){settled=true;complete(false)}},120000);
           synth.speak(utterance);
         }catch{complete(false)}
       };
@@ -3157,7 +3159,7 @@
   }
   function localVoiceOptions(select,synth){
     const prior=select.selectedOptions[0]?.dataset.voiceURI;
-    const voices=(synth?.getVoices?.()||[]).filter(v=>v.localService===true);
+    let voices=[];try{voices=(synth?.getVoices?.()||[]).filter(v=>v.localService===true&&typeof v.lang==="string")}catch{}
     select.replaceChildren();
     for(const [i,v] of voices.entries()){
       const opt=make("option","",v.name+" ("+v.lang+")");opt.value=String(i);opt.dataset.voiceURI=v.voiceURI||v.name;select.append(opt);
@@ -3500,25 +3502,41 @@
     const header=make("div","chat-editor-header"),heading=make("h2","","Редактор рядом с чатом");
     const close=make("button","session-button","Закрыть");close.type="button";close.id="chatEditorClose";
     header.append(heading,close);
-    const text=make("textarea","media-field");text.id="chatEditorText";text.dir="auto";text.rows=16;text.maxLength=100000;
+    const text=make("textarea","media-field");text.id="chatEditorText";text.dir="auto";text.rows=16;
     text.setAttribute("aria-label","Текст редактора");text.value=record.text;
     const controls=make("div","session-message-actions"),apply=make("button","session-button","Вставить в сообщение"),save=make("button","session-button","Скачать");
     apply.type=save.type="button";apply.id="chatEditorApply";save.id="chatEditorDownload";
     const status=make("p","media-status");status.id="chatEditorStatus";status.setAttribute("role","status");
     const hint=make("p","chat-editor-hint","Черновик хранится только в этой вкладке. Исходный ответ не изменяется.");
     const valid=()=>editorOpen?.panel===panel&&selected()===chat&&Boolean($("#sessionTemporary")?.checked)===privacy&&["chat","welcome"].includes(state.screen);
+    const reportEditor=message=>{status.textContent=message;window.KazI18n?.translateRoot?.(panel)};
+    const editorLimit=length=>{
+      if(length>100000)return "Текст редактора ограничен 100000 символами.";
+      const others=threads.reduce((n,c)=>n+(c===chat?0:editorDrafts.get(c)?.text.length||0),0)+(chat?(welcomeEditor?.text.length||0):0);
+      return others+length>500000?"Лимит черновиков редактора в этой вкладке.":"";
+    };
+    let beforeSelection=[0,0];
+    const rememberSelection=()=>{beforeSelection=[text.selectionStart,text.selectionEnd]};
+    const rejectOversize=(event,inserted)=>{
+      if(!valid()||typeof inserted!=="string")return;
+      const problem=editorLimit(text.value.length-(text.selectionEnd-text.selectionStart)+inserted.replace(/\r\n?/g,"\n").length);
+      if(problem){event.preventDefault();reportEditor(problem)}
+    };
+    // Reject an oversized paste in full, rather than letting maxlength silently cut it.
+    text.addEventListener("paste",event=>{rememberSelection();rejectOversize(event,event.clipboardData?.getData("text/plain"))});
+    text.addEventListener("beforeinput",event=>{rememberSelection();if(event.inputType?.startsWith("insert")&&event.inputType!=="insertCompositionText"&&event.inputType!=="insertFromDrop")rejectOversize(event,event.data)});
     const sync=()=>{
       if(!valid())return false;
-      if(text.value.length>100000){text.value=record.text;status.textContent="Текст редактора ограничен 100000 символами.";return false}
-      const others=threads.reduce((n,c)=>n+(c===chat?0:editorDrafts.get(c)?.text.length||0),0)+(chat?(welcomeEditor?.text.length||0):0);
-      if(others+text.value.length>500000){text.value=record.text;status.textContent="Лимит черновиков редактора в этой вкладке.";return false}
-      record.text=text.value;return true;
+      const problem=editorLimit(text.value.length);
+      if(problem){text.value=record.text;text.setSelectionRange(Math.min(beforeSelection[0],record.text.length),Math.min(beforeSelection[1],record.text.length));reportEditor(problem);return false}
+      if(record.text!==text.value){record.text=text.value;reportEditor("")}
+      rememberSelection();return true;
     };
     const applySelection=make("button","session-button","Вставить выделенный текст");applySelection.type="button";applySelection.id="chatEditorSelection";applySelection.disabled=true;
     const updateSelection=()=>{applySelection.disabled=!selectedText(text).trim()};
     for(const event of ["select","keyup","pointerup","input"])text.addEventListener(event,updateSelection);
-    const applied=()=>{status.textContent="Текст добавлен в черновик сообщения.";window.KazI18n?.translateRoot?.(panel)};
-    text.addEventListener("input",sync);
+    const applied=()=>reportEditor("Текст добавлен в черновик сообщения.");
+    text.addEventListener("input",()=>{sync();updateSelection()});
     apply.addEventListener("click",()=>{if(valid()&&sync()&&appendResultText(record.text))applied()});
     applySelection.addEventListener("click",()=>{const value=selectedText(text);if(valid()&&value.trim()&&sync()&&appendResultText(value))applied()});
     save.addEventListener("click",()=>{if(valid()&&sync()&&record.text.trim())download("Kaz-AI-editor.txt",record.text,"text/plain;charset=utf-8")});
@@ -3533,7 +3551,7 @@
       load.addEventListener("click",()=>{
         if(!valid()||source.content.length>100000||!chat?.messages.includes(source))return;
         const before=record.text;text.value=source.content;
-        if(sync()){record.sourceId=source.id;load.remove();status.textContent="Ответ загружен в редактор."}else text.value=before;
+        if(sync()){record.sourceId=source.id;load.remove();reportEditor("Ответ загружен в редактор.")}else text.value=before;
       });
       controls.append(load);
     }

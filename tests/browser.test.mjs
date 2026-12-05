@@ -3914,6 +3914,25 @@ test("saved media can be exported or opened in local speech without changing the
   });
 });
 
+test("editor rejects oversized paste without truncating or losing the existing draft and localizes its controls",async()=>{
+  await withDesignPreview(async page=>{
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-38"]').click();
+    const field=page.locator("#chatEditorText");
+    await field.fill("Original draft");
+    await field.evaluate(el=>{el.focus();el.setSelectionRange(0,8);const data=new DataTransfer();data.setData("text/plain","X".repeat(100001));el.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}))});
+    assert.equal(await field.inputValue(),"Original draft");
+    assert.match(await page.locator("#chatEditorStatus").textContent(),/100000/);
+    await page.evaluate(()=>selectLanguage("fr",true));
+    assert.equal(await page.locator("#chatEditorApply").textContent(),"Insérer dans le message");
+    assert.match(await page.locator("#chatEditorStatus").textContent(),/100 000/);
+    await page.evaluate(()=>selectLanguage("ru",true));
+    await page.locator("#chatEditorClose").click();
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-38"]').click();
+    assert.equal(await field.inputValue(),"Original draft");
+    assert.equal(await page.locator("#messageInput").inputValue(),"");
+  });
+});
+
 test("a selected excerpt of a long document can enter the draft without sending or truncating the source",async()=>{
   await withDesignPreview(async page=>{
     const original="start\n"+"Данные ".repeat(1500)+"\nchosen excerpt\nend";
@@ -4153,6 +4172,20 @@ test("local speech splits long replies and stopping invalidates late utterance c
     assert.equal(await page.locator("#speechPlay").isDisabled(),false);
   });
 });
+test("a local speech engine error releases controls and ignores late callbacks",async()=>{
+  await withDesignPreview(async page=>{
+    await installVoiceFixture(page);
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-33"]').click();
+    await page.locator("#speechText").fill("Text to read. ".repeat(90));
+    await page.locator("#speechPlay").click();
+    await page.evaluate(()=>{window.voiceFixture.last.onerror();window.voiceFixture.last.onend()});
+    assert.equal(await page.locator("#speechPlay").isDisabled(),false);
+    assert.equal(await page.locator("#speechText").isDisabled(),false);
+    assert.equal(await page.evaluate(()=>window.voiceFixture.spoken.length),1);
+    assert.match(await page.locator("#speechTool [role=status]").textContent(),/Не удалось озвучить/);
+  });
+});
+
 test("speech reads only the selected excerpt and localizes controls without modifying text",async()=>{
   await withDesignPreview(async page=>{
     await installVoiceFixture(page);

@@ -4010,6 +4010,34 @@ test("photo preview rejects corrupt images and speech refuses remote-only voices
 });
 
 
+test("invalid PDF stays local and cancellation of audio decoding releases the controls without a provider call",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8");let calls=0;
+    await page.route("https://kaz-ai.test/**",async route=>{
+      if(new URL(route.request().url()).pathname==="/api/media"){calls++;return route.fulfill({json:{kind:"audio",text:"Unexpected"}})}
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");
+    await page.locator("#attachToggle").click();await page.locator('#attachMenu [data-feature="file"]').click();
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"invalid.pdf",mimeType:"application/pdf",buffer:Buffer.from("not a PDF")});
+    await page.locator("#mediaRun").click();
+    await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+    assert.match(await page.locator("#mediaTool [role=status]").textContent(),/Некорректный PDF/);
+    assert.equal(calls,0);await page.locator("#modalOverlay .modal-ok").click();
+    await page.evaluate(()=>{
+      window.audioClosed=0;window.decodeStarted=false;
+      window.AudioContext=class{decodeAudioData(){window.decodeStarted=true;return new Promise(()=>{})}close(){window.audioClosed++;return Promise.resolve()}};
+    });
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-35"]').click();
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"test.wav",mimeType:"audio/wav",buffer:Buffer.from("audio")});
+    await page.locator("#mediaRun").click();await page.waitForFunction(()=>window.decodeStarted);
+    await page.locator("#mediaTool").getByRole("button",{name:"Отменить запрос",exact:true}).click();
+    await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+    assert.equal(await page.evaluate(()=>window.audioClosed),1);assert.equal(calls,0);
+    assert.equal(await page.locator("#mediaResult").isVisible(),false);
+  });
+});
+
 test("PDF requires explicit reading; extracted text is inserted only on confirmation",async()=>{
   await withDesignPreview(async page=>{
     const html=readFileSync(resolve("public/preview.html"),"utf8");let calls=0;

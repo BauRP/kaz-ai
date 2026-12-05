@@ -3094,22 +3094,35 @@
   function mediaEncode(bytes){
     let raw="";for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(raw)
   }
-  async function mediaAudio(file){
+  function mediaAwait(promise,signal){
+    if(!signal)return promise;
+    return new Promise((resolve,reject)=>{
+      const abort=()=>{cleanup();reject(new DOMException("Aborted","AbortError"))};
+      const cleanup=()=>signal.removeEventListener("abort",abort);
+      Promise.resolve(promise).then(value=>{cleanup();if(signal.aborted)abort();else resolve(value)},error=>{cleanup();reject(error)});
+      if(signal.aborted)abort();else signal.addEventListener("abort",abort,{once:true});
+    });
+  }
+  async function mediaAudio(file,signal){
+    signal?.throwIfAborted();
     if(!file||!file.size||file.size>8*1024*1024)throw Error("Аудиофайл должен быть не больше 8 МБ.");
     const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)throw Error("Обработка аудио не поддерживается.");
     const ctx=new Audio();
     try{
-      const original=await ctx.decodeAudioData(await file.arrayBuffer());
-      if(!original.duration||original.duration>60)throw Error("Выберите аудио длительностью до 60 секунд.");
+      const raw=await mediaAwait(file.arrayBuffer(),signal);
+      signal?.throwIfAborted();
+      const original=await mediaAwait(ctx.decodeAudioData(raw),signal);
+      if(!Number.isFinite(original.duration)||original.duration<=0||original.duration>60)throw Error("Выберите аудио длительностью до 60 секунд.");
       const n=Math.floor(original.duration*16000);if(!n)throw Error("Аудиозапись пуста.");
       const offline=new OfflineAudioContext(1,n,16000),source=offline.createBufferSource();source.buffer=original;source.connect(offline.destination);source.start();
-      const samples=(await offline.startRendering()).getChannelData(0),bytes=new Uint8Array(44+n*2),v=new DataView(bytes.buffer);
+      const samples=(await mediaAwait(offline.startRendering(),signal)).getChannelData(0),bytes=new Uint8Array(44+n*2),v=new DataView(bytes.buffer);
+      signal?.throwIfAborted();
       const label=(o,t)=>{for(let i=0;i<t.length;i++)bytes[o+i]=t.charCodeAt(i)};
       label(0,"RIFF");v.setUint32(4,bytes.length-8,true);label(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);
       v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);label(36,"data");v.setUint32(40,n*2,true);
       for(let i=0;i<n;i++){const s=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,s<0?s*32768:s*32767,true)}
       return mediaEncode(bytes);
-    }finally{await ctx.close().catch(()=>{})}
+    }finally{try{const closing=ctx.close();if(signal?.aborted)void closing.catch(()=>{});else await mediaAwait(closing,signal)}catch{}}
   }
   async function mediaResponse(response,signal){
     const reader=response.body?.getReader();if(!reader)throw Error("Пустой ответ.");
@@ -3768,7 +3781,7 @@
     record.addEventListener("click",async()=>{
       if(busy||recording?.state==="recording")return;
       releaseSpeech();
-      const generation=++token;record.disabled=true;run.disabled=true;input.disabled=true;discard.hidden=false;voiceSend.disabled=true;
+      const generation=++token;record.disabled=true;run.disabled=true;input.disabled=true;clearFile.disabled=true;discard.hidden=false;voiceSend.disabled=true;
       try{
         if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error("Микрофон недоступен.");
         const acquired=await navigator.mediaDevices.getUserMedia({audio:true});
@@ -3776,20 +3789,20 @@
         stream=acquired;recording=new MediaRecorder(stream);const recorder=recording,chunks=[];let bytes=0;
         recorded=null;input.value="";clearFile.hidden=true;reset();
         recorder.ondataavailable=e=>{if(e.data.size){bytes+=e.data.size;if(bytes<=8*1024*1024)chunks.push(e.data);else stopRecord()}};
-        recorder.onstop=()=>{if(!alive||generation!==token)return;release();record.disabled=false;run.disabled=false;input.disabled=false;stop.hidden=true;
+        recorder.onstop=()=>{if(!alive||generation!==token)return;release();record.disabled=false;run.disabled=false;input.disabled=false;clearFile.disabled=false;stop.hidden=true;
           recorded=bytes>0&&bytes<=8*1024*1024?new Blob(chunks,{type:recorder.mimeType}):null;discard.hidden=!recorded;report(recorded?"Запись готова. Нажмите «Распознать».":"Запись пуста или слишком большая.")};
-        recorder.onerror=()=>{if(!alive||generation!==token)return;token++;release();record.disabled=false;run.disabled=false;input.disabled=false;stop.hidden=true;discard.hidden=true;recorded=null;report("Не удалось записать аудио.")};
+        recorder.onerror=()=>{if(!alive||generation!==token)return;token++;release();record.disabled=false;run.disabled=false;input.disabled=false;clearFile.disabled=false;stop.hidden=true;discard.hidden=true;recorded=null;report("Не удалось записать аудио.")};
         recorder.start(1000);stop.hidden=false;recordStarted=Date.now();elapsed.hidden=false;elapsed.textContent="0:00 / 1:00";
         tick=setInterval(()=>{if(alive&&generation===token){const seconds=Math.min(60,Math.floor((Date.now()-recordStarted)/1000));elapsed.textContent=Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0")+" / 1:00"}},250);
         timer=setTimeout(()=>{if(alive&&generation===token)stopRecord()},59000);report("Идёт запись...");
-      }catch{if(generation!==token||!alive)return;release();record.disabled=false;run.disabled=false;input.disabled=false;discard.hidden=true;report("Нет доступа к микрофону.")}
+      }catch{if(generation!==token||!alive)return;release();record.disabled=false;run.disabled=false;input.disabled=false;clearFile.disabled=false;discard.hidden=true;report("Нет доступа к микрофону.")}
     });
     stop.addEventListener("click",()=>{try{stopRecord()}catch{release();record.disabled=false;run.disabled=false;input.disabled=false;discard.hidden=true;report("Не удалось записать аудио.")}});
     discard.addEventListener("click",()=>{
-      if(!alive||busy)return;token++;try{stopRecord()}catch{}recorded=null;input.value="";clearFile.hidden=true;reset();record.disabled=false;run.disabled=false;input.disabled=false;discard.hidden=true;report("Запись удалена.")
+      if(!alive||busy)return;token++;try{stopRecord()}catch{}recorded=null;input.value="";clearFile.hidden=true;reset();record.disabled=false;run.disabled=false;input.disabled=false;clearFile.disabled=false;discard.hidden=true;report("Запись удалена.")
     });
     clearFile.addEventListener("click",()=>{
-      if(!alive||busy||recording?.state==="recording"||!input.files?.length)return;
+      if(!alive||busy||clearFile.disabled||recording?.state==="recording"||!input.files?.length)return;
       input.value="";input.dispatchEvent(new Event("change",{bubbles:true}));report("Выбранный файл удалён.");
     });
     input.addEventListener("change",async()=>{
@@ -3841,9 +3854,11 @@
         let body;
         if(pdf){
           if(!file.size||file.size>2*1024*1024)throw Error("PDF должен быть не больше 2 МБ.");
-          body={kind:"pdf",data:mediaEncode(new Uint8Array(await file.arrayBuffer()))};
+          const bytes=new Uint8Array(await mediaAwait(file.arrayBuffer(),attempt.signal));
+          if(bytes.length<5||String.fromCharCode(...bytes.subarray(0,5))!=="%PDF-")throw Error("Некорректный PDF-файл.");
+          body={kind:"pdf",data:mediaEncode(bytes)};
         }else if(kind==="image")body={kind,prompt:question};
-        else if(audio)body={kind:"audio",data:await mediaAudio(file)};
+        else if(audio)body={kind:"audio",data:await mediaAudio(file,attempt.signal)};
         else if(videoMode){
           if(!photoData||photoData.file!==file)throw Error("Сначала подготовьте кадры видео.");
           body={kind:"photo",prompt:"Analyze only the six timestamped sampled frames of this video, not its audio or unsampled events. Clearly state uncertainty; do not invent motion or speech. Frame timestamps: "+photoData.times.join(", ")+". Answer the user in their language. Question: "+question,data:photoData.data};

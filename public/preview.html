@@ -6292,13 +6292,16 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(voiceMode){voiceSend.disabled=!output.value.trim();return}
       const usable=Boolean(output.value.trim());
       insert.hidden=!usable;editResult.hidden=!usable;exportResult.hidden=!usable;
+      if(!dictation&&resultEntry?.text!==undefined)keep.hidden=!usable;
     });
     const voiceHistory=make("div","voice-history");voiceHistory.id="voiceHistory";voiceHistory.setAttribute("role","log");voiceHistory.setAttribute("aria-live","polite");
     const synth=voiceMode?window.speechSynthesis:null,speechQueue=createLocalSpeech(synth);let voices=[],turns=[],lastSpoken="",recordStarted=0,tick=null;
     const refreshVoices=()=>{if(alive&&voiceMode){voices=localVoiceOptions(voiceSelect,synth);voiceReplay.disabled=busy||!lastSpoken||!voices.length||speechQueue.active}};
     const releaseSpeech=()=>{speechQueue.stop();voiceStop.disabled=true;voiceReplay.disabled=busy||!lastSpoken||!voices.length};
     for(const e of [cancel,stop,insert,save,output,picture,keep,editResult,exportResult,insertSelection])e.hidden=true;
-    let alive=true,busy=false,controller=null,recording=null,stream=null,timer=null,recorded=null,image=null,token=0,resultEntry=null;
+    let alive=true,busy=false,controller=null,recording=null,stream=null,timer=null,recorded=null,image=null,token=0,resultEntry=null,permissionPending=false;
+    const restoreRecordControls=()=>{record.disabled=false;run.disabled=false;input.disabled=false;clearFile.disabled=false;discard.hidden=!recorded;voiceSend.disabled=!voiceMode||output.hidden||!output.value.trim();refreshVoices()};
+    const cancelPermission=()=>{if(!permissionPending)return false;permissionPending=false;token++;cancel.hidden=true;restoreRecordControls();report("Запрос отменён.");return true};
     const report=text=>{if(alive)status.textContent=text};
     const release=()=>{clearTimeout(timer);clearInterval(tick);timer=tick=null;stream?.getTracks().forEach(t=>{try{t.stop()}catch{}});stream=null;elapsed.hidden=true};
     const stopRecord=()=>{try{if(recording?.state==="recording")recording.stop()}finally{release();stop.hidden=true}};
@@ -6313,25 +6316,26 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     if(voiceMode){panel.append(voiceSend,voiceStop,voiceReplay);synth?.addEventListener?.("voiceschanged",refreshVoices);refreshVoices()}
     modal.insertBefore(panel,modal.querySelector(".modal-ok"));
     record.addEventListener("click",async()=>{
-      if(busy||recording?.state==="recording")return;
-      releaseSpeech();clearAudioPreview();
-      const generation=++token;record.disabled=true;run.disabled=true;input.disabled=true;clearFile.disabled=true;discard.hidden=false;voiceSend.disabled=true;
+      if(!alive||busy||permissionPending||recording?.state==="recording")return;
+      releaseSpeech();if(audioURL)audioPreview.pause();
+      const generation=++token;permissionPending=true;record.disabled=true;run.disabled=true;input.disabled=true;clearFile.disabled=true;discard.hidden=true;voiceSend.disabled=true;cancel.hidden=false;report("Ожидается разрешение на использование микрофона.");
       try{
         if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error("Микрофон недоступен.");
         const acquired=await navigator.mediaDevices.getUserMedia({audio:true});
-        if(!alive||generation!==token){acquired.getTracks().forEach(t=>t.stop());return}
-        stream=acquired;recording=new MediaRecorder(stream);const recorder=recording,chunks=[];let bytes=0;
-        recorded=null;input.value="";clearFile.hidden=true;reset();
+        if(!alive||generation!==token){acquired.getTracks().forEach(t=>{try{t.stop()}catch{}});return}
+        permissionPending=false;cancel.hidden=true;stream=acquired;recording=new MediaRecorder(stream);const recorder=recording,chunks=[];let bytes=0;
         recorder.ondataavailable=e=>{if(e.data.size){bytes+=e.data.size;if(bytes<=8*1024*1024)chunks.push(e.data);else stopRecord()}};
         recorder.onstop=()=>{if(!alive||generation!==token)return;release();record.disabled=false;run.disabled=false;input.disabled=false;clearFile.disabled=false;stop.hidden=true;
           recorded=bytes>0&&bytes<=8*1024*1024?new Blob(chunks,{type:recorder.mimeType}):null;discard.hidden=!recorded;showAudioPreview(recorded);report(recorded?"Запись готова. Нажмите «Распознать».":"Запись пуста или слишком большая.")};
         recorder.onerror=()=>{if(!alive||generation!==token)return;token++;release();record.disabled=false;run.disabled=false;input.disabled=false;clearFile.disabled=false;stop.hidden=true;discard.hidden=true;recorded=null;report("Не удалось записать аудио.")};
-        recorder.start(1000);stop.hidden=false;recordStarted=Date.now();elapsed.hidden=false;elapsed.textContent="0:00 / 1:00";
+        recorder.start(1000);
+        clearAudioPreview();recorded=null;input.value="";clearFile.hidden=true;reset();discard.hidden=false;
+        stop.hidden=false;recordStarted=Date.now();elapsed.hidden=false;elapsed.textContent="0:00 / 1:00";
         tick=setInterval(()=>{if(alive&&generation===token){const seconds=Math.min(60,Math.floor((Date.now()-recordStarted)/1000));elapsed.textContent=Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0")+" / 1:00"}},250);
         timer=setTimeout(()=>{if(alive&&generation===token)stopRecord()},59000);report("Идёт запись...");
-      }catch{if(generation!==token||!alive)return;release();record.disabled=false;run.disabled=false;input.disabled=false;clearFile.disabled=false;discard.hidden=true;report("Нет доступа к микрофону.")}
+      }catch{if(generation!==token||!alive)return;permissionPending=false;cancel.hidden=true;token++;try{stopRecord()}catch{}restoreRecordControls();report("Нет доступа к микрофону.")}
     });
-    stop.addEventListener("click",()=>{try{stopRecord()}catch{release();record.disabled=false;run.disabled=false;input.disabled=false;discard.hidden=true;report("Не удалось записать аудио.")}});
+    stop.addEventListener("click",()=>{try{stopRecord()}catch{token++;release();restoreRecordControls();stop.hidden=true;report("Не удалось записать аудио.")}});
     discard.addEventListener("click",()=>{
       if(!alive||busy)return;token++;try{stopRecord()}catch{}recorded=null;clearAudioPreview();input.value="";clearFile.hidden=true;reset();record.disabled=false;run.disabled=false;input.disabled=false;clearFile.disabled=false;discard.hidden=true;report("Запись удалена.")
     });
@@ -6367,9 +6371,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       }catch(error){if(alive&&generation===previewToken){report(error?.name==="AbortError"?"Запрос отменён.":error?.message||"Не удалось открыть изображение.");photoData=null}}
       finally{if(alive&&generation===previewToken){videoPreparation=null;run.disabled=false;videoAudio.disabled=!videoMode||!photoData||file.size>8*1024*1024;cancel.hidden=true}}
     });
-    cancel.addEventListener("click",()=>{controller?.abort();videoPreparation?.abort();report("Запрос отменён.")});
+    cancel.addEventListener("click",()=>{if(cancelPermission())return;controller?.abort();videoPreparation?.abort();report("Запрос отменён.")});
     const runMedia=async(audioFromVideo=false)=>{
-      if(!alive||busy||videoPreparation||recording?.state==="recording")return;
+      if(!alive||busy||permissionPending||videoPreparation||recording?.state==="recording")return;
       if(audioFromVideo&&(!videoMode||videoAudio.disabled))return;
       const file=recorded||input.files?.[0],question=prompt.value.trim();
       const pdf=local&&/\.pdf$/i.test(file?.name||"");
@@ -6378,18 +6382,18 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(!audioFromVideo&&(kind==="photo"||kind==="image"||videoMode)&&!question){report("Введите текст запроса.");return}
       if(videoMode)rememberVideo();
       releaseSpeech();if(audioURL)audioPreview.pause();busy=true;run.disabled=true;videoAudio.disabled=true;record.disabled=true;input.disabled=true;prompt.disabled=true;discard.disabled=true;clearFile.disabled=true;
-      // Preserve the reviewed video result if the next independent request fails.
-      if(videoMode){output.disabled=true;refreshVideoCombine()}else reset();
+      // Keep the previous reviewed result until a replacement is validated.
+      output.disabled=true;save.disabled=true;keep.disabled=true;insert.disabled=true;editResult.disabled=true;exportResult.disabled=true;audioSave.disabled=true;refreshSelection();refreshVideoCombine();
       const attempt=new AbortController();controller=attempt;cancel.hidden=false;report("Обработка...");
       try{
         if(local&&!pdf){
           let text;
           if(/\.docx$/i.test(file.name))text=await readWord(file,attempt.signal);
           else if(/\.xlsx$/i.test(file.name))text=await readExcel(file,attempt.signal);
-          else {if(!/\.(txt|csv|md)$/i.test(file.name)||file.size>96000)throw Error("Поддерживаются TXT, CSV и MD до 96 КБ.");text=new TextDecoder("utf-8",{fatal:true}).decode(await mediaAwait(file.arrayBuffer(),attempt.signal)).replace(/\r\n?/g,"\n");}
+          else {if(!/\.(txt|csv|md)$/i.test(file.name)||file.size>96000)throw Error("Поддерживаются TXT, CSV и MD до 96 КБ.");const bytes=await mediaAwait(file.arrayBuffer(),attempt.signal);try{text=new TextDecoder("utf-8",{fatal:true}).decode(bytes).replace(/\r\n?/g,"\n")}catch{throw Error("Требуется непустой текст UTF-8 до 24000 символов.")}}
           if(!text.trim()||text.includes("\0")||text.length>documentTextLimit)throw Error("Требуется непустой текст UTF-8 до 24000 символов.");
           if(!alive||attempt.signal.aborted)return;
-          output.value=text;output.hidden=false;insert.hidden=false;editResult.hidden=false;exportResult.hidden=false;
+          reset();output.value=text;output.hidden=false;insert.hidden=false;editResult.hidden=false;exportResult.hidden=false;
           resultEntry={label:titles[kind],prompt:file.name.slice(0,255),text};keep.hidden=false;
           report(text.length>8000?"Документ прочитан. Для длинного текста используйте редактор или сохранение в переписке.":"Файл прочитан. Проверьте текст перед вставкой.");return;
         }
@@ -6422,19 +6426,20 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           const source="data:"+result.mime+";base64,"+result.image,probe=new Image();probe.src=source;await mediaAwait(probe.decode(),attempt.signal);
           if(!alive||attempt.signal.aborted)return;
           if(!probe.naturalWidth||!probe.naturalHeight||probe.naturalWidth>4096||probe.naturalHeight>4096)throw Error("Некорректное изображение.");
-          image={bytes,mime:result.mime};picture.src=source;picture.hidden=false;save.hidden=false;
+          reset();image={bytes,mime:result.mime};picture.src=source;picture.hidden=false;save.hidden=false;
           resultEntry={label:titles[kind],prompt:question,image:{mime:result.mime,data:result.image}};keep.hidden=false;report("Изображение получено.");
         }else{
-          if(typeof result.text!=="string"||result.text.length>24000)throw Error("Некорректный ответ.");
-          if(videoMode){reset();videoResultKind=audioFromVideo?"audio":"frames";videoResults[videoResultKind]=result.text;refreshVideoCombine()}
+          if(typeof result.text!=="string"||result.text.length>24000||result.text.includes("\0")||(body.kind!=="audio"&&!result.text.trim()))throw Error("Некорректный ответ.");
+          reset();
+          if(videoMode){videoResultKind=audioFromVideo?"audio":"frames";videoResults[videoResultKind]=result.text;refreshVideoCombine()}
           output.value=result.text;output.hidden=false;insert.hidden=voiceMode||!result.text.trim();
           if(voiceMode)voiceSend.disabled=!result.text.trim();
           if(!voiceMode&&result.text.trim()){editResult.hidden=false;exportResult.hidden=false}
-          if(!dictation&&result.text.trim()){resultEntry={label:audioFromVideo?"Расшифровка звука видео":titles[kind],prompt:local||audioFromVideo?file.name.slice(0,255):question,text:result.text};keep.hidden=false}
+          if(!dictation){resultEntry={label:audioFromVideo?"Расшифровка звука видео":titles[kind],prompt:local||audioFromVideo||audio?String(file?.name||"").slice(0,255):question,text:result.text};keep.hidden=!result.text.trim()}
           report(pdf?"Файл прочитан. Проверьте текст перед вставкой.":audioFromVideo?(result.text.trim()?"Расшифровка звука видео получена.":"Речь не распознана."):videoMode?"Анализ выборочных кадров получен.":result.text.trim()?"Результат получен.":"Речь не распознана.");
         }
       }catch(error){if(alive)report(attempt.signal.aborted?"Запрос отменён.":error?.message||"Запрос не выполнен.")}
-      finally{if(alive){busy=false;controller=null;run.disabled=false;videoAudio.disabled=!videoMode||!photoData||file?.size>8*1024*1024;record.disabled=false;input.disabled=false;prompt.disabled=false;discard.disabled=false;clearFile.disabled=false;output.disabled=false;cancel.hidden=true;refreshSelection();refreshVideoCombine()}}
+      finally{if(alive){busy=false;controller=null;run.disabled=false;videoAudio.disabled=!videoMode||!photoData||file?.size>8*1024*1024;record.disabled=false;input.disabled=false;prompt.disabled=false;discard.disabled=false;clearFile.disabled=false;output.disabled=false;for(const control of [save,keep,insert,editResult,exportResult,audioSave])control.disabled=false;voiceSend.disabled=!voiceMode||output.hidden||!output.value.trim();cancel.hidden=true;refreshSelection();refreshVideoCombine()}}
     };
     run.addEventListener("click",()=>runMedia());
     videoAudio.addEventListener("click",()=>runMedia(true));
@@ -6462,7 +6467,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     voiceStop.addEventListener("click",()=>{releaseSpeech();report("Озвучивание остановлено.")});
     voiceReplay.addEventListener("click",playVoiceAnswer);
     voiceSend.addEventListener("click",async()=>{
-      if(!alive||!voiceMode||busy||recording?.state==="recording"||voiceSend.disabled||abort||composerComposing||current!==owner||Boolean($("#sessionTemporary")?.checked)!==privacy||!allowRemote())return;
+      if(!alive||!voiceMode||busy||permissionPending||recording?.state==="recording"||voiceSend.disabled||abort||composerComposing||current!==owner||Boolean($("#sessionTemporary")?.checked)!==privacy||!allowRemote())return;
       const text=output.value.trim();
       if(!text||text.length>8000||!hasVisibleName(text)){report("Текст не помещается в сообщение. Сократите результат.");return}
       const effort=state.reason,instructions=personalInstructions;
@@ -6526,7 +6531,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(!value.trim()||value.length>24000){report("Текст результата должен содержать от 1 до 24000 символов.");return}
       if(openSideEditor(undefined,value)){if(alive)closeModal();$("#chatEditorText")?.focus()}
     });
-    save.addEventListener("click",()=>{if(alive&&image&&resultEntry?.image)report(downloadStoredImage(resultEntry.image)?"Файл подготовлен.":"Не удалось подготовить файл для скачивания. Попробуйте ещё раз.")});
+    save.addEventListener("click",()=>{if(alive&&!busy&&image&&resultEntry?.image)report(downloadStoredImage(resultEntry.image)?"Файл подготовлен.":"Не удалось подготовить файл для скачивания. Попробуйте ещё раз.")});
     keep.addEventListener("click",()=>{
       if(!alive||busy||!resultEntry)return;
       const entry=resultEntry.text!==undefined?{...resultEntry,text:output.value}:resultEntry;
@@ -12335,9 +12340,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   dictionary["Разделы настроек"]={"en":"Settings sections","kk":"Баптаулар бөлімдері","pt":"Secções das definições","es":"Secciones de ajustes","fr":"Rubriques des paramètres","ar":"أقسام الإعدادات","zh":"设置栏目","ko":"설정 섹션","ja":"設定セクション","de":"Einstellungsbereiche","it":"Sezioni delle impostazioni","tr":"Ayar bölümleri","pl":"Sekcje ustawień","hi":"सेटिंग्स के अनुभाग","vi":"Các mục cài đặt","id":"Bagian pengaturan"};
   dictionary["Выберите TXT, CSV, MD или DOCX. PDF и старый формат DOC пока не поддерживаются."]={"en":"Choose TXT, CSV, MD or DOCX. PDF and legacy DOC are not yet supported.","kk":"TXT, CSV, MD немесе DOCX таңдаңыз. PDF және ескі DOC форматы әзірше қолжетімсіз."};
   dictionary["TXT, CSV, MD, DOCX и первый лист XLSX читаются локально. PDF до 2 МБ отправляется в Cloudflare после нажатия «Прочитать файл». Сканы и старый DOC пока не поддерживаются."]={"en":"TXT, CSV, MD, DOCX and the first XLSX sheet are read locally. PDFs up to 2 MB are sent to Cloudflare when you press Read file. Scans and legacy DOC are not yet supported.","kk":"TXT, CSV, MD, DOCX және XLSX файлының бірінші парағы жергілікті оқылады. 2 МБ дейінгі PDF «Файлды оқу» түймесін басқанда Cloudflare қызметіне жіберіледі. Сканерлер мен ескі DOC әзірше қолжетімсіз."};
-  dictionary["Некорректный или неподдерживаемый файл XLSX."]={"en":"Invalid or unsupported XLSX file.","kk":"Жарамсыз немесе қолдау көрсетілмейтін XLSX файлы."};
-  dictionary["TXT, CSV, MD, DOCX и XLSX (до 8 листов) читаются локально. PDF до 2 МБ отправляется в Cloudflare после нажатия «Прочитать файл». Сканы и старый DOC пока не поддерживаются."]={"en":"TXT, CSV, MD, DOCX and XLSX (up to 8 sheets) are read locally. PDFs up to 2 MB are sent to Cloudflare when you press Read file. Scans and legacy DOC are not yet supported.","kk":"TXT, CSV, MD, DOCX және XLSX (8 параққа дейін) жергілікті оқылады. 2 МБ дейінгі PDF «Файлды оқу» түймесін басқанда Cloudflare қызметіне жіберіледі. Сканерлер мен ескі DOC әзірше қолжетімсіз."};
-  dictionary["XLSX: максимум 8 листов. Разделите книгу."]={"en":"XLSX: maximum 8 sheets. Split the workbook.","kk":"XLSX: ең көбі 8 парақ. Кітапты бөліңіз."};
+  dictionary["Некорректный или неподдерживаемый файл XLSX."]={"en":"Invalid or unsupported XLSX file.","kk":"Жарамсыз немесе қолдау көрсетілмейтін XLSX файлы.","pt":"Ficheiro XLSX inválido ou não suportado.","es":"Archivo XLSX no válido o no compatible.","fr":"Fichier XLSX invalide ou non pris en charge.","ar":"ملف XLSX غير صالح أو غير مدعوم.","zh":"XLSX 文件无效或不受支持。","ko":"잘못되었거나 지원하지 않는 XLSX 파일입니다.","ja":"無効または未対応のXLSXファイルです。","de":"Ungültige oder nicht unterstützte XLSX-Datei.","it":"File XLSX non valido o non supportato.","tr":"Geçersiz veya desteklenmeyen XLSX dosyası.","pl":"Nieprawidłowy lub nieobsługiwany plik XLSX.","hi":"अमान्य या असमर्थित XLSX फ़ाइल।","vi":"Tệp XLSX không hợp lệ hoặc không được hỗ trợ.","id":"Berkas XLSX tidak valid atau tidak didukung."};
+  dictionary["TXT, CSV, MD, DOCX и XLSX (до 8 листов) читаются локально. PDF до 2 МБ отправляется в Cloudflare после нажатия «Прочитать файл». Сканы и старый DOC пока не поддерживаются."]={"en":"TXT, CSV, MD, DOCX and XLSX (up to 8 sheets) are read locally. PDFs up to 2 MB are sent to Cloudflare when you press Read file. Scans and legacy DOC are not yet supported.","kk":"TXT, CSV, MD, DOCX және XLSX (8 параққа дейін) жергілікті оқылады. 2 МБ дейінгі PDF «Файлды оқу» түймесін басқанда Cloudflare қызметіне жіберіледі. Сканерлер мен ескі DOC әзірше қолжетімсіз.","pt":"TXT, CSV, MD, DOCX e XLSX (até 8 folhas) são lidos localmente. PDFs até 2 MB são enviados à Cloudflare ao clicar em Ler ficheiro. Digitalizações e DOC antigo não são suportados.","es":"TXT, CSV, MD, DOCX y XLSX (hasta 8 hojas) se leen localmente. Los PDF de hasta 2 MB se envían a Cloudflare al pulsar Leer archivo. No se admiten escaneos ni DOC antiguo.","fr":"TXT, CSV, MD, DOCX et XLSX (8 feuilles maximum) sont lus localement. Les PDF jusqu’à 2 Mo sont envoyés à Cloudflare en cliquant sur Lire le fichier. Les scans et les anciens DOC ne sont pas pris en charge.","ar":"تُقرأ ملفات TXT وCSV وMD وDOCX وXLSX (حتى 8 أوراق) محليًا. تُرسل ملفات PDF حتى 2 ميغابايت إلى Cloudflare عند الضغط على قراءة الملف. لا تُدعم المستندات الممسوحة وDOC القديم.","zh":"TXT、CSV、MD、DOCX 和 XLSX（最多 8 个工作表）在本地读取。点击读取文件后，最多 2 MB 的 PDF 将发送至 Cloudflare。暂不支持扫描件和旧 DOC。","ko":"TXT, CSV, MD, DOCX, XLSX(최대 8개 시트)는 로컬에서 읽습니다. 파일 읽기를 누르면 2MB 이하 PDF가 Cloudflare로 전송됩니다. 스캔 문서와 구형 DOC는 지원하지 않습니다.","ja":"TXT、CSV、MD、DOCX、XLSX（最大8シート）はローカルで読み込みます。ファイルを読み込む操作で2 MB以下のPDFをCloudflareに送信します。スキャン文書と旧DOCは未対応です。","de":"TXT, CSV, MD, DOCX und XLSX (bis zu 8 Blätter) werden lokal gelesen. PDF bis 2 MB werden beim Klick auf Datei lesen an Cloudflare gesendet. Scans und alte DOC-Dateien werden nicht unterstützt.","it":"TXT, CSV, MD, DOCX e XLSX (fino a 8 fogli) vengono letti localmente. I PDF fino a 2 MB vengono inviati a Cloudflare premendo Leggi file. Scansioni e vecchi DOC non sono supportati.","tr":"TXT, CSV, MD, DOCX ve XLSX (8 sayfaya kadar) yerel olarak okunur. Dosyayı oku düğmesine basınca 2 MB’a kadar PDF Cloudflare’a gönderilir. Taramalar ve eski DOC desteklenmez.","pl":"TXT, CSV, MD, DOCX i XLSX (do 8 arkuszy) są odczytywane lokalnie. PDF do 2 MB trafia do Cloudflare po kliknięciu Odczytaj plik. Skany i stare DOC nie są obsługiwane.","hi":"TXT, CSV, MD, DOCX और XLSX (8 शीट तक) स्थानीय रूप से पढ़े जाते हैं। फ़ाइल पढ़ें दबाने पर 2 MB तक के PDF Cloudflare को भेजे जाते हैं। स्कैन और पुराने DOC समर्थित नहीं हैं।","vi":"TXT, CSV, MD, DOCX và XLSX (tối đa 8 trang tính) được đọc cục bộ. PDF tối đa 2 MB được gửi tới Cloudflare khi nhấn Đọc tệp. Chưa hỗ trợ bản quét và DOC cũ.","id":"TXT, CSV, MD, DOCX, dan XLSX (hingga 8 lembar) dibaca secara lokal. PDF hingga 2 MB dikirim ke Cloudflare saat menekan Baca berkas. Pindaian dan DOC lama belum didukung."};
+  dictionary["XLSX: максимум 8 листов. Разделите книгу."]={"en":"XLSX: maximum 8 sheets. Split the workbook.","kk":"XLSX: ең көбі 8 парақ. Кітапты бөліңіз.","pt":"XLSX: máximo de 8 folhas. Divida o livro.","es":"XLSX: máximo 8 hojas. Divide el libro.","fr":"XLSX : 8 feuilles maximum. Divisez le classeur.","ar":"XLSX: 8 أوراق كحد أقصى. قسّم المصنف.","zh":"XLSX：最多 8 个工作表。请拆分工作簿。","ko":"XLSX: 최대 8개 시트입니다. 통합 문서를 나누세요.","ja":"XLSX：最大8シート。ブックを分割してください。","de":"XLSX: maximal 8 Blätter. Teilen Sie die Arbeitsmappe.","it":"XLSX: massimo 8 fogli. Dividi la cartella di lavoro.","tr":"XLSX: en fazla 8 sayfa. Çalışma kitabını bölün.","pl":"XLSX: maksymalnie 8 arkuszy. Podziel skoroszyt.","hi":"XLSX: अधिकतम 8 शीट। कार्यपुस्तिका विभाजित करें।","vi":"XLSX: tối đa 8 trang tính. Hãy chia sổ làm việc.","id":"XLSX: maksimum 8 lembar. Pisahkan buku kerja."};
   dictionary["Формат исходной таблицы"]={"en":"Source table format","kk":"Бастапқы кесте пішімі"};
   dictionary["Табуляция (обычный текст)"]={"en":"Tabs (plain text)","kk":"Табуляция (жай мәтін)"};
   dictionary["TSV с кавычками"]={"en":"Quoted TSV","kk":"Тырнақшалы TSV"};
@@ -12357,7 +12362,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   dictionary["Анализ кадров"]={"en":"Frame analysis","kk":"Кадрларды талдау","pt":"Análise de quadros","es":"Análisis de fotogramas","fr":"Analyse des images","ar":"تحليل الإطارات","zh":"帧分析","ko":"프레임 분석","ja":"フレーム分析","de":"Bildanalyse","it":"Analisi dei fotogrammi","tr":"Kare analizi","pl":"Analiza klatek","hi":"फ़्रेम विश्लेषण","vi":"Phân tích khung hình","id":"Analisis bingkai"};
   dictionary["Результаты видео объединены."]={"en":"Video results combined.","kk":"Бейне нәтижелері біріктірілді.","pt":"Resultados do vídeo combinados.","es":"Resultados del vídeo combinados.","fr":"Résultats vidéo combinés.","ar":"تم دمج نتائج الفيديو.","zh":"视频结果已合并。","ko":"영상 결과가 결합되었습니다.","ja":"動画の結果を結合しました。","de":"Videoergebnisse zusammengeführt.","it":"Risultati video uniti.","tr":"Video sonuçları birleştirildi.","pl":"Połączono wyniki wideo.","hi":"वीडियो परिणाम मिला दिए गए।","vi":"Đã kết hợp kết quả video.","id":"Hasil video digabungkan."};
   dictionary["Некорректный PDF-файл."]={"en":"Invalid PDF file.","kk":"Жарамсыз PDF файлы.","pt":"Ficheiro PDF inválido.","es":"Archivo PDF no válido.","fr":"Fichier PDF non valide.","ar":"ملف PDF غير صالح.","zh":"无效的 PDF 文件。","ko":"잘못된 PDF 파일입니다.","ja":"無効な PDF ファイルです。","de":"Ungültige PDF-Datei.","it":"File PDF non valido.","tr":"Geçersiz PDF dosyası.","pl":"Nieprawidłowy plik PDF.","hi":"अमान्य PDF फ़ाइल।","vi":"Tệp PDF không hợp lệ.","id":"Berkas PDF tidak valid."};
-  dictionary["Прочитать файл"]={"en":"Read file","kk":"Файлды оқу"};
+  dictionary["Ожидается разрешение на использование микрофона."]={"en":"Waiting for microphone permission.","kk":"Микрофонға рұқсат күтілуде.","pt":"A aguardar autorização do microfone.","es":"Esperando permiso del micrófono.","fr":"En attente de l’autorisation du microphone.","ar":"في انتظار إذن استخدام الميكروفون.","zh":"正在等待麦克风权限。","ko":"마이크 권한을 기다리는 중입니다.","ja":"マイクの許可を待っています。","de":"Warte auf Mikrofonberechtigung.","it":"In attesa del permesso del microfono.","tr":"Mikrofon izni bekleniyor.","pl":"Oczekiwanie na zgodę na mikrofon.","hi":"माइक्रोफ़ोन की अनुमति की प्रतीक्षा है।","vi":"Đang chờ quyền sử dụng micrô.","id":"Menunggu izin mikrofon."};
+  dictionary["Файл прочитан. Проверьте текст перед вставкой."]={"en":"File read. Review the text before inserting.","kk":"Файл оқылды. Кірістірмес бұрын мәтінді тексеріңіз.","pt":"Ficheiro lido. Reveja o texto antes de inserir.","es":"Archivo leído. Revisa el texto antes de insertarlo.","fr":"Fichier lu. Vérifiez le texte avant insertion.","ar":"تمت قراءة الملف. راجع النص قبل إدراجه.","zh":"文件已读取。插入前请检查文本。","ko":"파일을 읽었습니다. 삽입 전에 텍스트를 확인하세요.","ja":"ファイルを読み込みました。挿入前にテキストを確認してください。","de":"Datei gelesen. Prüfen Sie den Text vor dem Einfügen.","it":"File letto. Controlla il testo prima di inserirlo.","tr":"Dosya okundu. Eklemeden önce metni kontrol edin.","pl":"Plik odczytano. Sprawdź tekst przed wstawieniem.","hi":"फ़ाइल पढ़ ली गई। डालने से पहले पाठ जाँचें।","vi":"Đã đọc tệp. Kiểm tra văn bản trước khi chèn.","id":"Berkas dibaca. Periksa teks sebelum menyisipkan."};
+  dictionary["Прочитать файл"]={"en":"Read file","kk":"Файлды оқу","pt":"Ler ficheiro","es":"Leer archivo","fr":"Lire le fichier","ar":"قراءة الملف","zh":"读取文件","ko":"파일 읽기","ja":"ファイルを読み込む","de":"Datei lesen","it":"Leggi file","tr":"Dosyayı oku","pl":"Odczytaj plik","hi":"फ़ाइल पढ़ें","vi":"Đọc tệp","id":"Baca berkas"};
   dictionary["Вставить в сообщение"]={"en":"Insert into message","kk":"Хабарға енгізу"};
   dictionary["Текст документа"]={"en":"Document text","kk":"Құжат мәтіні"};
   dictionary["Формат файла"]={"en":"File format","kk":"Файл пішімі"};
@@ -12373,7 +12380,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   dictionary["Озвучивание остановлено."]={"en":"Speech stopped.","kk":"Дыбыстау тоқтатылды."};
   dictionary["Воспроизведение..."]={"en":"Playing...","kk":"Ойнатылуда..."};
   dictionary["Не удалось озвучить текст."]={"en":"Could not speak the text.","kk":"Мәтінді дыбыстау мүмкін болмады."};
-  dictionary["Некорректный или неподдерживаемый файл DOCX."]={"en":"Invalid or unsupported DOCX file.","kk":"Жарамсыз немесе қолдау көрсетілмейтін DOCX файлы."};
+  dictionary["Некорректный или неподдерживаемый файл DOCX."]={"en":"Invalid or unsupported DOCX file.","kk":"Жарамсыз немесе қолдау көрсетілмейтін DOCX файлы.","pt":"Ficheiro DOCX inválido ou não suportado.","es":"Archivo DOCX no válido o no compatible.","fr":"Fichier DOCX invalide ou non pris en charge.","ar":"ملف DOCX غير صالح أو غير مدعوم.","zh":"DOCX 文件无效或不受支持。","ko":"잘못되었거나 지원하지 않는 DOCX 파일입니다.","ja":"無効または未対応のDOCXファイルです。","de":"Ungültige oder nicht unterstützte DOCX-Datei.","it":"File DOCX non valido o non supportato.","tr":"Geçersiz veya desteklenmeyen DOCX dosyası.","pl":"Nieprawidłowy lub nieobsługiwany plik DOCX.","hi":"अमान्य या असमर्थित DOCX फ़ाइल।","vi":"Tệp DOCX không hợp lệ hoặc không được hỗ trợ.","id":"Berkas DOCX tidak valid atau tidak didukung."};
   dictionary["Прикреплённая фотография"]={"en":"Attached photo","kk":"Тіркелген фотосурет"};
   dictionary["Результат"]={"en":"Result","kk":"Нәтиже"};
   dictionary["Описание изображения"]={"en":"Image description","kk":"Сурет сипаттамасы"};
@@ -12458,8 +12465,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   dictionary["Озвучить текст"]={"en":"Read text aloud","kk":"Мәтінді дыбыстау","pt":"Ler texto em voz alta","es":"Leer texto en voz alta","fr":"Lire le texte à voix haute","ar":"قراءة النص بصوت عالٍ","zh":"朗读文本","ko":"텍스트 읽어 주기","ja":"テキストを読み上げる","de":"Text vorlesen","it":"Leggi testo ad alta voce","tr":"Metni sesli oku","pl":"Przeczytaj tekst na głos","hi":"पाठ पढ़कर सुनाएँ","vi":"Đọc văn bản thành tiếng","id":"Bacakan teks"};
   dictionary["Текст документа превышает 24000 символов."]={"en":"Document text exceeds 24,000 characters.","kk":"Құжат мәтіні 24 000 таңбадан асады."};
   dictionary["Поддерживаются TXT, CSV и MD до 96 КБ."]={"en":"TXT, CSV and MD up to 96 KB are supported.","kk":"96 КБ дейінгі TXT, CSV және MD қолдау табады."};
-  dictionary["Требуется непустой текст UTF-8 до 24000 символов."]={"en":"Non-empty UTF-8 text up to 24,000 characters is required.","kk":"24 000 таңбаға дейінгі бос емес UTF-8 мәтіні қажет."};
-  dictionary["Документ прочитан. Для длинного текста используйте редактор или сохранение в переписке."]={"en":"Document read. For long text, use the editor or save it in the chat.","kk":"Құжат оқылды. Ұзын мәтінді өңдегіште пайдаланыңыз немесе чатқа сақтаңыз."};
+  dictionary["Требуется непустой текст UTF-8 до 24000 символов."]={"en":"Non-empty UTF-8 text up to 24,000 characters is required.","kk":"24 000 таңбаға дейінгі бос емес UTF-8 мәтіні қажет.","pt":"É necessário texto UTF-8 não vazio até 24 000 caracteres.","es":"Se requiere texto UTF-8 no vacío de hasta 24 000 caracteres.","fr":"Un texte UTF-8 non vide de 24 000 caractères maximum est requis.","ar":"يلزم نص UTF-8 غير فارغ لا يتجاوز 24000 حرف.","zh":"需要非空 UTF-8 文本，最多 24000 字符。","ko":"24,000자 이하의 비어 있지 않은 UTF-8 텍스트가 필요합니다.","ja":"空でない24,000文字以内のUTF-8テキストが必要です。","de":"Nicht leerer UTF-8-Text mit bis zu 24.000 Zeichen erforderlich.","it":"È richiesto testo UTF-8 non vuoto fino a 24.000 caratteri.","tr":"24.000 karaktere kadar boş olmayan UTF-8 metni gerekir.","pl":"Wymagany jest niepusty tekst UTF-8 do 24 000 znaków.","hi":"24,000 वर्णों तक का गैर-रिक्त UTF-8 पाठ आवश्यक है।","vi":"Cần văn bản UTF-8 không rỗng tối đa 24.000 ký tự.","id":"Diperlukan teks UTF-8 tidak kosong hingga 24.000 karakter."};
+  dictionary["Документ прочитан. Для длинного текста используйте редактор или сохранение в переписке."]={"en":"Document read. For long text, use the editor or save it in the chat.","kk":"Құжат оқылды. Ұзын мәтінді өңдегіште пайдаланыңыз немесе чатқа сақтаңыз.","pt":"Documento lido. Para texto longo, use o editor ou guarde na conversa.","es":"Documento leído. Para textos largos, usa el editor o guarda en el chat.","fr":"Document lu. Pour un texte long, utilisez l’éditeur ou enregistrez-le dans la conversation.","ar":"تمت قراءة المستند. للنص الطويل استخدم المحرر أو احفظه في المحادثة.","zh":"文档已读取。长文本请使用编辑器或保存到聊天。","ko":"문서를 읽었습니다. 긴 텍스트는 편집기를 사용하거나 채팅에 저장하세요.","ja":"文書を読み込みました。長文はエディターを使うかチャットに保存してください。","de":"Dokument gelesen. Nutzen Sie bei langen Texten den Editor oder speichern Sie im Chat.","it":"Documento letto. Per testi lunghi usa l’editor o salva nella chat.","tr":"Belge okundu. Uzun metin için düzenleyiciyi kullanın veya sohbete kaydedin.","pl":"Dokument odczytano. Przy długim tekście użyj edytora lub zapisz w czacie.","hi":"दस्तावेज़ पढ़ लिया गया। लंबे पाठ के लिए संपादक का उपयोग करें या चैट में सहेजें।","vi":"Đã đọc tài liệu. Với văn bản dài, dùng trình chỉnh sửa hoặc lưu vào cuộc trò chuyện.","id":"Dokumen dibaca. Untuk teks panjang, gunakan editor atau simpan di obrolan."};
   dictionary["Вставить выделенный текст"]={"en":"Insert selected text","kk":"Таңдалған мәтінді енгізу","pt":"Inserir texto selecionado","es":"Insertar texto seleccionado","fr":"Insérer le texte sélectionné","ar":"إدراج النص المحدد","zh":"插入所选文本","ko":"선택한 텍스트 삽입","ja":"選択したテキストを挿入","de":"Ausgewählten Text einfügen","it":"Inserisci testo selezionato","tr":"Seçili metni ekle","pl":"Wstaw zaznaczony tekst","hi":"चयनित पाठ डालें","vi":"Chèn văn bản đã chọn","id":"Sisipkan teks terpilih"};
   dictionary["Удалить выбранный файл"]={"en":"Remove selected file","kk":"Таңдалған файлды жою","pt":"Remover arquivo selecionado","es":"Quitar archivo seleccionado","fr":"Retirer le fichier sélectionné","ar":"إزالة الملف المحدد","zh":"移除所选文件","ko":"선택한 파일 제거","ja":"選択したファイルを削除","de":"Ausgewählte Datei entfernen","it":"Rimuovi file selezionato","tr":"Seçili dosyayı kaldır","pl":"Usuń wybrany plik","hi":"चयनित फ़ाइल हटाएँ","vi":"Xóa tệp đã chọn","id":"Hapus file terpilih"};
   dictionary["Выбранный файл удалён."]={"en":"Selected file removed.","kk":"Таңдалған файл жойылды.","pt":"Arquivo selecionado removido.","es":"Archivo seleccionado eliminado.","fr":"Fichier sélectionné retiré.","ar":"تمت إزالة الملف المحدد.","zh":"已移除所选文件。","ko":"선택한 파일이 제거되었습니다.","ja":"選択したファイルを削除しました。","de":"Ausgewählte Datei entfernt.","it":"File selezionato rimosso.","tr":"Seçili dosya kaldırıldı.","pl":"Wybrany plik usunięty.","hi":"चयनित फ़ाइल हटा दी गई।","vi":"Đã xóa tệp đã chọn.","id":"File terpilih dihapus."};

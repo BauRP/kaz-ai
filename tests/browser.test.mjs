@@ -4061,6 +4061,7 @@ test("PDF requires explicit reading; extracted text is inserted only on confirma
     await page.route("https://kaz-ai.test/**",async route=>{
       if(new URL(route.request().url()).pathname==="/api/media"){
         calls++;assert.equal(route.request().postDataJSON().kind,"pdf");
+        if(calls===2)return route.fulfill({status:503,json:{message:"Unavailable"}});
         return route.fulfill({json:{kind:"pdf",text:"PDF text"}});
       }
       return route.fulfill({contentType:"text/html",body:html});
@@ -4073,14 +4074,17 @@ test("PDF requires explicit reading; extracted text is inserted only on confirma
     assert.equal(calls,0);
     await page.locator("#mediaRun").click();await page.locator("#mediaInsert").waitFor({state:"visible"});
     assert.equal(calls,1);assert.equal(await page.locator("#messageInput").inputValue(),"Question");
-    await page.locator("#mediaInsert").click();assert.equal(await page.locator("#messageInput").inputValue(),"Question\n\nPDF text");
+    await page.locator("#mediaResult").fill("Reviewed PDF text");
+    await page.locator("#mediaRun").click();await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+    assert.equal(calls,2);assert.equal(await page.locator("#mediaResult").inputValue(),"Reviewed PDF text");
+    await page.locator("#mediaInsert").click();assert.equal(await page.locator("#messageInput").inputValue(),"Question\n\nReviewed PDF text");
   });
 });
 test("generated image can be explicitly saved in a session chat and downloaded after the dialog closes",async()=>{
   await withDesignPreview(async page=>{
-    const html=readFileSync(resolve("public/preview.html"),"utf8"),png=readFileSync(resolve("public/favicon.png"));
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),png=readFileSync(resolve("public/favicon.png"));let calls=0;
     await page.route("https://kaz-ai.test/**",async route=>{
-      if(new URL(route.request().url()).pathname==="/api/media")return route.fulfill({json:{kind:"image",mime:"image/png",image:png.toString("base64")}});
+      if(new URL(route.request().url()).pathname==="/api/media"){if(++calls===2)return route.fulfill({status:503,json:{message:"Unavailable"}});return route.fulfill({json:{kind:"image",mime:"image/png",image:png.toString("base64")}})}
       return route.fulfill({contentType:"text/html",body:html});
     });
     await page.goto("https://kaz-ai.test/");
@@ -4088,6 +4092,9 @@ test("generated image can be explicitly saved in a session chat and downloaded a
     await page.locator('#attachMenu [data-feature="image-create"]').click();
     await page.locator("#mediaTool textarea").first().fill("My image");
     await page.locator("#mediaRun").click();await page.locator("#mediaKeep").waitFor({state:"visible"});
+    await page.locator("#mediaTool textarea").first().fill("Failed replacement");
+    await page.locator("#mediaRun").click();await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+    assert.equal(calls,2);assert.equal(await page.locator("#mediaDownload").isVisible(),true);
     assert.equal(await page.locator("#chatMediaResults .chat-media-card").count(),0);
     await page.locator("#mediaKeep").click();
     assert.equal(await page.locator("#chatMediaResults .chat-media-card").count(),1);
@@ -4490,5 +4497,38 @@ test("local XLSX reads multiple sheets and shared strings without evaluating cac
     await page.locator("#mediaTool input[type=file]").setInputFiles({name:"book.xlsx",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",buffer:bytes});
     await page.locator("#mediaRun").click();await page.locator("#mediaInsert").waitFor({state:"visible"});
     assert.equal(await page.locator("#mediaResult").inputValue(),"[First]\nҚазақстан\t\t2\n\n[Second]\nAnother");
+  });
+});
+
+
+test("cancel a pending microphone permission request and release late tracks without starting a recording",async()=>{
+  await withDesignPreview(async page=>{
+    await installVoiceFixture(page);
+    await page.evaluate(()=>{
+      window.pendingMicrophone=null;
+      navigator.mediaDevices.getUserMedia=()=>new Promise(resolve=>{window.pendingMicrophone=resolve});
+    });
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-35"]').click();
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"old.wav",mimeType:"audio/wav",buffer:Buffer.from("old audio")});
+    const original=await page.locator("#mediaAudioPreview").getAttribute("src");
+    await page.locator("#mediaRecord").click();await page.waitForFunction(()=>typeof window.pendingMicrophone==="function");
+    await page.locator("#mediaTool").getByRole("button",{name:"Отменить запрос",exact:true}).click();
+    assert.equal(await page.locator("#mediaRecord").isDisabled(),false);
+    assert.equal(await page.locator("#mediaAudioPreview").getAttribute("src"),original);
+    await page.evaluate(()=>window.pendingMicrophone({getTracks:()=>[{stop:()=>window.voiceFixture.stops++}]}));
+    await page.waitForFunction(()=>window.voiceFixture.stops===1);
+    assert.equal(await page.locator("#mediaElapsed").isVisible(),false);
+    assert.equal(await page.locator("#mediaAudioSave").isVisible(),true);
+  });
+});
+test("document dialog localizes core file instructions in French without altering file contents",async()=>{
+  await withDesignPreview(async page=>{
+    await page.evaluate(()=>selectLanguage("fr",true));
+    await page.locator("#attachToggle").click();await page.locator('#attachMenu [data-feature="file"]').click();
+    await page.waitForFunction(()=>document.querySelector("#mediaRun").textContent==="Lire le fichier");
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"text.txt",mimeType:"text/plain",buffer:Buffer.from("Қазақстан / Русский")});
+    await page.locator("#mediaRun").click();await page.locator("#mediaResult").waitFor({state:"visible"});
+    assert.equal(await page.locator("#mediaResult").inputValue(),"Қазақстан / Русский");
+    await page.waitForFunction(()=>document.querySelector("#mediaTool [role=status]").textContent==="Fichier lu. Vérifiez le texte avant insertion.");
   });
 });

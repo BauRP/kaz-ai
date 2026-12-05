@@ -3876,6 +3876,44 @@ test("file result can be opened in the editor while preserving a welcome compose
   });
 });
 
+test("long local documents are retained in full and can be exported without replacing the composer",async()=>{
+  await withDesignPreview(async page=>{
+    const text="Қазақстан / English / Русский\n".repeat(400);
+    assert.ok(text.length>8000&&text.length<24000);
+    await page.locator("#messageInput").fill("Existing question");
+    await page.locator("#attachToggle").click();await page.locator('#attachMenu [data-feature="file"]').click();
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"long.txt",mimeType:"text/plain",buffer:Buffer.from(text)});
+    await page.locator("#mediaRun").click();await page.locator("#mediaExport").waitFor({state:"visible"});
+    assert.equal(await page.locator("#mediaResult").inputValue(),text);
+    await page.locator("#mediaInsert").click();assert.equal(await page.locator("#messageInput").inputValue(),"Existing question");
+    await page.locator("#mediaExport").click();assert.equal(await page.locator("#officeText").inputValue(),text);
+    await page.locator("#officeFormat").selectOption("DOCX");
+    const [doc]=await Promise.all([page.waitForEvent("download"),page.locator("#officeDownload").click()]);
+    const bytes=readFileSync(await doc.path());
+    await page.locator("#modalOverlay .modal-ok").click();
+    await page.locator("#attachToggle").click();await page.locator('#attachMenu [data-feature="file"]').click();
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"long.docx",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",buffer:bytes});
+    await page.locator("#mediaRun").click();await page.locator("#mediaEditor").waitFor({state:"visible"});
+    assert.equal(await page.locator("#mediaResult").inputValue(),text);
+    await page.locator("#mediaEditor").click();assert.equal(await page.locator("#chatEditorText").inputValue(),text);
+    assert.equal(await page.locator("#messageInput").inputValue(),"Existing question");
+  });
+});
+test("saved media can be exported or opened in local speech without changing the source",async()=>{
+  await withDesignPreview(async page=>{
+    await page.locator("#attachToggle").click();await page.locator('#attachMenu [data-feature="file"]').click();
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"file.txt",mimeType:"text/plain",buffer:Buffer.from("Original document")});
+    await page.locator("#mediaRun").click();await page.locator("#mediaKeep").waitFor({state:"visible"});await page.locator("#mediaKeep").click();
+    const card=page.locator("#chatMediaResults .chat-media-card");
+    await card.locator("[data-media-export]").click();assert.equal(await page.locator("#officeText").inputValue(),"Original document");
+    await page.locator("#officeText").fill("Changed for export");await page.locator("#modalOverlay .modal-ok").click();
+    await card.locator("[data-media-speech]").click();assert.equal(await page.locator("#speechText").inputValue(),"Original document");
+    await page.locator("#modalOverlay .modal-ok").click();
+    assert.match(await card.innerText(),/Original document/);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),0);
+  });
+});
+
 test("Word export creates a real DOCX that the local file tool can read back; Excel and CSV use real formats",async()=>{
   await withDesignPreview(async page=>{
     await page.locator('[data-screen="tools"]').first().click();

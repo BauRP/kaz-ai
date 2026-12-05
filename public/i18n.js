@@ -5727,6 +5727,11 @@
   dictionary["Редактор рядом с чатом"]={"en":"Side editor","kk":"Чат жанындағы өңдегіш","pt":"Editor lateral","es":"Editor lateral","fr":"Éditeur latéral","ar":"المحرر الجانبي","zh":"侧边编辑器","ko":"사이드 편집기","ja":"サイドエディター","de":"Seiteneditor","it":"Editor laterale","tr":"Yan düzenleyici","pl":"Edytor boczny","hi":"साइड एडिटर","vi":"Trình chỉnh sửa bên cạnh","id":"Editor samping"};
   dictionary["Добавить в редактор"]={"en":"Add to editor","kk":"Өңдегішке қосу","pt":"Adicionar ao editor","es":"Añadir al editor","fr":"Ajouter à l’éditeur","ar":"إضافة إلى المحرر","zh":"添加到编辑器","ko":"편집기에 추가","ja":"エディターに追加","de":"Zum Editor hinzufügen","it":"Aggiungi all’editor","tr":"Düzenleyiciye ekle","pl":"Dodaj do edytora","hi":"एडिटर में जोड़ें","vi":"Thêm vào trình chỉnh sửa","id":"Tambahkan ke editor"};
   dictionary["Текст результата должен содержать от 1 до 24000 символов."]={"en":"Result text must contain 1 to 24,000 characters.","kk":"Нәтиже мәтіні 1–24 000 таңбадан тұруы керек."};
+  dictionary["Озвучить текст"]={"en":"Read text aloud","kk":"Мәтінді дыбыстау","pt":"Ler texto em voz alta","es":"Leer texto en voz alta","fr":"Lire le texte à voix haute","ar":"قراءة النص بصوت عالٍ","zh":"朗读文本","ko":"텍스트 읽어 주기","ja":"テキストを読み上げる","de":"Text vorlesen","it":"Leggi testo ad alta voce","tr":"Metni sesli oku","pl":"Przeczytaj tekst na głos","hi":"पाठ पढ़कर सुनाएँ","vi":"Đọc văn bản thành tiếng","id":"Bacakan teks"};
+  dictionary["Текст документа превышает 24000 символов."]={"en":"Document text exceeds 24,000 characters.","kk":"Құжат мәтіні 24 000 таңбадан асады."};
+  dictionary["Поддерживаются TXT, CSV и MD до 96 КБ."]={"en":"TXT, CSV and MD up to 96 KB are supported.","kk":"96 КБ дейінгі TXT, CSV және MD қолдау табады."};
+  dictionary["Требуется непустой текст UTF-8 до 24000 символов."]={"en":"Non-empty UTF-8 text up to 24,000 characters is required.","kk":"24 000 таңбаға дейінгі бос емес UTF-8 мәтіні қажет."};
+  dictionary["Документ прочитан. Для длинного текста используйте редактор или сохранение в переписке."]={"en":"Document read. For long text, use the editor or save it in the chat.","kk":"Құжат оқылды. Ұзын мәтінді өңдегіште пайдаланыңыз немесе чатқа сақтаңыз."};
   const selectors=[
     ".primary-nav", ".sidebar-header", ".new-chat-button",".sidebar-footer",".sidebar-recent-header",
     "#view-about",
@@ -5858,7 +5863,7 @@
     }
     return value;
   };
-  window.KazI18n={set,refresh,translate:value=>translateFor(language,value),
+  window.KazI18n={set,refresh,translateRoot:translateText,translate:value=>translateFor(language,value),
     translateFor,get language(){return language}};
   window.addEventListener("DOMContentLoaded",()=>{
     refresh();

@@ -5631,6 +5631,14 @@
   dictionary["Выберите TXT, CSV, MD или DOCX. PDF и старый формат DOC пока не поддерживаются."]={"en":"Choose TXT, CSV, MD or DOCX. PDF and legacy DOC are not yet supported.","kk":"TXT, CSV, MD немесе DOCX таңдаңыз. PDF және ескі DOC форматы әзірше қолжетімсіз."};
   dictionary["TXT, CSV, MD, DOCX и первый лист XLSX читаются локально. PDF до 2 МБ отправляется в Cloudflare после нажатия «Прочитать файл». Сканы и старый DOC пока не поддерживаются."]={"en":"TXT, CSV, MD, DOCX and the first XLSX sheet are read locally. PDFs up to 2 MB are sent to Cloudflare when you press Read file. Scans and legacy DOC are not yet supported.","kk":"TXT, CSV, MD, DOCX және XLSX файлының бірінші парағы жергілікті оқылады. 2 МБ дейінгі PDF «Файлды оқу» түймесін басқанда Cloudflare қызметіне жіберіледі. Сканерлер мен ескі DOC әзірше қолжетімсіз."};
   dictionary["Некорректный или неподдерживаемый файл XLSX."]={"en":"Invalid or unsupported XLSX file.","kk":"Жарамсыз немесе қолдау көрсетілмейтін XLSX файлы."};
+  dictionary["TXT, CSV, MD, DOCX и XLSX (до 8 листов) читаются локально. PDF до 2 МБ отправляется в Cloudflare после нажатия «Прочитать файл». Сканы и старый DOC пока не поддерживаются."]={"en":"TXT, CSV, MD, DOCX and XLSX (up to 8 sheets) are read locally. PDFs up to 2 MB are sent to Cloudflare when you press Read file. Scans and legacy DOC are not yet supported.","kk":"TXT, CSV, MD, DOCX және XLSX (8 параққа дейін) жергілікті оқылады. 2 МБ дейінгі PDF «Файлды оқу» түймесін басқанда Cloudflare қызметіне жіберіледі. Сканерлер мен ескі DOC әзірше қолжетімсіз."};
+  dictionary["XLSX: максимум 8 листов. Разделите книгу."]={"en":"XLSX: maximum 8 sheets. Split the workbook.","kk":"XLSX: ең көбі 8 парақ. Кітапты бөліңіз."};
+  dictionary["Формат исходной таблицы"]={"en":"Source table format","kk":"Бастапқы кесте пішімі"};
+  dictionary["Табуляция (обычный текст)"]={"en":"Tabs (plain text)","kk":"Табуляция (жай мәтін)"};
+  dictionary["TSV с кавычками"]={"en":"Quoted TSV","kk":"Тырнақшалы TSV"};
+  dictionary["CSV с запятыми"]={"en":"Comma-separated CSV","kk":"Үтірмен бөлінген CSV"};
+  dictionary["Некорректные кавычки в таблице."]={"en":"Invalid quotation marks in the table.","kk":"Кестедегі тырнақшалар жарамсыз."};
+  dictionary["Прослушать аудио"]={"en":"Listen to audio","kk":"Аудионы тыңдау"};
   dictionary["Прочитать файл"]={"en":"Read file","kk":"Файлды оқу"};
   dictionary["Вставить в сообщение"]={"en":"Insert into message","kk":"Хабарға енгізу"};
   dictionary["Текст документа"]={"en":"Document text","kk":"Құжат мәтіні"};

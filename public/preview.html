@@ -5625,7 +5625,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     return paragraphs.join("\n");
   }
 
-  // Read the first listed worksheet locally, following only a validated
+  // Read the listed worksheets locally, following only validated
   // internal relationship. Never execute formulas or fetch linked resources.
   // Values are raw stored cell values, not Excel display formatting.
   async function readExcel(file,signal){
@@ -5641,17 +5641,22 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     try{
       const read=async path=>readOfficePart(bytes,path,signal);
       const book=root(await read("xl/workbook.xml"),ns,"workbook");
-      const sheets=children(book,ns,"sheets")[0],first=sheets&&children(sheets,ns,"sheet")[0];
-      const id=first?.getAttributeNS(relNS,"id");if(!id)throw invalid();
+      const container=children(book,ns,"sheets")[0],sheets=container?children(container,ns,"sheet"):[];
+      if(!sheets.length||sheets.length>8)throw Error("XLSX: максимум 8 листов. Разделите книгу.");
       const rels=root(await read("xl/_rels/workbook.xml.rels"),pkgNS,"Relationships");
       const relationships=children(rels,pkgNS,"Relationship");
+      let shared=null,total=0;const blocks=[],used=new Set();
+      for(const sheet of sheets){
+      signal?.throwIfAborted();
+      const id=sheet.getAttributeNS(relNS,"id"),name=sheet.getAttribute("name");
+      if(!id||!name||used.has(id))throw invalid();used.add(id);
       const relation=relationships.filter(r=>r.getAttribute("Id")===id);
       if(relation.length!==1||relation[0].getAttribute("Type")!==relNS+"/worksheet"||relation[0].hasAttribute("TargetMode"))throw invalid();
       const target=relation[0].getAttribute("Target")||"";
       if(!/^(?:\/xl\/)?worksheets\/[A-Za-z0-9_-]+\.xml$/.test(target))throw invalid();
       const worksheet=root(await read(target.startsWith("/")?target.slice(1):"xl/"+target),ns,"worksheet");
       const data=children(worksheet,ns,"sheetData")[0];if(!data)throw invalid();
-      let shared=null,lines=[],total=0;
+      const lines=[];
       const add=line=>{total+=line.length+(lines.length?1:0);if(total>documentTextLimit)throw Error("Текст документа превышает 24000 символов.");lines.push(line)};
       for(const row of children(data,ns,"row")){
         signal?.throwIfAborted();
@@ -5682,15 +5687,20 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
             const n=Number(v.textContent);if(!Number.isSafeInteger(n)||n>=shared.length)throw invalid();value=shared[n];
           }else if(["n","str","b","e","d"].includes(type))value=v?.textContent||"";
           else throw invalid();
-          if(/[\t\r\n]/.test(value))value='"'+value.replace(/"/g,'""')+'"';
+          if(/[\t\r\n"]/.test(value))value='"'+value.replace(/"/g,'""')+'"';
           values.push(value);
         }
         add(values.join("\t"));
       }
-      return lines.join("\n");
+      const heading=sheets.length>1?"["+name.replace(/[\r\n\t]/g," ")+"]\n":"";
+      total+=heading.length+(blocks.length?2:0);
+      if(total>documentTextLimit)throw Error("Текст документа превышает 24000 символов.");
+      blocks.push(heading+lines.join("\n"));
+      }
+      return blocks.join("\n\n");
     }catch(error){
       if(signal?.aborted)signal.throwIfAborted();
-      if(error?.message===limit().message||error?.message==="Текст документа превышает 24000 символов.")throw error;
+      if(error?.message===limit().message||error?.message==="Текст документа превышает 24000 символов."||error?.message==="XLSX: максимум 8 листов. Разделите книгу.")throw error;
       throw invalid();
     }
   }
@@ -5740,10 +5750,30 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const paragraphs=text.replace(/\r\n?/g,"\n").split("\n").map(line=>'<w:p><w:r>'+line.split("\t").map((piece,i)=>(i?'<w:tab/>':'')+'<w:t xml:space="preserve">'+officeXML(piece)+'</w:t>').join("")+'</w:r></w:p>').join("");
     return officeZip([["[Content_Types].xml",officeTypes([[part,officeMime+"wordprocessingml.document.main+xml"]])],["_rels/.rels",officeRels([["officeDocument",part]])],[part,officeHeader+'<w:document xmlns:w="'+wordNS+'"><w:body>'+paragraphs+'</w:body></w:document>']]);
   }
-  function sheetRows(text){
-    const rows=text.replace(/\r\n?/g,"\n").split("\n").map(line=>line.split("\t"));
-    if(rows.length>1000||rows.some(row=>row.length>64))throw Error("Таблица: максимум 1000 строк и 64 столбца.");
-    return rows;
+  function sheetRows(text,mode="plain"){
+    const limit=()=>Error("Таблица: максимум 1000 строк и 64 столбца.");
+    if(mode==="plain"){
+      const rows=text.replace(/\r\n?/g,"\n").split("\n").map(line=>line.split("\t"));
+      if(rows.length>1000||rows.some(row=>row.length>64))throw limit();
+      return rows;
+    }
+    const separator=mode==="csv"?",":"\t",rows=[];let row=[],value="",quoted=false,closed=false;
+    const invalid=()=>Error("Некорректные кавычки в таблице.");
+    const cell=()=>{row.push(value);if(row.length>64)throw limit();value="";closed=false};
+    const line=()=>{cell();rows.push(row);if(rows.length>1000)throw limit();row=[]};
+    for(let i=0;i<text.length;i++){
+      const ch=text[i];
+      if(quoted){
+        if(ch==='"'){if(text[i+1]==='"'){value+='"';i++}else{quoted=false;closed=true}}
+        else value+=ch;
+      }else if(ch===separator)cell();
+      else if(ch==="\r"||ch==="\n"){if(ch==="\r"&&text[i+1]==="\n")i++;line()}
+      else if(closed)throw invalid();
+      else if(ch==='"'){if(value)throw invalid();quoted=true}
+      else value+=ch;
+    }
+    if(quoted)throw invalid();
+    line();return rows;
   }
   function makeExcel(rows){
     const ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main",book="xl/workbook.xml",sheet="xl/worksheets/sheet1.xml";
@@ -5836,25 +5866,29 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     input.value=typeof sourceText==="string"?sourceText:([...(selected()?.messages||[])].reverse().find(m=>m.role==="assistant"&&!m.localGreeting)?.content||"");
     const formats=make("select","media-field");formats.id="officeFormat";formats.setAttribute("aria-label","Формат файла");
     for(const name of ["TXT","DOCX","XLSX","CSV","PDF"]){const opt=make("option","",name);opt.value=name;formats.append(opt)}
+    const tableMode=make("select","media-field");tableMode.id="officeTableMode";tableMode.setAttribute("aria-label","Формат исходной таблицы");
+    for(const [value,label] of [["plain","Табуляция (обычный текст)"],["tsv","TSV с кавычками"],["csv","CSV с запятыми"]]){const opt=make("option","",label);opt.value=value;tableMode.append(opt)}
+    const updateTableMode=()=>{tableMode.hidden=!["XLSX","CSV"].includes(formats.value)};
+    formats.addEventListener("change",updateTableMode);updateTableMode();
     const action=make("button","session-button","Скачать");action.type="button";action.id="officeDownload";
     const status=make("p","media-status");status.setAttribute("role","status");
     const cancel=make("button","session-button","Отменить запрос");cancel.id="officeCancel";cancel.type="button";cancel.hidden=true;
-    panel.append(input,formats,action,cancel,status);modal.insertBefore(panel,modal.querySelector(".modal-ok"));
+    panel.append(input,formats,tableMode,action,cancel,status);modal.insertBefore(panel,modal.querySelector(".modal-ok"));
     let alive=true,exportController=null;
     cancel.addEventListener("click",()=>exportController?.abort());
     mediaCleanup=()=>{alive=false;exportController?.abort();input.value="";panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
     action.addEventListener("click",async()=>{
       if(!alive||exportController)return;
       const value=input.value;if(!value.trim()||value.length>100000){status.textContent="Требуется непустой текст до 100000 символов.";return}
-      const controller=new AbortController();exportController=controller;action.disabled=true;input.disabled=true;formats.disabled=true;cancel.hidden=false;status.textContent="Обработка...";
+      const controller=new AbortController();exportController=controller;action.disabled=true;input.disabled=true;formats.disabled=true;tableMode.disabled=true;cancel.hidden=false;status.textContent="Обработка...";
       try{
         const format=formats.value;
-        const body=format==="PDF"?await makeLocalPDF(value,controller.signal):format==="DOCX"?makeWord(value):format==="XLSX"?makeExcel(sheetRows(value)):format==="CSV"?makeCSV(sheetRows(value)):value;
+        const body=format==="PDF"?await makeLocalPDF(value,controller.signal):format==="DOCX"?makeWord(value):format==="XLSX"?makeExcel(sheetRows(value,tableMode.value)):format==="CSV"?makeCSV(sheetRows(value,tableMode.value)):value;
         if(!alive||controller.signal.aborted)return;
         const mime=format==="PDF"?"application/pdf":format==="DOCX"?officeMime+"wordprocessingml.document":format==="XLSX"?officeMime+"spreadsheetml.sheet":format==="CSV"?"text/csv;charset=utf-8":"text/plain;charset=utf-8";
         status.textContent=download("Kaz-AI."+format.toLowerCase(),body,mime)?"Файл подготовлен.":"Не удалось подготовить файл.";
       }catch(error){if(alive)status.textContent=controller.signal.aborted?"Запрос отменён.":error?.message||"Не удалось подготовить файл."}
-      finally{if(alive){exportController=null;action.disabled=false;input.disabled=false;formats.disabled=false;cancel.hidden=true}}
+      finally{if(alive){exportController=null;action.disabled=false;input.disabled=false;formats.disabled=false;tableMode.disabled=false;cancel.hidden=true}}
     });
   }
   function openSpeechTool(sourceText){
@@ -6146,9 +6180,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         ctx.drawImage(video,x+(600-w)/2,y+(220-h)/2,w,h);
         const label=t.toFixed(2)+" s";times.push(label);ctx.fillStyle="#fff";ctx.fillText(label,x+12,y+233);
       }
-      const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.85));
+      const blob=await mediaAwait(new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.85)),signal);
       check();if(!blob||!blob.size||blob.size>2*1024*1024)throw Error("Не удалось подготовить кадры видео.");
-      return {data:mediaEncode(new Uint8Array(await blob.arrayBuffer())),times};
+      return {data:mediaEncode(new Uint8Array(await mediaAwait(blob.arrayBuffer(),signal))),times};
     }finally{
       video.pause();video.removeAttribute("src");video.load();URL.revokeObjectURL(url);canvas.width=canvas.height=1;
     }
@@ -6159,7 +6193,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const local=kind==="file",videoMode=kind==="video",voiceMode=kind==="voice",audio=kind==="audio"||kind==="mic"||voiceMode,dictation=kind==="mic"||voiceMode;
     const titles={file:"Прикрепить файл",photo:"Прикрепить фотографию",image:"Создать изображение",audio:"Аудиозапись",mic:"Голосовой ввод",voice:"Живой голосовой разговор",video:"Анализ видео"};
     const descriptions={
-      file:"TXT, CSV, MD, DOCX и первый лист XLSX читаются локально. PDF до 2 МБ отправляется в Cloudflare после нажатия «Прочитать файл». Сканы и старый DOC пока не поддерживаются.",
+      file:"TXT, CSV, MD, DOCX и XLSX (до 8 листов) читаются локально. PDF до 2 МБ отправляется в Cloudflare после нажатия «Прочитать файл». Сканы и старый DOC пока не поддерживаются.",
       photo:"Выберите JPEG или PNG и задайте вопрос. После подтверждения фото будет отправлено Gemma 4.",
       image:"Опишите изображение. После подтверждения запрос будет отправлен FLUX.",
       audio:"Выберите или запишите аудио до 60 секунд. После подтверждения запись будет отправлена Whisper.",
@@ -6187,9 +6221,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const refreshSelection=()=>{insertSelection.hidden=output.hidden||voiceMode;insertSelection.disabled=busy||!selectedText(output).trim()};
     for(const event of ["select","keyup","pointerup","input"])output.addEventListener(event,refreshSelection);
     const elapsed=make("p","media-status");elapsed.id="mediaElapsed";elapsed.hidden=true;
+    const audioPreview=make("audio","media-field");audioPreview.id="mediaAudioPreview";audioPreview.controls=true;audioPreview.preload="metadata";audioPreview.hidden=true;audioPreview.setAttribute("aria-label","Прослушать аудио");
+    let audioURL=null;
+    const clearAudioPreview=()=>{if(!audioURL)return;audioPreview.pause();audioPreview.removeAttribute("src");audioPreview.load();URL.revokeObjectURL(audioURL);audioURL=null;audioPreview.hidden=true};
+    const showAudioPreview=file=>{clearAudioPreview();if(!audio||!file?.size||file.size>8*1024*1024)return;try{audioURL=URL.createObjectURL(file);audioPreview.src=audioURL;audioPreview.hidden=false}catch{clearAudioPreview()}};
     const voiceSelect=make("select","media-field");voiceSelect.id="voiceSelect";voiceSelect.setAttribute("aria-label",uiText("Голос"));
     const voiceSend=ctrl("Отправить реплику","voiceSend"),voiceStop=ctrl("Остановить озвучивание","voiceStop"),voiceReplay=ctrl("Повторить озвучивание","voiceReplay");
     voiceSend.disabled=true;voiceStop.disabled=true;voiceReplay.disabled=true;
+    output.addEventListener("input",()=>{if(voiceMode&&!busy&&!output.hidden)voiceSend.disabled=!output.value.trim()});
     const voiceHistory=make("div","voice-history");voiceHistory.id="voiceHistory";voiceHistory.setAttribute("role","log");voiceHistory.setAttribute("aria-live","polite");
     const synth=voiceMode?window.speechSynthesis:null,speechQueue=createLocalSpeech(synth);let voices=[],turns=[],lastSpoken="",recordStarted=0,tick=null;
     const refreshVoices=()=>{if(alive&&voiceMode){voices=localVoiceOptions(voiceSelect,synth);voiceReplay.disabled=busy||!lastSpoken||!voices.length||speechQueue.active}};
@@ -6200,18 +6239,18 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const release=()=>{clearTimeout(timer);clearInterval(tick);timer=tick=null;stream?.getTracks().forEach(t=>{try{t.stop()}catch{}});stream=null;elapsed.hidden=true};
     const stopRecord=()=>{try{if(recording?.state==="recording")recording.stop()}finally{release();stop.hidden=true}};
     const reset=()=>{output.value="";output.hidden=true;insert.hidden=true;insertSelection.hidden=true;insertSelection.disabled=true;save.hidden=true;keep.hidden=true;editResult.hidden=true;exportResult.hidden=true;picture.hidden=true;picture.removeAttribute("src");image=null;resultEntry=null;voiceSend.disabled=true};
-    mediaCleanup=()=>{alive=false;token++;controller?.abort();try{stopRecord()}catch{}releaseSpeech();synth?.removeEventListener?.("voiceschanged",refreshVoices);turns=[];lastSpoken="";voiceHistory.replaceChildren();recorded=null;previewToken++;videoPreparation?.abort();videoPreparation=null;photoData=null;photoPreview.removeAttribute("src");reset();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
+    mediaCleanup=()=>{alive=false;token++;controller?.abort();try{stopRecord()}catch{}releaseSpeech();synth?.removeEventListener?.("voiceschanged",refreshVoices);turns=[];lastSpoken="";voiceHistory.replaceChildren();clearAudioPreview();recorded=null;previewToken++;videoPreparation?.abort();videoPreparation=null;photoData=null;photoPreview.removeAttribute("src");reset();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
     if(kind==="photo"||kind==="image"||videoMode)panel.append(prompt);
     if(kind!=="image"&&!dictation)panel.append(input,clearFile);
     if(kind==="photo"||videoMode)panel.append(photoPreview);
     if(voiceMode)panel.append(voiceHistory,voiceSelect);
-    if(audio)panel.append(record,stop,discard,elapsed);
+    if(audio)panel.append(record,stop,discard,elapsed,audioPreview);
     panel.append(run,cancel,status,output,insert,insertSelection,picture,save,keep,editResult,exportResult);
     if(voiceMode){panel.append(voiceSend,voiceStop,voiceReplay);synth?.addEventListener?.("voiceschanged",refreshVoices);refreshVoices()}
     modal.insertBefore(panel,modal.querySelector(".modal-ok"));
     record.addEventListener("click",async()=>{
       if(busy||recording?.state==="recording")return;
-      releaseSpeech();
+      releaseSpeech();clearAudioPreview();
       const generation=++token;record.disabled=true;run.disabled=true;input.disabled=true;clearFile.disabled=true;discard.hidden=false;voiceSend.disabled=true;
       try{
         if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error("Микрофон недоступен.");
@@ -6221,7 +6260,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         recorded=null;input.value="";clearFile.hidden=true;reset();
         recorder.ondataavailable=e=>{if(e.data.size){bytes+=e.data.size;if(bytes<=8*1024*1024)chunks.push(e.data);else stopRecord()}};
         recorder.onstop=()=>{if(!alive||generation!==token)return;release();record.disabled=false;run.disabled=false;input.disabled=false;clearFile.disabled=false;stop.hidden=true;
-          recorded=bytes>0&&bytes<=8*1024*1024?new Blob(chunks,{type:recorder.mimeType}):null;discard.hidden=!recorded;report(recorded?"Запись готова. Нажмите «Распознать».":"Запись пуста или слишком большая.")};
+          recorded=bytes>0&&bytes<=8*1024*1024?new Blob(chunks,{type:recorder.mimeType}):null;discard.hidden=!recorded;showAudioPreview(recorded);report(recorded?"Запись готова. Нажмите «Распознать».":"Запись пуста или слишком большая.")};
         recorder.onerror=()=>{if(!alive||generation!==token)return;token++;release();record.disabled=false;run.disabled=false;input.disabled=false;clearFile.disabled=false;stop.hidden=true;discard.hidden=true;recorded=null;report("Не удалось записать аудио.")};
         recorder.start(1000);stop.hidden=false;recordStarted=Date.now();elapsed.hidden=false;elapsed.textContent="0:00 / 1:00";
         tick=setInterval(()=>{if(alive&&generation===token){const seconds=Math.min(60,Math.floor((Date.now()-recordStarted)/1000));elapsed.textContent=Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0")+" / 1:00"}},250);
@@ -6230,7 +6269,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     });
     stop.addEventListener("click",()=>{try{stopRecord()}catch{release();record.disabled=false;run.disabled=false;input.disabled=false;discard.hidden=true;report("Не удалось записать аудио.")}});
     discard.addEventListener("click",()=>{
-      if(!alive||busy)return;token++;try{stopRecord()}catch{}recorded=null;input.value="";clearFile.hidden=true;reset();record.disabled=false;run.disabled=false;input.disabled=false;clearFile.disabled=false;discard.hidden=true;report("Запись удалена.")
+      if(!alive||busy)return;token++;try{stopRecord()}catch{}recorded=null;clearAudioPreview();input.value="";clearFile.hidden=true;reset();record.disabled=false;run.disabled=false;input.disabled=false;clearFile.disabled=false;discard.hidden=true;report("Запись удалена.")
     });
     clearFile.addEventListener("click",()=>{
       if(!alive||busy||clearFile.disabled||recording?.state==="recording"||!input.files?.length)return;
@@ -6238,24 +6277,26 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     });
     input.addEventListener("change",async()=>{
       recorded=null;discard.hidden=true;clearFile.hidden=!input.files?.length;reset();report("");
+      if(audio)showAudioPreview(input.files?.[0]);
       if(kind!=="photo"&&!videoMode)return;
       videoPreparation?.abort();videoPreparation=null;
       const generation=++previewToken;photoData=null;photoPreview.hidden=true;photoPreview.removeAttribute("src");
       const file=input.files?.[0];if(!file){run.disabled=false;cancel.hidden=true;return}
       run.disabled=true;
       try{
+        const prep=new AbortController();videoPreparation=prep;cancel.hidden=false;
         if(videoMode){
-          const prep=new AbortController();videoPreparation=prep;cancel.hidden=false;report("Извлекаю кадры видео...");
+          report("Извлекаю кадры видео...");
           const sheet=await prepareVideoSheet(file,prep.signal);
           if(!alive||generation!==previewToken||prep.signal.aborted)return;
           photoData={file,...sheet};photoPreview.src="data:image/jpeg;base64,"+sheet.data;photoPreview.alt=uiText("Кадры видео");photoPreview.hidden=false;report("Кадры готовы. Проверьте их перед отправкой.");return;
         }
         if(!file.size||file.size>2*1024*1024||!/^image\/(jpeg|png)$/.test(file.type))throw Error("Выберите JPEG или PNG до 2 МБ.");
-        const encoded=mediaEncode(new Uint8Array(await file.arrayBuffer()));
-        if(!alive||generation!==previewToken)return;
+        const encoded=mediaEncode(new Uint8Array(await mediaAwait(file.arrayBuffer(),prep.signal)));
+        if(!alive||generation!==previewToken||prep.signal.aborted)return;
         const source="data:"+file.type+";base64,"+encoded,probe=new Image();probe.src=source;
-        await probe.decode();
-        if(!alive||generation!==previewToken)return;
+        await mediaAwait(probe.decode(),prep.signal);
+        if(!alive||generation!==previewToken||prep.signal.aborted)return;
         if(!probe.naturalWidth||!probe.naturalHeight||probe.naturalWidth>4096||probe.naturalHeight>4096)throw Error("Максимальный размер фотографии: 4096 × 4096.");
         photoData={file,data:encoded};photoPreview.src=source;photoPreview.hidden=false;
       }catch(error){if(alive&&generation===previewToken){report(error?.name==="AbortError"?"Запрос отменён.":error?.message||"Не удалось открыть изображение.");photoData=null}}
@@ -6269,7 +6310,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if((!local||pdf)&&!allowRemote()){report("В автономном предпросмотре ИИ недоступен.");return}
       if(kind!=="image"&&!file){report("Сначала выберите файл или запишите аудио.");return}
       if((kind==="photo"||kind==="image"||videoMode)&&!question){report("Введите текст запроса.");return}
-      releaseSpeech();busy=true;run.disabled=true;record.disabled=true;input.disabled=true;prompt.disabled=true;discard.disabled=true;clearFile.disabled=true;reset();
+      releaseSpeech();if(audioURL)audioPreview.pause();busy=true;run.disabled=true;record.disabled=true;input.disabled=true;prompt.disabled=true;discard.disabled=true;clearFile.disabled=true;reset();
       const attempt=new AbortController();controller=attempt;cancel.hidden=false;report("Обработка...");
       try{
         if(local&&!pdf){
@@ -6345,7 +6386,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const effort=state.reason,instructions=personalInstructions;
       const history=buildRequestHistory([...turns,{role:"user",content:text}],effort,instructions);
       if(!history){report("Запрос слишком большой. Сократите последнее сообщение.");return}
-      releaseSpeech();busy=true;
+      releaseSpeech();if(audioURL)audioPreview.pause();busy=true;
       const attempt=new AbortController();controller=attempt;
       for(const control of [run,record,input,discard,voiceSend,output,voiceReplay])control.disabled=true;
       cancel.hidden=false;report("Анализирую запрос…");
@@ -6369,7 +6410,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           const paragraph=make("p","voice-turn-content",turn.content);paragraph.dir="auto";item.append(paragraph);voiceHistory.append(item);
         }
         voiceHistory.scrollTop=voiceHistory.scrollHeight;
-        lastSpoken=result.text;output.value="";output.hidden=true;recorded=null;discard.hidden=true;success=true;
+        lastSpoken=result.text;output.value="";output.hidden=true;recorded=null;clearAudioPreview();discard.hidden=true;success=true;
         report("Ответ получен.");
       }catch(error){if(alive)report(attempt.signal.aborted?"Запрос отменён.":error?.message||"Запрос не выполнен.")}
       finally{
@@ -12213,6 +12254,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   dictionary["Выберите TXT, CSV, MD или DOCX. PDF и старый формат DOC пока не поддерживаются."]={"en":"Choose TXT, CSV, MD or DOCX. PDF and legacy DOC are not yet supported.","kk":"TXT, CSV, MD немесе DOCX таңдаңыз. PDF және ескі DOC форматы әзірше қолжетімсіз."};
   dictionary["TXT, CSV, MD, DOCX и первый лист XLSX читаются локально. PDF до 2 МБ отправляется в Cloudflare после нажатия «Прочитать файл». Сканы и старый DOC пока не поддерживаются."]={"en":"TXT, CSV, MD, DOCX and the first XLSX sheet are read locally. PDFs up to 2 MB are sent to Cloudflare when you press Read file. Scans and legacy DOC are not yet supported.","kk":"TXT, CSV, MD, DOCX және XLSX файлының бірінші парағы жергілікті оқылады. 2 МБ дейінгі PDF «Файлды оқу» түймесін басқанда Cloudflare қызметіне жіберіледі. Сканерлер мен ескі DOC әзірше қолжетімсіз."};
   dictionary["Некорректный или неподдерживаемый файл XLSX."]={"en":"Invalid or unsupported XLSX file.","kk":"Жарамсыз немесе қолдау көрсетілмейтін XLSX файлы."};
+  dictionary["TXT, CSV, MD, DOCX и XLSX (до 8 листов) читаются локально. PDF до 2 МБ отправляется в Cloudflare после нажатия «Прочитать файл». Сканы и старый DOC пока не поддерживаются."]={"en":"TXT, CSV, MD, DOCX and XLSX (up to 8 sheets) are read locally. PDFs up to 2 MB are sent to Cloudflare when you press Read file. Scans and legacy DOC are not yet supported.","kk":"TXT, CSV, MD, DOCX және XLSX (8 параққа дейін) жергілікті оқылады. 2 МБ дейінгі PDF «Файлды оқу» түймесін басқанда Cloudflare қызметіне жіберіледі. Сканерлер мен ескі DOC әзірше қолжетімсіз."};
+  dictionary["XLSX: максимум 8 листов. Разделите книгу."]={"en":"XLSX: maximum 8 sheets. Split the workbook.","kk":"XLSX: ең көбі 8 парақ. Кітапты бөліңіз."};
+  dictionary["Формат исходной таблицы"]={"en":"Source table format","kk":"Бастапқы кесте пішімі"};
+  dictionary["Табуляция (обычный текст)"]={"en":"Tabs (plain text)","kk":"Табуляция (жай мәтін)"};
+  dictionary["TSV с кавычками"]={"en":"Quoted TSV","kk":"Тырнақшалы TSV"};
+  dictionary["CSV с запятыми"]={"en":"Comma-separated CSV","kk":"Үтірмен бөлінген CSV"};
+  dictionary["Некорректные кавычки в таблице."]={"en":"Invalid quotation marks in the table.","kk":"Кестедегі тырнақшалар жарамсыз."};
+  dictionary["Прослушать аудио"]={"en":"Listen to audio","kk":"Аудионы тыңдау"};
   dictionary["Прочитать файл"]={"en":"Read file","kk":"Файлды оқу"};
   dictionary["Вставить в сообщение"]={"en":"Insert into message","kk":"Хабарға енгізу"};
   dictionary["Текст документа"]={"en":"Document text","kk":"Құжат мәтіні"};

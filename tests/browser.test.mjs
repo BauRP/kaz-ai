@@ -3979,6 +3979,13 @@ test("Word export creates a real DOCX that the local file tool can read back; Ex
     await page.locator("#officeFormat").selectOption("CSV");
     const [csv]=await Promise.all([page.waitForEvent("download"),page.locator("#officeDownload").click()]);
     assert.equal(readFileSync(await csv.path(),"utf8"),"\"First\",\"'=1+1\"\r\n\"Second\",\"123\"");
+    await page.locator("#officeTableMode").selectOption("csv");
+    await page.locator("#officeText").fill('Name,Note\n"A,B","line 1\nline 2"');
+    const [quoted]=await Promise.all([page.waitForEvent("download"),page.locator("#officeDownload").click()]);
+    assert.equal(readFileSync(await quoted.path(),"utf8"),'"Name","Note"\r\n"A,B","line 1\nline 2"');
+    await page.locator("#officeText").fill('"unfinished');
+    await page.locator("#officeDownload").click();
+    assert.match(await page.locator("#officeExport [role=status]").textContent(),/кавычки/);
     await page.locator("#modalOverlay .modal-ok").click();
     await page.locator('[data-feature="tool-27"]').click();
     await page.locator("#mediaTool input[type=file]").setInputFiles({name:"test.xlsx",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",buffer:excelBytes});
@@ -4187,6 +4194,8 @@ test("dictation records, releases microphone, transcribes only explicitly and pr
     await page.locator("#mediaRecord").click();await page.locator("#mediaElapsed").waitFor({state:"visible"});
     await page.locator("#mediaTool").getByRole("button",{name:"Остановить запись",exact:true}).click();
     await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+    assert.equal(await page.locator("#mediaAudioPreview").isVisible(),true);
+    assert.match(await page.locator("#mediaAudioPreview").getAttribute("src"),/^blob:/);
     assert.equal(requests,0);assert.equal(await page.evaluate(()=>window.voiceFixture.stops),1);
     await page.locator("#mediaRun").click();await page.locator("#mediaInsert").waitFor({state:"visible"});
     assert.equal(requests,1);assert.equal(await page.locator("#messageInput").inputValue(),"Original");
@@ -4397,5 +4406,32 @@ test("cancel local document reading and PDF export while underlying browser oper
     await page.locator("#officeFormat").selectOption("TXT");
     const [download]=await Promise.all([page.waitForEvent("download"),page.locator("#officeDownload").click()]);
     assert.equal(readFileSync(await download.path(),"utf8"),"Document");
+  });
+});
+
+
+test("photo preparation cancellation releases controls before a pending decoder finishes",async()=>{
+  await withDesignPreview(async page=>{
+    await page.locator("#attachToggle").click();await page.locator('#attachMenu [data-feature="photo"]').click();
+    await page.evaluate(()=>{HTMLImageElement.prototype.decode=function(){window.photoDecodePending=true;return new Promise(()=>{})}});
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"test.png",mimeType:"image/png",buffer:readFileSync(resolve("public/favicon.png"))});
+    await page.waitForFunction(()=>window.photoDecodePending);
+    await page.locator("#mediaTool").getByRole("button",{name:"Отменить запрос",exact:true}).click();
+    await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+    assert.equal(await page.locator("#mediaPhotoPreview").isVisible(),false);
+    assert.equal(await page.locator("#mediaTool [role=status]").textContent(),"Запрос отменён.");
+    await page.locator("#mediaClearFile").click();
+    assert.equal(await page.locator("#mediaTool input[type=file]").inputValue(),"");
+  });
+});
+test("local audio preview is removed with selected file and is never autoplayed",async()=>{
+  await withDesignPreview(async page=>{
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-35"]').click();
+    const player=page.locator("#mediaAudioPreview");
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"sample.wav",mimeType:"audio/wav",buffer:Buffer.from("sample")});
+    assert.equal(await player.isVisible(),true);
+    assert.equal(await player.evaluate(el=>el.paused&&!el.autoplay),true);
+    const url=await player.getAttribute("src");assert.match(url,/^blob:/);
+    await page.locator("#mediaClearFile").click();assert.equal(await player.isVisible(),false);assert.equal(await player.getAttribute("src"),null);
   });
 });

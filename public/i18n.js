@@ -5639,6 +5639,14 @@
   dictionary["CSV с запятыми"]={"en":"Comma-separated CSV","kk":"Үтірмен бөлінген CSV"};
   dictionary["Некорректные кавычки в таблице."]={"en":"Invalid quotation marks in the table.","kk":"Кестедегі тырнақшалар жарамсыз."};
   dictionary["Прослушать аудио"]={"en":"Listen to audio","kk":"Аудионы тыңдау"};
+  dictionary["Выберите видео до 25 МБ и 120 секунд. Шесть кадров извлекаются локально и отправляются Gemma 4 только по подтверждению. Звук можно распознать отдельно через Whisper для видео до 8 МБ и 60 секунд; события между кадрами не анализируются."]={"en":"Choose a video up to 25 MB and 120 seconds. Six frames are extracted locally and sent to Gemma 4 only after confirmation. Audio can be transcribed separately with Whisper for videos up to 8 MB and 60 seconds; events between frames are not analyzed.","kk":"25 МБ және 120 секундқа дейінгі бейнені таңдаңыз. Алты кадр жергілікті алынып, растаудан кейін ғана Gemma 4 жүйесіне жіберіледі. 8 МБ және 60 секундқа дейінгі бейненің дыбысын Whisper арқылы бөлек тануға болады."};
+  dictionary["Имя файла без расширения"]={"en":"Filename without extension","kk":"Кеңейтімсіз файл атауы"};
+  dictionary["Введите допустимое имя файла до 100 символов без расширения."]={"en":"Enter a valid filename up to 100 characters without an extension.","kk":"Кеңейтімсіз 100 таңбаға дейін жарамды файл атауын енгізіңіз."};
+  dictionary["Скачать аудио"]={"en":"Download audio","kk":"Аудионы жүктеу"};
+  dictionary["Формат аудио для скачивания не определён."]={"en":"Audio download format could not be identified.","kk":"Жүктелетін аудио пішімі анықталмады."};
+  dictionary["Распознать звук видео"]={"en":"Transcribe video audio","kk":"Бейне дыбысын мәтінге айналдыру"};
+  dictionary["Расшифровка звука видео"]={"en":"Video audio transcript","kk":"Бейне дыбысының мәтіні"};
+  dictionary["Расшифровка звука видео получена."]={"en":"Video audio transcript received.","kk":"Бейне дыбысының мәтіні алынды."};
   dictionary["Прочитать файл"]={"en":"Read file","kk":"Файлды оқу"};
   dictionary["Вставить в сообщение"]={"en":"Insert into message","kk":"Хабарға енгізу"};
   dictionary["Текст документа"]={"en":"Document text","kk":"Құжат мәтіні"};

@@ -4336,7 +4336,7 @@ test("video analysis sends only explicitly approved sampled frames to photo adap
   await withDesignPreview(async page=>{
     const html=readFileSync(resolve("public/preview.html"),"utf8");const calls=[];
     await page.route("https://kaz-ai.test/**",async route=>{
-      if(new URL(route.request().url()).pathname==="/api/media"){calls.push(route.request().postDataJSON());return route.fulfill({json:{kind:"photo",text:"Sampled frame result"}})}
+      if(new URL(route.request().url()).pathname==="/api/media"){const body=route.request().postDataJSON();calls.push(body);return route.fulfill({json:body.kind==="audio"?{kind:"audio",text:"Video transcript"}:{kind:"photo",text:"Sampled frame result"}})}
       return route.fulfill({contentType:"text/html",body:html});
     });
     await page.goto("https://kaz-ai.test/");
@@ -4366,6 +4366,13 @@ test("video analysis sends only explicitly approved sampled frames to photo adap
     assert.equal(calls.length,1);assert.equal(calls[0].kind,"photo");assert.match(calls[0].prompt,/1\.00 s, 3\.00 s, 5\.00 s, 7\.00 s, 9\.00 s, 11\.00 s/);
     assert.equal(Buffer.from(calls[0].data,"base64").readUInt16BE(0),0xffd8);
     assert.equal(await page.locator("#mediaResult").inputValue(),"Sampled frame result");
+    await page.evaluate(()=>{
+      window.AudioContext=class{decodeAudioData(){return Promise.resolve({duration:.1})}close(){return Promise.resolve()}};
+      window.OfflineAudioContext=class{constructor(c,n){this.n=n;this.destination={}}createBufferSource(){return {connect(){},start(){}}}startRendering(){return Promise.resolve({getChannelData:()=>new Float32Array(this.n)})}};
+    });
+    await page.locator("#videoAudioRun").click();await page.waitForFunction(()=>document.querySelector("#mediaResult").value==="Video transcript");
+    assert.equal(calls.length,2);assert.equal(calls[1].kind,"audio");assert.deepEqual(Object.keys(calls[1]).sort(),["data","kind"]);
+    assert.equal(Buffer.from(calls[1].data,"base64").subarray(0,4).toString(),"RIFF");
   });
 });
 test("side editor exports its edited content without overwriting its draft",async()=>{
@@ -4404,8 +4411,13 @@ test("cancel local document reading and PDF export while underlying browser oper
     assert.equal(await page.locator("#officeText").inputValue(),"Document");
     assert.equal(await page.locator("#officeExport [role=status]").textContent(),"Запрос отменён.");
     await page.locator("#officeFormat").selectOption("TXT");
+    await page.locator("#officeFilename").fill("CON");
+    await page.locator("#officeDownload").click();
+    assert.match(await page.locator("#officeExport [role=status]").textContent(),/имя файла/);
+    await page.locator("#officeFilename").fill("Отчёт Қазақстан");
     const [download]=await Promise.all([page.waitForEvent("download"),page.locator("#officeDownload").click()]);
-    assert.equal(readFileSync(await download.path(),"utf8"),"Document");
+    assert.equal(download.suggestedFilename(),"Отчёт Қазақстан.txt");
+    assert.equal(readFileSync(await download.path(),"utf8"),"\uFEFFDocument");
   });
 });
 
@@ -4432,6 +4444,40 @@ test("local audio preview is removed with selected file and is never autoplayed"
     assert.equal(await player.isVisible(),true);
     assert.equal(await player.evaluate(el=>el.paused&&!el.autoplay),true);
     const url=await player.getAttribute("src");assert.match(url,/^blob:/);
+    const [download]=await Promise.all([page.waitForEvent("download"),page.locator("#mediaAudioSave").click()]);
+    assert.equal(download.suggestedFilename(),"Kaz-AI-audio.wav");assert.deepEqual(readFileSync(await download.path()),Buffer.from("sample"));
     await page.locator("#mediaClearFile").click();assert.equal(await player.isVisible(),false);assert.equal(await player.getAttribute("src"),null);
+  });
+});
+
+
+test("local XLSX reads multiple sheets and shared strings without evaluating cached formulas",async()=>{
+  // Small genuine stored ZIP archive, with CRC and central directory.
+  function archive(entries){
+    const local=[],central=[];let offset=0;
+    for(const [name,xml] of entries){
+      const n=Buffer.from(name),b=Buffer.from(xml);let crc=0xffffffff;
+      for(const byte of b){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}crc=(crc^0xffffffff)>>>0;
+      const l=Buffer.alloc(30),c=Buffer.alloc(46);
+      l.writeUInt32LE(0x04034b50);l.writeUInt16LE(20,4);l.writeUInt16LE(0x800,6);l.writeUInt32LE(crc,14);l.writeUInt32LE(b.length,18);l.writeUInt32LE(b.length,22);l.writeUInt16LE(n.length,26);
+      c.writeUInt32LE(0x02014b50);c.writeUInt16LE(20,4);c.writeUInt16LE(20,6);c.writeUInt16LE(0x800,8);c.writeUInt32LE(crc,16);c.writeUInt32LE(b.length,20);c.writeUInt32LE(b.length,24);c.writeUInt16LE(n.length,28);c.writeUInt32LE(offset,42);
+      local.push(l,n,b);central.push(c,n);offset+=l.length+n.length+b.length;
+    }
+    const end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(entries.length,8);end.writeUInt16LE(entries.length,10);end.writeUInt32LE(central.reduce((n,b)=>n+b.length,0),12);end.writeUInt32LE(offset,16);
+    return Buffer.concat([...local,...central,end]);
+  }
+  const ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main",r="http://schemas.openxmlformats.org/officeDocument/2006/relationships",p="http://schemas.openxmlformats.org/package/2006/relationships";
+  const bytes=archive([
+    ["xl/workbook.xml",'<workbook xmlns="'+ns+'" xmlns:r="'+r+'"><sheets><sheet name="First" sheetId="1" r:id="rId1"/><sheet name="Second" sheetId="2" r:id="rId2"/></sheets></workbook>'],
+    ["xl/_rels/workbook.xml.rels",'<Relationships xmlns="'+p+'"><Relationship Id="rId1" Type="'+r+'/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="'+r+'/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="'+r+'/sharedStrings" Target="sharedStrings.xml"/></Relationships>'],
+    ["xl/sharedStrings.xml",'<sst xmlns="'+ns+'"><si><t>Қазақстан</t></si></sst>'],
+    ["xl/worksheets/sheet1.xml",'<worksheet xmlns="'+ns+'"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1"><f>1+1</f><v>2</v></c></row></sheetData></worksheet>'],
+    ["xl/worksheets/sheet2.xml",'<worksheet xmlns="'+ns+'"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Another</t></is></c></row></sheetData></worksheet>']
+  ]);
+  await withDesignPreview(async page=>{
+    await page.locator("#attachToggle").click();await page.locator('#attachMenu [data-feature="file"]').click();
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"book.xlsx",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",buffer:bytes});
+    await page.locator("#mediaRun").click();await page.locator("#mediaInsert").waitFor({state:"visible"});
+    assert.equal(await page.locator("#mediaResult").inputValue(),"[First]\nҚазақстан\t\t2\n\n[Second]\nAnother");
   });
 });

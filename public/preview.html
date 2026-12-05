@@ -5866,6 +5866,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     input.value=typeof sourceText==="string"?sourceText:([...(selected()?.messages||[])].reverse().find(m=>m.role==="assistant"&&!m.localGreeting)?.content||"");
     const formats=make("select","media-field");formats.id="officeFormat";formats.setAttribute("aria-label","Формат файла");
     for(const name of ["TXT","DOCX","XLSX","CSV","PDF"]){const opt=make("option","",name);opt.value=name;formats.append(opt)}
+    const filename=make("input","media-field");filename.type="text";filename.id="officeFilename";filename.value="Kaz-AI";filename.dir="auto";filename.setAttribute("aria-label","Имя файла без расширения");filename.placeholder="Имя файла без расширения";
     const tableMode=make("select","media-field");tableMode.id="officeTableMode";tableMode.setAttribute("aria-label","Формат исходной таблицы");
     for(const [value,label] of [["plain","Табуляция (обычный текст)"],["tsv","TSV с кавычками"],["csv","CSV с запятыми"]]){const opt=make("option","",label);opt.value=value;tableMode.append(opt)}
     const updateTableMode=()=>{tableMode.hidden=!["XLSX","CSV"].includes(formats.value)};
@@ -5873,22 +5874,24 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const action=make("button","session-button","Скачать");action.type="button";action.id="officeDownload";
     const status=make("p","media-status");status.setAttribute("role","status");
     const cancel=make("button","session-button","Отменить запрос");cancel.id="officeCancel";cancel.type="button";cancel.hidden=true;
-    panel.append(input,formats,tableMode,action,cancel,status);modal.insertBefore(panel,modal.querySelector(".modal-ok"));
+    panel.append(input,filename,formats,tableMode,action,cancel,status);modal.insertBefore(panel,modal.querySelector(".modal-ok"));
     let alive=true,exportController=null;
     cancel.addEventListener("click",()=>exportController?.abort());
     mediaCleanup=()=>{alive=false;exportController?.abort();input.value="";panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
     action.addEventListener("click",async()=>{
       if(!alive||exportController)return;
       const value=input.value;if(!value.trim()||value.length>100000){status.textContent="Требуется непустой текст до 100000 символов.";return}
-      const controller=new AbortController();exportController=controller;action.disabled=true;input.disabled=true;formats.disabled=true;tableMode.disabled=true;cancel.hidden=false;status.textContent="Обработка...";
+      const name=filename.value.trim();
+      if(!name||name.length>100||/[<>:"/\\|?*\u0000-\u001f\u007f]/u.test(name)||/[. ]$/.test(name)||/^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)/i.test(name)||name==="."||name===".."){status.textContent="Введите допустимое имя файла до 100 символов без расширения.";return}
+      const controller=new AbortController();exportController=controller;action.disabled=true;input.disabled=true;filename.disabled=true;formats.disabled=true;tableMode.disabled=true;cancel.hidden=false;status.textContent="Обработка...";
       try{
         const format=formats.value;
         const body=format==="PDF"?await makeLocalPDF(value,controller.signal):format==="DOCX"?makeWord(value):format==="XLSX"?makeExcel(sheetRows(value,tableMode.value)):format==="CSV"?makeCSV(sheetRows(value,tableMode.value)):value;
         if(!alive||controller.signal.aborted)return;
         const mime=format==="PDF"?"application/pdf":format==="DOCX"?officeMime+"wordprocessingml.document":format==="XLSX"?officeMime+"spreadsheetml.sheet":format==="CSV"?"text/csv;charset=utf-8":"text/plain;charset=utf-8";
-        status.textContent=download("Kaz-AI."+format.toLowerCase(),body,mime)?"Файл подготовлен.":"Не удалось подготовить файл.";
+        status.textContent=download(name+"."+format.toLowerCase(),body,mime)?"Файл подготовлен.":"Не удалось подготовить файл.";
       }catch(error){if(alive)status.textContent=controller.signal.aborted?"Запрос отменён.":error?.message||"Не удалось подготовить файл."}
-      finally{if(alive){exportController=null;action.disabled=false;input.disabled=false;formats.disabled=false;tableMode.disabled=false;cancel.hidden=true}}
+      finally{if(alive){exportController=null;action.disabled=false;input.disabled=false;filename.disabled=false;formats.disabled=false;tableMode.disabled=false;cancel.hidden=true}}
     });
   }
   function openSpeechTool(sourceText){
@@ -6198,7 +6201,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       image:"Опишите изображение. После подтверждения запрос будет отправлен FLUX.",
       audio:"Выберите или запишите аудио до 60 секунд. После подтверждения запись будет отправлена Whisper.",
       mic:"Запишите до 60 секунд. После распознавания проверьте текст и вставьте его в сообщение вручную.",
-      video:"Выберите видео до 25 МБ и 120 секунд. Шесть кадров извлекаются локально. Только после подтверждения они отправляются Gemma 4; звук и промежуточные события не анализируются.",
+      video:"Выберите видео до 25 МБ и 120 секунд. Шесть кадров извлекаются локально и отправляются Gemma 4 только по подтверждению. Звук можно распознать отдельно через Whisper для видео до 8 МБ и 60 секунд; события между кадрами не анализируются.",
       voice:"Разговор по очереди: запишите речь, распознайте её через Whisper, проверьте текст и отправьте GPT-OSS. Ответ озвучивается локальным голосом. История разговора удаляется при закрытии."
     };
     if((local||dictation)&&!["chat","welcome"].includes(state.screen))showScreen(selected()?"chat":"welcome");
@@ -6211,6 +6214,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const input=make("input","media-field");input.type="file";input.accept=local?".txt,.csv,.md,.docx,.xlsx,.pdf":audio?"audio/*":videoMode?"video/mp4,video/webm,video/quicktime":"image/jpeg,image/png";input.setAttribute("aria-label",titles[kind]);
     const ctrl=(label,id)=>{const b=make("button","session-button",label);b.type="button";if(id)b.id=id;return b};
     const run=ctrl(local?"Прочитать файл":audio?"Распознать":"Отправить","mediaRun"),cancel=ctrl("Отменить запрос"),record=ctrl("Начать запись","mediaRecord"),stop=ctrl("Остановить запись"),insert=ctrl("Вставить в сообщение","mediaInsert"),save=ctrl("Скачать","mediaDownload");
+    const videoAudio=ctrl("Распознать звук видео","videoAudioRun");videoAudio.hidden=!videoMode;videoAudio.disabled=true;
     const output=make("textarea","media-field");output.id="mediaResult";output.rows=5;output.dir="auto";output.setAttribute("aria-label","Результат");
     const picture=make("img","media-picture");picture.alt="Результат";
     const photoPreview=make("img","media-picture");photoPreview.id="mediaPhotoPreview";photoPreview.alt="Прикреплённая фотография";photoPreview.hidden=true;let previewToken=0,photoData=null,videoPreparation=null;
@@ -6221,14 +6225,29 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const refreshSelection=()=>{insertSelection.hidden=output.hidden||voiceMode;insertSelection.disabled=busy||!selectedText(output).trim()};
     for(const event of ["select","keyup","pointerup","input"])output.addEventListener(event,refreshSelection);
     const elapsed=make("p","media-status");elapsed.id="mediaElapsed";elapsed.hidden=true;
+    const audioSave=ctrl("Скачать аудио","mediaAudioSave");audioSave.hidden=true;
     const audioPreview=make("audio","media-field");audioPreview.id="mediaAudioPreview";audioPreview.controls=true;audioPreview.preload="metadata";audioPreview.hidden=true;audioPreview.setAttribute("aria-label","Прослушать аудио");
     let audioURL=null;
-    const clearAudioPreview=()=>{if(!audioURL)return;audioPreview.pause();audioPreview.removeAttribute("src");audioPreview.load();URL.revokeObjectURL(audioURL);audioURL=null;audioPreview.hidden=true};
-    const showAudioPreview=file=>{clearAudioPreview();if(!audio||!file?.size||file.size>8*1024*1024)return;try{audioURL=URL.createObjectURL(file);audioPreview.src=audioURL;audioPreview.hidden=false}catch{clearAudioPreview()}};
+    const clearAudioPreview=()=>{if(!audioURL)return;audioPreview.pause();audioPreview.removeAttribute("src");audioPreview.load();URL.revokeObjectURL(audioURL);audioURL=null;audioPreview.hidden=true;audioSave.hidden=true};
+    const showAudioPreview=file=>{clearAudioPreview();if(!audio||!file?.size||file.size>8*1024*1024)return;try{audioURL=URL.createObjectURL(file);audioPreview.src=audioURL;audioPreview.hidden=false;audioSave.hidden=false}catch{clearAudioPreview()}};
+    audioSave.addEventListener("click",()=>{
+      if(!alive||busy||audioSave.hidden||!audioURL)return;
+      const file=recorded||input.files?.[0];if(!file||!file.size||file.size>8*1024*1024)return;
+      const type=file.type.split(";")[0].toLowerCase();
+      const extensions={"audio/wav":"wav","audio/x-wav":"wav","audio/wave":"wav","audio/webm":"webm","audio/ogg":"ogg","audio/mp4":"m4a","audio/mpeg":"mp3","audio/aac":"aac","audio/flac":"flac","audio/x-m4a":"m4a"};
+      const ext=extensions[type]||(typeof file.name==="string"?(/\.(wav|webm|ogg|m4a|mp3|aac|flac|opus|aiff|aif)$/i.exec(file.name)?.[1]?.toLowerCase()):null);
+      if(!ext){report("Формат аудио для скачивания не определён.");return}
+      report(download("Kaz-AI-audio."+ext,file,type||"application/octet-stream")?"Файл подготовлен.":"Не удалось подготовить файл.");
+    });
     const voiceSelect=make("select","media-field");voiceSelect.id="voiceSelect";voiceSelect.setAttribute("aria-label",uiText("Голос"));
     const voiceSend=ctrl("Отправить реплику","voiceSend"),voiceStop=ctrl("Остановить озвучивание","voiceStop"),voiceReplay=ctrl("Повторить озвучивание","voiceReplay");
     voiceSend.disabled=true;voiceStop.disabled=true;voiceReplay.disabled=true;
-    output.addEventListener("input",()=>{if(voiceMode&&!busy&&!output.hidden)voiceSend.disabled=!output.value.trim()});
+    output.addEventListener("input",()=>{
+      if(busy||output.hidden)return;
+      if(voiceMode){voiceSend.disabled=!output.value.trim();return}
+      const usable=Boolean(output.value.trim());
+      insert.hidden=!usable;editResult.hidden=!usable;exportResult.hidden=!usable;
+    });
     const voiceHistory=make("div","voice-history");voiceHistory.id="voiceHistory";voiceHistory.setAttribute("role","log");voiceHistory.setAttribute("aria-live","polite");
     const synth=voiceMode?window.speechSynthesis:null,speechQueue=createLocalSpeech(synth);let voices=[],turns=[],lastSpoken="",recordStarted=0,tick=null;
     const refreshVoices=()=>{if(alive&&voiceMode){voices=localVoiceOptions(voiceSelect,synth);voiceReplay.disabled=busy||!lastSpoken||!voices.length||speechQueue.active}};
@@ -6244,8 +6263,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     if(kind!=="image"&&!dictation)panel.append(input,clearFile);
     if(kind==="photo"||videoMode)panel.append(photoPreview);
     if(voiceMode)panel.append(voiceHistory,voiceSelect);
-    if(audio)panel.append(record,stop,discard,elapsed,audioPreview);
-    panel.append(run,cancel,status,output,insert,insertSelection,picture,save,keep,editResult,exportResult);
+    if(audio)panel.append(record,stop,discard,elapsed,audioPreview,audioSave);
+    panel.append(run);if(videoMode)panel.append(videoAudio);panel.append(cancel,status,output,insert,insertSelection,picture,save,keep,editResult,exportResult);
     if(voiceMode){panel.append(voiceSend,voiceStop,voiceReplay);synth?.addEventListener?.("voiceschanged",refreshVoices);refreshVoices()}
     modal.insertBefore(panel,modal.querySelector(".modal-ok"));
     record.addEventListener("click",async()=>{
@@ -6281,7 +6300,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(kind!=="photo"&&!videoMode)return;
       videoPreparation?.abort();videoPreparation=null;
       const generation=++previewToken;photoData=null;photoPreview.hidden=true;photoPreview.removeAttribute("src");
-      const file=input.files?.[0];if(!file){run.disabled=false;cancel.hidden=true;return}
+      const file=input.files?.[0];videoAudio.disabled=true;
+      if(!file){run.disabled=false;cancel.hidden=true;return}
       run.disabled=true;
       try{
         const prep=new AbortController();videoPreparation=prep;cancel.hidden=false;
@@ -6300,17 +6320,18 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         if(!probe.naturalWidth||!probe.naturalHeight||probe.naturalWidth>4096||probe.naturalHeight>4096)throw Error("Максимальный размер фотографии: 4096 × 4096.");
         photoData={file,data:encoded};photoPreview.src=source;photoPreview.hidden=false;
       }catch(error){if(alive&&generation===previewToken){report(error?.name==="AbortError"?"Запрос отменён.":error?.message||"Не удалось открыть изображение.");photoData=null}}
-      finally{if(alive&&generation===previewToken){videoPreparation=null;run.disabled=false;cancel.hidden=true}}
+      finally{if(alive&&generation===previewToken){videoPreparation=null;run.disabled=false;videoAudio.disabled=!videoMode||!photoData||file.size>8*1024*1024;cancel.hidden=true}}
     });
     cancel.addEventListener("click",()=>{controller?.abort();videoPreparation?.abort();report("Запрос отменён.")});
-    run.addEventListener("click",async()=>{
-      if(!alive||busy||recording?.state==="recording")return;
+    const runMedia=async(audioFromVideo=false)=>{
+      if(!alive||busy||videoPreparation||recording?.state==="recording")return;
+      if(audioFromVideo&&(!videoMode||videoAudio.disabled))return;
       const file=recorded||input.files?.[0],question=prompt.value.trim();
       const pdf=local&&/\.pdf$/i.test(file?.name||"");
       if((!local||pdf)&&!allowRemote()){report("В автономном предпросмотре ИИ недоступен.");return}
       if(kind!=="image"&&!file){report("Сначала выберите файл или запишите аудио.");return}
-      if((kind==="photo"||kind==="image"||videoMode)&&!question){report("Введите текст запроса.");return}
-      releaseSpeech();if(audioURL)audioPreview.pause();busy=true;run.disabled=true;record.disabled=true;input.disabled=true;prompt.disabled=true;discard.disabled=true;clearFile.disabled=true;reset();
+      if(!audioFromVideo&&(kind==="photo"||kind==="image"||videoMode)&&!question){report("Введите текст запроса.");return}
+      releaseSpeech();if(audioURL)audioPreview.pause();busy=true;run.disabled=true;videoAudio.disabled=true;record.disabled=true;input.disabled=true;prompt.disabled=true;discard.disabled=true;clearFile.disabled=true;reset();
       const attempt=new AbortController();controller=attempt;cancel.hidden=false;report("Обработка...");
       try{
         if(local&&!pdf){
@@ -6331,7 +6352,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           if(bytes.length<5||String.fromCharCode(...bytes.subarray(0,5))!=="%PDF-")throw Error("Некорректный PDF-файл.");
           body={kind:"pdf",data:mediaEncode(bytes)};
         }else if(kind==="image")body={kind,prompt:question};
-        else if(audio)body={kind:"audio",data:await mediaAudio(file,attempt.signal)};
+        else if(audio||audioFromVideo)body={kind:"audio",data:await mediaAudio(file,attempt.signal)};
         else if(videoMode){
           if(!photoData||photoData.file!==file)throw Error("Сначала подготовьте кадры видео.");
           body={kind:"photo",prompt:"Analyze only the six timestamped sampled frames of this video, not its audio or unsampled events. Clearly state uncertainty; do not invent motion or speech. Frame timestamps: "+photoData.times.join(", ")+". Answer the user in their language. Question: "+question,data:photoData.data};
@@ -6358,12 +6379,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           output.value=result.text;output.hidden=false;insert.hidden=voiceMode||!result.text.trim();
           if(voiceMode)voiceSend.disabled=!result.text.trim();
           if(!voiceMode&&result.text.trim()){editResult.hidden=false;exportResult.hidden=false}
-          if(!dictation&&result.text.trim()){resultEntry={label:titles[kind],prompt:local?file.name.slice(0,255):question,text:result.text};keep.hidden=false}
-          report(pdf?"Файл прочитан. Проверьте текст перед вставкой.":videoMode?"Анализ выборочных кадров получен.":result.text.trim()?"Результат получен.":"Речь не распознана.");
+          if(!dictation&&result.text.trim()){resultEntry={label:audioFromVideo?"Расшифровка звука видео":titles[kind],prompt:local||audioFromVideo?file.name.slice(0,255):question,text:result.text};keep.hidden=false}
+          report(pdf?"Файл прочитан. Проверьте текст перед вставкой.":audioFromVideo?(result.text.trim()?"Расшифровка звука видео получена.":"Речь не распознана."):videoMode?"Анализ выборочных кадров получен.":result.text.trim()?"Результат получен.":"Речь не распознана.");
         }
       }catch(error){if(alive)report(attempt.signal.aborted?"Запрос отменён.":error?.message||"Запрос не выполнен.")}
-      finally{if(alive){busy=false;controller=null;run.disabled=false;record.disabled=false;input.disabled=false;prompt.disabled=false;discard.disabled=false;clearFile.disabled=false;cancel.hidden=true;refreshSelection()}}
-    });
+      finally{if(alive){busy=false;controller=null;run.disabled=false;videoAudio.disabled=!videoMode||!photoData||file?.size>8*1024*1024;record.disabled=false;input.disabled=false;prompt.disabled=false;discard.disabled=false;clearFile.disabled=false;cancel.hidden=true;refreshSelection()}}
+    };
+    run.addEventListener("click",()=>runMedia());
+    videoAudio.addEventListener("click",()=>runMedia(true));
 
     // Explicit turn-taking: microphone is closed before recognition; the
     // transcript is editable and never sent to GPT-OSS without another click.
@@ -12262,6 +12285,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   dictionary["CSV с запятыми"]={"en":"Comma-separated CSV","kk":"Үтірмен бөлінген CSV"};
   dictionary["Некорректные кавычки в таблице."]={"en":"Invalid quotation marks in the table.","kk":"Кестедегі тырнақшалар жарамсыз."};
   dictionary["Прослушать аудио"]={"en":"Listen to audio","kk":"Аудионы тыңдау"};
+  dictionary["Выберите видео до 25 МБ и 120 секунд. Шесть кадров извлекаются локально и отправляются Gemma 4 только по подтверждению. Звук можно распознать отдельно через Whisper для видео до 8 МБ и 60 секунд; события между кадрами не анализируются."]={"en":"Choose a video up to 25 MB and 120 seconds. Six frames are extracted locally and sent to Gemma 4 only after confirmation. Audio can be transcribed separately with Whisper for videos up to 8 MB and 60 seconds; events between frames are not analyzed.","kk":"25 МБ және 120 секундқа дейінгі бейнені таңдаңыз. Алты кадр жергілікті алынып, растаудан кейін ғана Gemma 4 жүйесіне жіберіледі. 8 МБ және 60 секундқа дейінгі бейненің дыбысын Whisper арқылы бөлек тануға болады."};
+  dictionary["Имя файла без расширения"]={"en":"Filename without extension","kk":"Кеңейтімсіз файл атауы"};
+  dictionary["Введите допустимое имя файла до 100 символов без расширения."]={"en":"Enter a valid filename up to 100 characters without an extension.","kk":"Кеңейтімсіз 100 таңбаға дейін жарамды файл атауын енгізіңіз."};
+  dictionary["Скачать аудио"]={"en":"Download audio","kk":"Аудионы жүктеу"};
+  dictionary["Формат аудио для скачивания не определён."]={"en":"Audio download format could not be identified.","kk":"Жүктелетін аудио пішімі анықталмады."};
+  dictionary["Распознать звук видео"]={"en":"Transcribe video audio","kk":"Бейне дыбысын мәтінге айналдыру"};
+  dictionary["Расшифровка звука видео"]={"en":"Video audio transcript","kk":"Бейне дыбысының мәтіні"};
+  dictionary["Расшифровка звука видео получена."]={"en":"Video audio transcript received.","kk":"Бейне дыбысының мәтіні алынды."};
   dictionary["Прочитать файл"]={"en":"Read file","kk":"Файлды оқу"};
   dictionary["Вставить в сообщение"]={"en":"Insert into message","kk":"Хабарға енгізу"};
   dictionary["Текст документа"]={"en":"Document text","kk":"Құжат мәтіні"};

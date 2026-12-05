@@ -4275,11 +4275,16 @@ test("voice conversation uses explicit Whisper and GPT-OSS turns, local speech a
     await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-34"]').click();
     for(let i=1;i<=2;i++){
       await page.locator("#mediaRecord").click();await page.locator("#mediaElapsed").waitFor({state:"visible"});
-      await page.locator("#mediaTool").getByRole("button",{name:"Остановить запись",exact:true}).click();
-      await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
-      assert.equal(mediaCalls,i-1);await page.locator("#mediaRun").click();
+      assert.equal(await page.locator("#voiceReplay").isDisabled(),true);
+      if(i===1){
+        await page.locator("#mediaTool").getByRole("button",{name:"Остановить запись",exact:true}).click();
+        await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+        assert.equal(mediaCalls,i-1);await page.locator("#mediaRun").click();
+      }else{
+        await page.locator("#mediaStopRecognize").click();
+      }
       await page.waitForFunction(()=>!document.querySelector("#voiceSend").disabled);
-      assert.equal(chats.length,i-1);
+      assert.equal(chats.length,i-1);assert.equal(mediaCalls,i);
       await page.locator("#voiceSend").click();
       await page.waitForFunction(count=>document.querySelectorAll("#voiceHistory .voice-turn").length===count,2*i);
       await page.waitForFunction(count=>window.voiceFixture.spoken.length===count,i);
@@ -4381,8 +4386,8 @@ test("video analysis sends only explicitly approved sampled frames to photo adap
     assert.equal(Buffer.from(calls[0].data,"base64").readUInt16BE(0),0xffd8);
     assert.equal(await page.locator("#mediaResult").inputValue(),"Sampled frame result");
     await page.evaluate(()=>{
-      window.AudioContext=class{decodeAudioData(){return Promise.resolve({duration:.1})}close(){return Promise.resolve()}};
-      window.OfflineAudioContext=class{constructor(c,n){this.n=n;this.destination={}}createBufferSource(){return {connect(){},start(){}}}startRendering(){return Promise.resolve({getChannelData:()=>new Float32Array(this.n)})}};
+      window.AudioContext=class{decodeAudioData(){return Promise.resolve({duration:12})}close(){return Promise.resolve()}};
+      window.OfflineAudioContext=class{constructor(c,n){this.n=n;this.destination={}}createBufferSource(){return {connect(){},start(when,offset,duration){window.audioClip={when,offset,duration}}}}startRendering(){return Promise.resolve({getChannelData:()=>new Float32Array(this.n)})}};
     });
     await page.locator("#videoAudioRun").click();await page.waitForFunction(()=>document.querySelector("#mediaResult").value==="Video transcript");
     assert.equal(calls.length,2);assert.equal(calls[1].kind,"audio");assert.deepEqual(Object.keys(calls[1]).sort(),["data","kind"]);
@@ -4398,6 +4403,16 @@ test("video analysis sends only explicitly approved sampled frames to photo adap
     assert.equal(calls.length,2);assert.equal(await page.locator("#videoCombine").isVisible(),false);
     await page.locator("#mediaRun").click();await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
     assert.equal(calls.length,3);assert.match(calls[2].prompt,/2\.50 s, 3\.50 s, 4\.50 s, 5\.50 s, 6\.50 s, 7\.50 s/);
+    assert.equal(await page.locator("#videoCombine").isVisible(),false);
+    await page.locator("#videoAudioRun").click();await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+    assert.equal(calls.length,4);assert.equal(calls[3].kind,"audio");
+    assert.deepEqual(await page.evaluate(()=>window.audioClip),{when:0,offset:2,duration:6});
+    assert.equal(Buffer.from(calls[3].data,"base64").readUInt32LE(40),6*16000*2);
+    assert.equal(await page.locator("#videoCombine").isVisible(),true);
+    await page.locator("#videoEnd").fill("9");
+    assert.equal(await page.locator("#videoAudioRun").isDisabled(),true);
+    assert.equal(await page.locator("#mediaRun").isDisabled(),true);
+    assert.equal(calls.length,4);
   });
 });
 test("side editor exports its edited content without overwriting its draft",async()=>{

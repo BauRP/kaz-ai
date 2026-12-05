@@ -5810,57 +5810,66 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     }
     input.value=next;input.dispatchEvent(new Event("input",{bubbles:true}));input.focus();return true;
   }
-  function openSideEditor(source){
+  function openSideEditor(source,appendText){
     const chat=selected(),privacy=Boolean($("#sessionTemporary")?.checked);
     if(!["chat","welcome"].includes(state.screen))showScreen(chat?"chat":"welcome");
-    closeSideEditor();
     let record=editorDraft(chat,privacy);
+    if(typeof appendText==="string"){
+      if(!appendText.trim())return false;
+      const prior=record?.text||"",next=prior+(prior?"\n\n":"")+appendText;
+      const others=threads.reduce((n,c)=>n+(c===chat?0:editorDrafts.get(c)?.text.length||0),0)+(chat?(welcomeEditor?.text.length||0):0);
+      if(next.length>100000){notify("Текст редактора ограничен 100000 символами.");return false}
+      if(others+next.length>500000){notify("Лимит черновиков редактора в этой вкладке.");return false}
+      record={text:next,sourceId:record?.sourceId||null,privacy};
+      editorSet(chat,record);
+    }
+    closeSideEditor();
     if(!record){
       // Large answers must not be silently truncated by the editor.
-      if(source?.content.length>100000){notify(uiText("Текст редактора ограничен 100000 символами."));return}
+      if(source?.content.length>100000){notify("Текст редактора ограничен 100000 символами.");return}
       const total=threads.reduce((n,c)=>n+(editorDrafts.get(c)?.text.length||0),0)+(chat?(welcomeEditor?.text.length||0):0);
-      if(total+(source?.content.length||0)>500000){notify(uiText("Лимит черновиков редактора в этой вкладке."));return}
+      if(total+(source?.content.length||0)>500000){notify("Лимит черновиков редактора в этой вкладке.");return}
       record={text:source?.content||"",sourceId:source?.id||null,privacy};
       editorSet(chat,record);
     }
     const panel=make("aside","chat-side-editor");panel.id="chatSideEditor";
-    panel.setAttribute("role","region");panel.setAttribute("aria-label",uiText("Редактор рядом с чатом"));
-    const header=make("div","chat-editor-header"),heading=make("h2","",uiText("Редактор рядом с чатом"));
-    const close=make("button","session-button",uiText("Закрыть"));close.type="button";close.id="chatEditorClose";
+    panel.setAttribute("role","region");panel.setAttribute("aria-label","Редактор рядом с чатом");
+    const header=make("div","chat-editor-header"),heading=make("h2","","Редактор рядом с чатом");
+    const close=make("button","session-button","Закрыть");close.type="button";close.id="chatEditorClose";
     header.append(heading,close);
     const text=make("textarea","media-field");text.id="chatEditorText";text.dir="auto";text.rows=16;text.maxLength=100000;
-    text.setAttribute("aria-label",uiText("Текст редактора"));text.value=record.text;
-    const controls=make("div","session-message-actions"),apply=make("button","session-button",uiText("Вставить в сообщение")),save=make("button","session-button",uiText("Скачать"));
+    text.setAttribute("aria-label","Текст редактора");text.value=record.text;
+    const controls=make("div","session-message-actions"),apply=make("button","session-button","Вставить в сообщение"),save=make("button","session-button","Скачать");
     apply.type=save.type="button";apply.id="chatEditorApply";save.id="chatEditorDownload";
     const status=make("p","media-status");status.id="chatEditorStatus";status.setAttribute("role","status");
-    const hint=make("p","chat-editor-hint",uiText("Черновик хранится только в этой вкладке. Исходный ответ не изменяется."));
+    const hint=make("p","chat-editor-hint","Черновик хранится только в этой вкладке. Исходный ответ не изменяется.");
     const valid=()=>editorOpen?.panel===panel&&selected()===chat&&Boolean($("#sessionTemporary")?.checked)===privacy&&["chat","welcome"].includes(state.screen);
     const sync=()=>{
       if(!valid())return false;
-      if(text.value.length>100000){text.value=record.text;status.textContent=uiText("Текст редактора ограничен 100000 символами.");return false}
+      if(text.value.length>100000){text.value=record.text;status.textContent="Текст редактора ограничен 100000 символами.";return false}
       const others=threads.reduce((n,c)=>n+(c===chat?0:editorDrafts.get(c)?.text.length||0),0)+(chat?(welcomeEditor?.text.length||0):0);
-      if(others+text.value.length>500000){text.value=record.text;status.textContent=uiText("Лимит черновиков редактора в этой вкладке.");return false}
+      if(others+text.value.length>500000){text.value=record.text;status.textContent="Лимит черновиков редактора в этой вкладке.";return false}
       record.text=text.value;return true;
     };
     text.addEventListener("input",sync);
-    apply.addEventListener("click",()=>{if(valid()&&sync()&&appendResultText(record.text))status.textContent=uiText("Текст добавлен в черновик сообщения.")});
+    apply.addEventListener("click",()=>{if(valid()&&sync()&&appendResultText(record.text))status.textContent="Текст добавлен в черновик сообщения."});
     save.addEventListener("click",()=>{if(valid()&&sync()&&record.text.trim())download("Kaz-AI-editor.txt",record.text,"text/plain;charset=utf-8")});
     close.addEventListener("click",()=>{if(valid()){sync();closeSideEditor();$("#messageInput").focus()}});
-    const exportFile=make("button","session-button",uiText("Экспорт документа"));exportFile.type="button";exportFile.id="chatEditorExport";
+    const exportFile=make("button","session-button","Экспорт документа");exportFile.type="button";exportFile.id="chatEditorExport";
     exportFile.addEventListener("click",()=>{if(valid()&&sync()&&record.text.trim())openExportTool(record.text)});
     controls.append(apply,save,exportFile);
     if(source&&record.sourceId!==source.id){
-      const load=make("button","session-button",uiText("Заменить черновик выбранным ответом"));load.type="button";load.id="chatEditorLoad";
+      const load=make("button","session-button","Заменить черновик выбранным ответом");load.type="button";load.id="chatEditorLoad";
       load.addEventListener("click",()=>{
         if(!valid()||source.content.length>100000||!chat?.messages.includes(source))return;
         const before=record.text;text.value=source.content;
-        if(sync()){record.sourceId=source.id;load.remove();status.textContent=uiText("Ответ загружен в редактор.")}else text.value=before;
+        if(sync()){record.sourceId=source.id;load.remove();status.textContent="Ответ загружен в редактор."}else text.value=before;
       });
       controls.append(load);
     }
     panel.append(header,hint,text,controls,status);$("#mainContent").append(panel);
     editorOpen={chat,panel,privacy};$("#mainContent").classList.add("editor-open");
-    text.focus();if(window.innerWidth<=900)panel.scrollIntoView({block:"start"});
+    text.focus();if(window.innerWidth<=900)panel.scrollIntoView({block:"start"});return true;
   }
 
   function renderMediaResults(chat){
@@ -5891,6 +5900,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         const use=make("button","session-button",uiText("Вставить в сообщение"));use.type="button";use.dataset.mediaUse="true";
         use.addEventListener("click",()=>{if(valid())appendResultText(entry.text)});
         controls.append(use);
+        const edit=make("button","session-button","Добавить в редактор");edit.type="button";edit.dataset.mediaEditor="true";
+        edit.addEventListener("click",()=>{if(valid())openSideEditor(undefined,entry.text)});controls.append(edit);
       }
       const remove=make("button","session-button",uiText("Удалить результат"));remove.type="button";
       remove.addEventListener("click",()=>{
@@ -6031,7 +6042,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const output=make("textarea","media-field");output.id="mediaResult";output.rows=5;output.dir="auto";output.setAttribute("aria-label","Результат");
     const picture=make("img","media-picture");picture.alt="Результат";
     const photoPreview=make("img","media-picture");photoPreview.id="mediaPhotoPreview";photoPreview.alt="Прикреплённая фотография";photoPreview.hidden=true;let previewToken=0,photoData=null,videoPreparation=null;
-    const keep=ctrl("Сохранить в переписке","mediaKeep");
+    const keep=ctrl("Сохранить в переписке","mediaKeep"),editResult=ctrl("Добавить в редактор","mediaEditor");
     const discard=ctrl("Удалить запись","mediaDiscard");discard.hidden=true;
     const elapsed=make("p","media-status");elapsed.id="mediaElapsed";elapsed.hidden=true;
     const voiceSelect=make("select","media-field");voiceSelect.id="voiceSelect";voiceSelect.setAttribute("aria-label",uiText("Голос"));
@@ -6041,19 +6052,19 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const synth=voiceMode?window.speechSynthesis:null,speechQueue=createLocalSpeech(synth);let voices=[],turns=[],lastSpoken="",recordStarted=0,tick=null;
     const refreshVoices=()=>{if(alive&&voiceMode){voices=localVoiceOptions(voiceSelect,synth);voiceReplay.disabled=busy||!lastSpoken||!voices.length||speechQueue.active}};
     const releaseSpeech=()=>{speechQueue.stop();voiceStop.disabled=true;voiceReplay.disabled=busy||!lastSpoken||!voices.length};
-    for(const e of [cancel,stop,insert,save,output,picture,keep])e.hidden=true;
+    for(const e of [cancel,stop,insert,save,output,picture,keep,editResult])e.hidden=true;
     let alive=true,busy=false,controller=null,recording=null,stream=null,timer=null,recorded=null,image=null,token=0,resultEntry=null;
     const report=text=>{if(alive)status.textContent=text};
     const release=()=>{clearTimeout(timer);clearInterval(tick);timer=tick=null;stream?.getTracks().forEach(t=>{try{t.stop()}catch{}});stream=null;elapsed.hidden=true};
     const stopRecord=()=>{try{if(recording?.state==="recording")recording.stop()}finally{release();stop.hidden=true}};
-    const reset=()=>{output.value="";output.hidden=true;insert.hidden=true;save.hidden=true;keep.hidden=true;picture.hidden=true;picture.removeAttribute("src");image=null;resultEntry=null;voiceSend.disabled=true};
+    const reset=()=>{output.value="";output.hidden=true;insert.hidden=true;save.hidden=true;keep.hidden=true;editResult.hidden=true;picture.hidden=true;picture.removeAttribute("src");image=null;resultEntry=null;voiceSend.disabled=true};
     mediaCleanup=()=>{alive=false;token++;controller?.abort();try{stopRecord()}catch{}releaseSpeech();synth?.removeEventListener?.("voiceschanged",refreshVoices);turns=[];lastSpoken="";voiceHistory.replaceChildren();recorded=null;previewToken++;videoPreparation?.abort();videoPreparation=null;photoData=null;photoPreview.removeAttribute("src");reset();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
     if(kind==="photo"||kind==="image"||videoMode)panel.append(prompt);
     if(kind!=="image"&&!dictation)panel.append(input);
     if(kind==="photo"||videoMode)panel.append(photoPreview);
     if(voiceMode)panel.append(voiceHistory,voiceSelect);
     if(audio)panel.append(record,stop,discard,elapsed);
-    panel.append(run,cancel,status,output,insert,picture,save,keep);
+    panel.append(run,cancel,status,output,insert,picture,save,keep,editResult);
     if(voiceMode){panel.append(voiceSend,voiceStop,voiceReplay);synth?.addEventListener?.("voiceschanged",refreshVoices);refreshVoices()}
     modal.insertBefore(panel,modal.querySelector(".modal-ok"));
     record.addEventListener("click",async()=>{
@@ -6121,7 +6132,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           else {if(!/\.(txt|csv|md)$/i.test(file.name)||file.size>32000)throw Error("Поддерживаются TXT, CSV и MD до 32 КБ.");text=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer()).replace(/\r\n?/g,"\n");}
           if(!text.trim()||text.includes("\0")||text.length>8000)throw Error("Требуется непустой текст UTF-8 до 8000 символов.");
           if(!alive||attempt.signal.aborted)return;
-          output.value=text;output.hidden=false;insert.hidden=false;report("Файл прочитан. Проверьте текст перед вставкой.");return;
+          output.value=text;output.hidden=false;insert.hidden=false;editResult.hidden=false;
+          resultEntry={label:titles[kind],prompt:file.name.slice(0,255),text};keep.hidden=false;
+          report("Файл прочитан. Проверьте текст перед вставкой.");return;
         }
         let body;
         if(pdf){
@@ -6154,7 +6167,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           if(typeof result.text!=="string"||result.text.length>24000)throw Error("Некорректный ответ.");
           output.value=result.text;output.hidden=false;insert.hidden=voiceMode||!result.text.trim();
           if(voiceMode)voiceSend.disabled=!result.text.trim();
-          if(!local&&!dictation&&result.text.trim()){resultEntry={label:titles[kind],prompt:question,text:result.text};keep.hidden=false}
+          if(!voiceMode&&result.text.trim())editResult.hidden=false;
+          if(!dictation&&result.text.trim()){resultEntry={label:titles[kind],prompt:local?file.name.slice(0,255):question,text:result.text};keep.hidden=false}
           report(pdf?"Файл прочитан. Проверьте текст перед вставкой.":videoMode?"Анализ выборочных кадров получен.":result.text.trim()?"Результат получен.":"Речь не распознана.");
         }
       }catch(error){if(alive)report(attempt.signal.aborted?"Запрос отменён.":error?.message||"Запрос не выполнен.")}
@@ -6226,8 +6240,19 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(!value||next.length>8000||!latestFits(next)||rejectedComposerDrafts.has(current)){report("Текст не помещается в сообщение. Сократите результат.");return}
       const target=$("#messageInput");target.value=next;target.dispatchEvent(new Event("input",{bubbles:true}));showScreen(selected()?"chat":"welcome");closeModal();target.focus();
     });
+    editResult.addEventListener("click",()=>{
+      if(!alive||busy||editResult.hidden||current!==owner||Boolean($("#sessionTemporary")?.checked)!==privacy||composerComposing)return;
+      const value=output.value;
+      if(!value.trim()||value.length>24000){report("Текст результата должен содержать от 1 до 24000 символов.");return}
+      if(openSideEditor(undefined,value)){if(alive)closeModal();$("#chatEditorText")?.focus()}
+    });
     save.addEventListener("click",()=>{if(alive&&image&&resultEntry?.image)report(downloadStoredImage(resultEntry.image)?"Файл подготовлен.":"Не удалось подготовить файл для скачивания. Попробуйте ещё раз.")});
-    keep.addEventListener("click",()=>{if(alive&&!busy&&resultEntry&&!saveMediaResult(resultEntry,owner,privacy,draft))report("Не удалось сохранить результат в этой переписке.")});
+    keep.addEventListener("click",()=>{
+      if(!alive||busy||!resultEntry)return;
+      const entry=resultEntry.text!==undefined?{...resultEntry,text:output.value}:resultEntry;
+      if(entry.text!==undefined&&(!entry.text.trim()||entry.text.length>24000)){report("Текст результата должен содержать от 1 до 24000 символов.");return}
+      if(!saveMediaResult(entry,owner,privacy,draft))report("Не удалось сохранить результат в этой переписке.");
+    });
   }
 
   showFeature=function(key){
@@ -12121,6 +12146,12 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   Object.assign(dictionary["Изображения не найдены."],{"pt":"Nenhuma imagem encontrada.","es":"No se encontraron imágenes.","fr":"Aucune image trouvée.","ar":"لم يتم العثور على صور.","zh":"未找到图片。","ko":"이미지를 찾을 수 없습니다.","ja":"画像が見つかりません。","de":"Keine Bilder gefunden.","it":"Nessuna immagine trovata.","tr":"Görsel bulunamadı.","pl":"Nie znaleziono obrazów.","hi":"कोई चित्र नहीं मिला।","vi":"Không tìm thấy hình ảnh.","id":"Tidak ada gambar ditemukan."});
   Object.assign(dictionary["Нет сохранённых изображений. Сначала создайте изображение и сохраните его в переписке."],{"pt":"Nenhuma imagem salva. Crie uma imagem e salve-a na conversa primeiro.","es":"No hay imágenes guardadas. Crea una imagen y guárdala en el chat primero.","fr":"Aucune image enregistrée. Créez une image et enregistrez-la d'abord dans la conversation.","ar":"لا توجد صور محفوظة. أنشئ صورة واحفظها في المحادثة أولاً.","zh":"没有已保存的图片。请先生成图片并保存到对话。","ko":"저장된 이미지가 없습니다. 먼저 이미지를 생성하고 채팅에 저장하세요.","ja":"保存された画像がありません。先に画像を生成してチャットに保存してください。","de":"Keine gespeicherten Bilder. Erstellen Sie zuerst ein Bild und speichern Sie es im Chat.","it":"Nessuna immagine salvata. Crea prima un'immagine e salvala nella chat.","tr":"Kaydedilmiş görsel yok. Önce bir görsel oluşturun ve sohbete kaydedin.","pl":"Brak zapisanych obrazów. Najpierw utwórz obraz i zapisz go w czacie.","hi":"कोई सहेजा गया चित्र नहीं है। पहले चित्र बनाकर चैट में सहेजें।","vi":"Không có hình ảnh đã lưu. Hãy tạo ảnh và lưu vào cuộc trò chuyện trước.","id":"Tidak ada gambar tersimpan. Buat gambar dan simpan ke chat terlebih dahulu."});
   Object.assign(dictionary["Здесь находятся изображения, сохранённые в переписках этой вкладки. Скачивание не запускает генерацию."],{"pt":"Imagens salvas nas conversas desta aba. Baixar não inicia a geração.","es":"Imágenes guardadas en los chats de esta pestaña. Descargar no inicia la generación.","fr":"Images enregistrées dans les conversations de cet onglet. Le téléchargement ne lance pas de génération.","ar":"الصور المحفوظة في محادثات علامة التبويب هذه. لا يبدأ التنزيل عملية الإنشاء.","zh":"此标签页对话中保存的图片。下载不会启动生成。","ko":"이 탭의 채팅에 저장된 이미지입니다. 다운로드는 생성을 시작하지 않습니다.","ja":"このタブのチャットに保存した画像です。ダウンロードしても生成は開始されません。","de":"In Chats dieses Tabs gespeicherte Bilder. Das Herunterladen startet keine Generierung.","it":"Immagini salvate nelle chat di questa scheda. Il download non avvia la generazione.","tr":"Bu sekmedeki sohbetlerde kaydedilen görseller. İndirme, üretimi başlatmaz.","pl":"Obrazy zapisane w czatach tej karty. Pobieranie nie uruchamia generowania.","hi":"इस टैब की चैट में सहेजे गए चित्र। डाउनलोड करने से नया चित्र नहीं बनता।","vi":"Hình ảnh lưu trong các cuộc trò chuyện của tab này. Tải xuống không bắt đầu tạo ảnh.","id":"Gambar yang disimpan dalam chat di tab ini. Mengunduh tidak memulai pembuatan gambar."});
+  dictionary["Скачивание созданных изображений"]={"en":"Download generated images","kk":"Жасалған суреттерді жүктеп алу","pt":"Baixar imagens geradas","es":"Descargar imágenes generadas","fr":"Télécharger les images générées","ar":"تنزيل الصور المنشأة","zh":"下载生成的图片","ko":"생성된 이미지 다운로드","ja":"生成した画像をダウンロード","de":"Erstellte Bilder herunterladen","it":"Scarica immagini generate","tr":"Oluşturulan görselleri indir","pl":"Pobierz wygenerowane obrazy","hi":"बनाए गए चित्र डाउनलोड करें","vi":"Tải ảnh đã tạo","id":"Unduh gambar yang dibuat"};
+  dictionary["Файл подготовлен."]={"en":"File prepared.","kk":"Файл дайын.","pt":"Arquivo preparado.","es":"Archivo preparado.","fr":"Fichier préparé.","ar":"تم تجهيز الملف.","zh":"文件已准备好。","ko":"파일이 준비되었습니다.","ja":"ファイルを準備しました。","de":"Datei vorbereitet.","it":"File preparato.","tr":"Dosya hazırlandı.","pl":"Plik przygotowany.","hi":"फ़ाइल तैयार है।","vi":"Tệp đã sẵn sàng.","id":"File siap."};
+  dictionary["Результат"]={"en":"Result","kk":"Нәтиже","pt":"Resultado","es":"Resultado","fr":"Résultat","ar":"النتيجة","zh":"结果","ko":"결과","ja":"結果","de":"Ergebnis","it":"Risultato","tr":"Sonuç","pl":"Wynik","hi":"परिणाम","vi":"Kết quả","id":"Hasil"};
+  dictionary["Редактор рядом с чатом"]={"en":"Side editor","kk":"Чат жанындағы өңдегіш","pt":"Editor lateral","es":"Editor lateral","fr":"Éditeur latéral","ar":"المحرر الجانبي","zh":"侧边编辑器","ko":"사이드 편집기","ja":"サイドエディター","de":"Seiteneditor","it":"Editor laterale","tr":"Yan düzenleyici","pl":"Edytor boczny","hi":"साइड एडिटर","vi":"Trình chỉnh sửa bên cạnh","id":"Editor samping"};
+  dictionary["Добавить в редактор"]={"en":"Add to editor","kk":"Өңдегішке қосу","pt":"Adicionar ao editor","es":"Añadir al editor","fr":"Ajouter à l’éditeur","ar":"إضافة إلى المحرر","zh":"添加到编辑器","ko":"편집기에 추가","ja":"エディターに追加","de":"Zum Editor hinzufügen","it":"Aggiungi all’editor","tr":"Düzenleyiciye ekle","pl":"Dodaj do edytora","hi":"एडिटर में जोड़ें","vi":"Thêm vào trình chỉnh sửa","id":"Tambahkan ke editor"};
+  dictionary["Текст результата должен содержать от 1 до 24000 символов."]={"en":"Result text must contain 1 to 24,000 characters.","kk":"Нәтиже мәтіні 1–24 000 таңбадан тұруы керек."};
   const selectors=[
     ".primary-nav", ".sidebar-header", ".new-chat-button",".sidebar-footer",".sidebar-recent-header",
     "#view-about",
@@ -12129,7 +12160,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     "#view-tools .search-bar","#view-settings .panel-heading",
     '[data-is-panel="general"] .merged-settings-list','[data-is-panel="appearance"] .merged-settings-list','[data-is-panel="personal"] .merged-settings-list','[data-is-panel="export"] .merged-settings-list','[data-is-panel="account"] .merged-settings-list', "#toolGroups",
     "#attachMenu","#reasonMenu","#fontMenu","#languageMenu",
-    "#modalOverlay","#googleOverlay",".composer-region","#sessionOverlay","#statusBanner","#sessionRetry","#toast"
+    "#modalOverlay","#googleOverlay","#chatSideEditor","#chatMediaResults",".composer-region","#sessionOverlay","#statusBanner","#sessionRetry","#toast"
   ];
   const captured=new WeakMap();
   // Preserve authored accessible names across RU/EN/KK switches. A dynamic

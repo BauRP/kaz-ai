@@ -3841,6 +3841,41 @@ test("local file is inserted into the existing draft only by explicit confirmati
 });
 
 
+test("document text can be saved and reused in editor without automatic sending or overwriting drafts",async()=>{
+  await withDesignPreview(async page=>{
+    await page.locator("#attachToggle").click();
+    await page.locator('#attachMenu [data-feature="file"]').click();
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"sample.txt",mimeType:"text/plain",buffer:Buffer.from("Original document")});
+    await page.locator("#mediaRun").click();await page.locator("#mediaKeep").waitFor({state:"visible"});
+    await page.locator("#mediaResult").fill("Reviewed document");
+    await page.locator("#mediaKeep").click();
+    const card=page.locator("#chatMediaResults .chat-media-card");
+    assert.equal(await card.count(),1);assert.match(await card.innerText(),/sample.txt/);assert.match(await card.innerText(),/Reviewed document/);
+    await card.locator("[data-media-editor]").click();
+    assert.equal(await page.locator("#chatEditorText").inputValue(),"Reviewed document");
+    await page.locator("#chatEditorText").fill("Existing draft");
+    await card.locator("[data-media-editor]").click();
+    assert.equal(await page.locator("#chatEditorText").inputValue(),"Existing draft\n\nReviewed document");
+    await page.locator("#messageInput").fill("Question");
+    await page.locator("#chatEditorApply").click();
+    assert.equal(await page.locator("#messageInput").inputValue(),"Question\n\nExisting draft\n\nReviewed document");
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),0);
+  });
+});
+test("file result can be opened in the editor while preserving a welcome composer draft",async()=>{
+  await withDesignPreview(async page=>{
+    await page.locator("#messageInput").fill("Existing question");
+    await page.locator("#attachToggle").click();await page.locator('#attachMenu [data-feature="file"]').click();
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"file.txt",mimeType:"text/plain",buffer:Buffer.from("Local text")});
+    await page.locator("#mediaRun").click();await page.locator("#mediaEditor").waitFor({state:"visible"});
+    await page.locator("#mediaEditor").click();
+    assert.equal(await page.locator("#modalOverlay").isVisible(),false);
+    assert.equal(await page.locator("#chatEditorText").inputValue(),"Local text");
+    assert.equal(await page.locator("#messageInput").inputValue(),"Existing question");
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
+  });
+});
+
 test("Word export creates a real DOCX that the local file tool can read back; Excel and CSV use real formats",async()=>{
   await withDesignPreview(async page=>{
     await page.locator('[data-screen="tools"]').first().click();

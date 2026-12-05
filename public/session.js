@@ -3459,57 +3459,66 @@
     }
     input.value=next;input.dispatchEvent(new Event("input",{bubbles:true}));input.focus();return true;
   }
-  function openSideEditor(source){
+  function openSideEditor(source,appendText){
     const chat=selected(),privacy=Boolean($("#sessionTemporary")?.checked);
     if(!["chat","welcome"].includes(state.screen))showScreen(chat?"chat":"welcome");
-    closeSideEditor();
     let record=editorDraft(chat,privacy);
+    if(typeof appendText==="string"){
+      if(!appendText.trim())return false;
+      const prior=record?.text||"",next=prior+(prior?"\n\n":"")+appendText;
+      const others=threads.reduce((n,c)=>n+(c===chat?0:editorDrafts.get(c)?.text.length||0),0)+(chat?(welcomeEditor?.text.length||0):0);
+      if(next.length>100000){notify("Текст редактора ограничен 100000 символами.");return false}
+      if(others+next.length>500000){notify("Лимит черновиков редактора в этой вкладке.");return false}
+      record={text:next,sourceId:record?.sourceId||null,privacy};
+      editorSet(chat,record);
+    }
+    closeSideEditor();
     if(!record){
       // Large answers must not be silently truncated by the editor.
-      if(source?.content.length>100000){notify(uiText("Текст редактора ограничен 100000 символами."));return}
+      if(source?.content.length>100000){notify("Текст редактора ограничен 100000 символами.");return}
       const total=threads.reduce((n,c)=>n+(editorDrafts.get(c)?.text.length||0),0)+(chat?(welcomeEditor?.text.length||0):0);
-      if(total+(source?.content.length||0)>500000){notify(uiText("Лимит черновиков редактора в этой вкладке."));return}
+      if(total+(source?.content.length||0)>500000){notify("Лимит черновиков редактора в этой вкладке.");return}
       record={text:source?.content||"",sourceId:source?.id||null,privacy};
       editorSet(chat,record);
     }
     const panel=make("aside","chat-side-editor");panel.id="chatSideEditor";
-    panel.setAttribute("role","region");panel.setAttribute("aria-label",uiText("Редактор рядом с чатом"));
-    const header=make("div","chat-editor-header"),heading=make("h2","",uiText("Редактор рядом с чатом"));
-    const close=make("button","session-button",uiText("Закрыть"));close.type="button";close.id="chatEditorClose";
+    panel.setAttribute("role","region");panel.setAttribute("aria-label","Редактор рядом с чатом");
+    const header=make("div","chat-editor-header"),heading=make("h2","","Редактор рядом с чатом");
+    const close=make("button","session-button","Закрыть");close.type="button";close.id="chatEditorClose";
     header.append(heading,close);
     const text=make("textarea","media-field");text.id="chatEditorText";text.dir="auto";text.rows=16;text.maxLength=100000;
-    text.setAttribute("aria-label",uiText("Текст редактора"));text.value=record.text;
-    const controls=make("div","session-message-actions"),apply=make("button","session-button",uiText("Вставить в сообщение")),save=make("button","session-button",uiText("Скачать"));
+    text.setAttribute("aria-label","Текст редактора");text.value=record.text;
+    const controls=make("div","session-message-actions"),apply=make("button","session-button","Вставить в сообщение"),save=make("button","session-button","Скачать");
     apply.type=save.type="button";apply.id="chatEditorApply";save.id="chatEditorDownload";
     const status=make("p","media-status");status.id="chatEditorStatus";status.setAttribute("role","status");
-    const hint=make("p","chat-editor-hint",uiText("Черновик хранится только в этой вкладке. Исходный ответ не изменяется."));
+    const hint=make("p","chat-editor-hint","Черновик хранится только в этой вкладке. Исходный ответ не изменяется.");
     const valid=()=>editorOpen?.panel===panel&&selected()===chat&&Boolean($("#sessionTemporary")?.checked)===privacy&&["chat","welcome"].includes(state.screen);
     const sync=()=>{
       if(!valid())return false;
-      if(text.value.length>100000){text.value=record.text;status.textContent=uiText("Текст редактора ограничен 100000 символами.");return false}
+      if(text.value.length>100000){text.value=record.text;status.textContent="Текст редактора ограничен 100000 символами.";return false}
       const others=threads.reduce((n,c)=>n+(c===chat?0:editorDrafts.get(c)?.text.length||0),0)+(chat?(welcomeEditor?.text.length||0):0);
-      if(others+text.value.length>500000){text.value=record.text;status.textContent=uiText("Лимит черновиков редактора в этой вкладке.");return false}
+      if(others+text.value.length>500000){text.value=record.text;status.textContent="Лимит черновиков редактора в этой вкладке.";return false}
       record.text=text.value;return true;
     };
     text.addEventListener("input",sync);
-    apply.addEventListener("click",()=>{if(valid()&&sync()&&appendResultText(record.text))status.textContent=uiText("Текст добавлен в черновик сообщения.")});
+    apply.addEventListener("click",()=>{if(valid()&&sync()&&appendResultText(record.text))status.textContent="Текст добавлен в черновик сообщения."});
     save.addEventListener("click",()=>{if(valid()&&sync()&&record.text.trim())download("Kaz-AI-editor.txt",record.text,"text/plain;charset=utf-8")});
     close.addEventListener("click",()=>{if(valid()){sync();closeSideEditor();$("#messageInput").focus()}});
-    const exportFile=make("button","session-button",uiText("Экспорт документа"));exportFile.type="button";exportFile.id="chatEditorExport";
+    const exportFile=make("button","session-button","Экспорт документа");exportFile.type="button";exportFile.id="chatEditorExport";
     exportFile.addEventListener("click",()=>{if(valid()&&sync()&&record.text.trim())openExportTool(record.text)});
     controls.append(apply,save,exportFile);
     if(source&&record.sourceId!==source.id){
-      const load=make("button","session-button",uiText("Заменить черновик выбранным ответом"));load.type="button";load.id="chatEditorLoad";
+      const load=make("button","session-button","Заменить черновик выбранным ответом");load.type="button";load.id="chatEditorLoad";
       load.addEventListener("click",()=>{
         if(!valid()||source.content.length>100000||!chat?.messages.includes(source))return;
         const before=record.text;text.value=source.content;
-        if(sync()){record.sourceId=source.id;load.remove();status.textContent=uiText("Ответ загружен в редактор.")}else text.value=before;
+        if(sync()){record.sourceId=source.id;load.remove();status.textContent="Ответ загружен в редактор."}else text.value=before;
       });
       controls.append(load);
     }
     panel.append(header,hint,text,controls,status);$("#mainContent").append(panel);
     editorOpen={chat,panel,privacy};$("#mainContent").classList.add("editor-open");
-    text.focus();if(window.innerWidth<=900)panel.scrollIntoView({block:"start"});
+    text.focus();if(window.innerWidth<=900)panel.scrollIntoView({block:"start"});return true;
   }
 
   function renderMediaResults(chat){
@@ -3540,6 +3549,8 @@
         const use=make("button","session-button",uiText("Вставить в сообщение"));use.type="button";use.dataset.mediaUse="true";
         use.addEventListener("click",()=>{if(valid())appendResultText(entry.text)});
         controls.append(use);
+        const edit=make("button","session-button","Добавить в редактор");edit.type="button";edit.dataset.mediaEditor="true";
+        edit.addEventListener("click",()=>{if(valid())openSideEditor(undefined,entry.text)});controls.append(edit);
       }
       const remove=make("button","session-button",uiText("Удалить результат"));remove.type="button";
       remove.addEventListener("click",()=>{
@@ -3680,7 +3691,7 @@
     const output=make("textarea","media-field");output.id="mediaResult";output.rows=5;output.dir="auto";output.setAttribute("aria-label","Результат");
     const picture=make("img","media-picture");picture.alt="Результат";
     const photoPreview=make("img","media-picture");photoPreview.id="mediaPhotoPreview";photoPreview.alt="Прикреплённая фотография";photoPreview.hidden=true;let previewToken=0,photoData=null,videoPreparation=null;
-    const keep=ctrl("Сохранить в переписке","mediaKeep");
+    const keep=ctrl("Сохранить в переписке","mediaKeep"),editResult=ctrl("Добавить в редактор","mediaEditor");
     const discard=ctrl("Удалить запись","mediaDiscard");discard.hidden=true;
     const elapsed=make("p","media-status");elapsed.id="mediaElapsed";elapsed.hidden=true;
     const voiceSelect=make("select","media-field");voiceSelect.id="voiceSelect";voiceSelect.setAttribute("aria-label",uiText("Голос"));
@@ -3690,19 +3701,19 @@
     const synth=voiceMode?window.speechSynthesis:null,speechQueue=createLocalSpeech(synth);let voices=[],turns=[],lastSpoken="",recordStarted=0,tick=null;
     const refreshVoices=()=>{if(alive&&voiceMode){voices=localVoiceOptions(voiceSelect,synth);voiceReplay.disabled=busy||!lastSpoken||!voices.length||speechQueue.active}};
     const releaseSpeech=()=>{speechQueue.stop();voiceStop.disabled=true;voiceReplay.disabled=busy||!lastSpoken||!voices.length};
-    for(const e of [cancel,stop,insert,save,output,picture,keep])e.hidden=true;
+    for(const e of [cancel,stop,insert,save,output,picture,keep,editResult])e.hidden=true;
     let alive=true,busy=false,controller=null,recording=null,stream=null,timer=null,recorded=null,image=null,token=0,resultEntry=null;
     const report=text=>{if(alive)status.textContent=text};
     const release=()=>{clearTimeout(timer);clearInterval(tick);timer=tick=null;stream?.getTracks().forEach(t=>{try{t.stop()}catch{}});stream=null;elapsed.hidden=true};
     const stopRecord=()=>{try{if(recording?.state==="recording")recording.stop()}finally{release();stop.hidden=true}};
-    const reset=()=>{output.value="";output.hidden=true;insert.hidden=true;save.hidden=true;keep.hidden=true;picture.hidden=true;picture.removeAttribute("src");image=null;resultEntry=null;voiceSend.disabled=true};
+    const reset=()=>{output.value="";output.hidden=true;insert.hidden=true;save.hidden=true;keep.hidden=true;editResult.hidden=true;picture.hidden=true;picture.removeAttribute("src");image=null;resultEntry=null;voiceSend.disabled=true};
     mediaCleanup=()=>{alive=false;token++;controller?.abort();try{stopRecord()}catch{}releaseSpeech();synth?.removeEventListener?.("voiceschanged",refreshVoices);turns=[];lastSpoken="";voiceHistory.replaceChildren();recorded=null;previewToken++;videoPreparation?.abort();videoPreparation=null;photoData=null;photoPreview.removeAttribute("src");reset();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
     if(kind==="photo"||kind==="image"||videoMode)panel.append(prompt);
     if(kind!=="image"&&!dictation)panel.append(input);
     if(kind==="photo"||videoMode)panel.append(photoPreview);
     if(voiceMode)panel.append(voiceHistory,voiceSelect);
     if(audio)panel.append(record,stop,discard,elapsed);
-    panel.append(run,cancel,status,output,insert,picture,save,keep);
+    panel.append(run,cancel,status,output,insert,picture,save,keep,editResult);
     if(voiceMode){panel.append(voiceSend,voiceStop,voiceReplay);synth?.addEventListener?.("voiceschanged",refreshVoices);refreshVoices()}
     modal.insertBefore(panel,modal.querySelector(".modal-ok"));
     record.addEventListener("click",async()=>{
@@ -3770,7 +3781,9 @@
           else {if(!/\.(txt|csv|md)$/i.test(file.name)||file.size>32000)throw Error("Поддерживаются TXT, CSV и MD до 32 КБ.");text=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer()).replace(/\r\n?/g,"\n");}
           if(!text.trim()||text.includes("\0")||text.length>8000)throw Error("Требуется непустой текст UTF-8 до 8000 символов.");
           if(!alive||attempt.signal.aborted)return;
-          output.value=text;output.hidden=false;insert.hidden=false;report("Файл прочитан. Проверьте текст перед вставкой.");return;
+          output.value=text;output.hidden=false;insert.hidden=false;editResult.hidden=false;
+          resultEntry={label:titles[kind],prompt:file.name.slice(0,255),text};keep.hidden=false;
+          report("Файл прочитан. Проверьте текст перед вставкой.");return;
         }
         let body;
         if(pdf){
@@ -3803,7 +3816,8 @@
           if(typeof result.text!=="string"||result.text.length>24000)throw Error("Некорректный ответ.");
           output.value=result.text;output.hidden=false;insert.hidden=voiceMode||!result.text.trim();
           if(voiceMode)voiceSend.disabled=!result.text.trim();
-          if(!local&&!dictation&&result.text.trim()){resultEntry={label:titles[kind],prompt:question,text:result.text};keep.hidden=false}
+          if(!voiceMode&&result.text.trim())editResult.hidden=false;
+          if(!dictation&&result.text.trim()){resultEntry={label:titles[kind],prompt:local?file.name.slice(0,255):question,text:result.text};keep.hidden=false}
           report(pdf?"Файл прочитан. Проверьте текст перед вставкой.":videoMode?"Анализ выборочных кадров получен.":result.text.trim()?"Результат получен.":"Речь не распознана.");
         }
       }catch(error){if(alive)report(attempt.signal.aborted?"Запрос отменён.":error?.message||"Запрос не выполнен.")}
@@ -3875,8 +3889,19 @@
       if(!value||next.length>8000||!latestFits(next)||rejectedComposerDrafts.has(current)){report("Текст не помещается в сообщение. Сократите результат.");return}
       const target=$("#messageInput");target.value=next;target.dispatchEvent(new Event("input",{bubbles:true}));showScreen(selected()?"chat":"welcome");closeModal();target.focus();
     });
+    editResult.addEventListener("click",()=>{
+      if(!alive||busy||editResult.hidden||current!==owner||Boolean($("#sessionTemporary")?.checked)!==privacy||composerComposing)return;
+      const value=output.value;
+      if(!value.trim()||value.length>24000){report("Текст результата должен содержать от 1 до 24000 символов.");return}
+      if(openSideEditor(undefined,value)){if(alive)closeModal();$("#chatEditorText")?.focus()}
+    });
     save.addEventListener("click",()=>{if(alive&&image&&resultEntry?.image)report(downloadStoredImage(resultEntry.image)?"Файл подготовлен.":"Не удалось подготовить файл для скачивания. Попробуйте ещё раз.")});
-    keep.addEventListener("click",()=>{if(alive&&!busy&&resultEntry&&!saveMediaResult(resultEntry,owner,privacy,draft))report("Не удалось сохранить результат в этой переписке.")});
+    keep.addEventListener("click",()=>{
+      if(!alive||busy||!resultEntry)return;
+      const entry=resultEntry.text!==undefined?{...resultEntry,text:output.value}:resultEntry;
+      if(entry.text!==undefined&&(!entry.text.trim()||entry.text.length>24000)){report("Текст результата должен содержать от 1 до 24000 символов.");return}
+      if(!saveMediaResult(entry,owner,privacy,draft))report("Не удалось сохранить результат в этой переписке.");
+    });
   }
 
   showFeature=function(key){

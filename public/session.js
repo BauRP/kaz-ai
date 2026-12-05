@@ -3196,11 +3196,15 @@
   const strictWordNS="http://purl.oclc.org/ooxml/wordprocessingml/main";
   const officeError=()=>Error("Некорректный или неподдерживаемый файл DOCX.");
   const documentTextLimit=24000;
-  async function readWord(file,signal){
+  async function readOfficeBytes(file,signal){
     signal?.throwIfAborted();
     if(!file.size||file.size>8*1024*1024)throw Error("Документ должен быть не больше 8 МБ.");
-    const bytes=new Uint8Array(await file.arrayBuffer()),v=new DataView(bytes.buffer);
+    const bytes=new Uint8Array(await mediaAwait(file.arrayBuffer(),signal));
+    signal?.throwIfAborted();return bytes;
+  }
+  async function readOfficePart(bytes,name,signal){
     signal?.throwIfAborted();
+    const v=new DataView(bytes.buffer);
     let end=-1;
     for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--){
       if(v.getUint32(i,true)===0x06054b50&&i+22+v.getUint16(i+20,true)===bytes.length){end=i;break}
@@ -3213,8 +3217,8 @@
       if(p+46>end||v.getUint32(p,true)!==0x02014b50)throw officeError();
       const nameLength=v.getUint16(p+28,true),extra=v.getUint16(p+30,true),comment=v.getUint16(p+32,true),next=p+46+nameLength+extra+comment;
       if(next>end||v.getUint16(p+34,true))throw officeError();
-      const name=officeDecode(bytes.subarray(p+46,p+46+nameLength));
-      if(name==="word/document.xml"){
+      const entryName=officeDecode(bytes.subarray(p+46,p+46+nameLength));
+      if(entryName===name){
         if(entry)throw officeError();
         entry={flags:v.getUint16(p+8,true),method:v.getUint16(p+10,true),crc:v.getUint32(p+16,true),compressed:v.getUint32(p+20,true),expanded:v.getUint32(p+24,true),offset:v.getUint32(p+42,true)};
       }
@@ -3224,7 +3228,7 @@
     const o=entry.offset;
     if(o+30>start||v.getUint32(o,true)!==0x04034b50||v.getUint16(o+6,true)!==entry.flags||v.getUint16(o+8,true)!==entry.method)throw officeError();
     const nameLength=v.getUint16(o+26,true),dataStart=o+30+nameLength+v.getUint16(o+28,true);
-    if(dataStart+entry.compressed>start||officeDecode(bytes.subarray(o+30,o+30+nameLength))!=="word/document.xml")throw officeError();
+    if(dataStart+entry.compressed>start||officeDecode(bytes.subarray(o+30,o+30+nameLength))!==name)throw officeError();
     if(!(entry.flags&8)&&(v.getUint32(o+14,true)!==entry.crc||v.getUint32(o+18,true)!==entry.compressed||v.getUint32(o+22,true)!==entry.expanded))throw officeError();
     const packed=bytes.subarray(dataStart,dataStart+entry.compressed);
     let xmlBytes=packed;
@@ -3236,7 +3240,7 @@
       signal?.addEventListener("abort",abortRead,{once:true});
       try{
         signal?.throwIfAborted();
-        while(true){const {value,done}=await reader.read();signal?.throwIfAborted();if(done)break;if(offset+value.length>output.length)throw officeError();output.set(value,offset);offset+=value.length}
+        while(true){const {value,done}=await mediaAwait(reader.read(),signal);signal?.throwIfAborted();if(done)break;if(offset+value.length>output.length)throw officeError();output.set(value,offset);offset+=value.length}
         if(offset!==output.length)throw officeError();
       }finally{signal?.removeEventListener("abort",abortRead);await reader.cancel().catch(()=>{});reader.releaseLock()}
       xmlBytes=output;
@@ -3244,8 +3248,12 @@
     if(xmlBytes.length!==entry.expanded||officeCRC(xmlBytes)!==entry.crc)throw officeError();
     const xml=officeDecode(xmlBytes);
     if(/<!DOCTYPE|<!ENTITY/i.test(xml))throw officeError();
-    const doc=new DOMParser().parseFromString(xml,"application/xml"),root=doc.documentElement;
-    if(doc.querySelector("parsererror")||root.localName!=="document"||![wordNS,strictWordNS].includes(root.namespaceURI))throw officeError();
+    const doc=new DOMParser().parseFromString(xml,"application/xml");
+    if(doc.querySelector("parsererror"))throw officeError();return doc;
+  }
+  async function readWord(file,signal){
+    const doc=await readOfficePart(await readOfficeBytes(file,signal),"word/document.xml",signal),root=doc.documentElement;
+    if(root.localName!=="document"||![wordNS,strictWordNS].includes(root.namespaceURI))throw officeError();
     const ns=root.namespaceURI,body=Array.from(root.children).find(el=>el.localName==="body"&&el.namespaceURI===ns);
     if(!body)throw officeError();
     const paragraphs=[];let total=0;
@@ -3264,6 +3272,76 @@
       paragraphs.push(text);
     }
     return paragraphs.join("\n");
+  }
+
+  // Read the first listed worksheet locally, following only a validated
+  // internal relationship. Never execute formulas or fetch linked resources.
+  // Values are raw stored cell values, not Excel display formatting.
+  async function readExcel(file,signal){
+    const invalid=()=>Error("Некорректный или неподдерживаемый файл XLSX.");
+    const limit=()=>Error("Таблица: максимум 1000 строк и 64 столбца.");
+    const ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    const relNS="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const pkgNS="http://schemas.openxmlformats.org/package/2006/relationships";
+    const children=(el,space,tag)=>Array.from(el.children).filter(x=>x.namespaceURI===space&&x.localName===tag);
+    const strings=el=>children(el,ns,"t").map(x=>x.textContent).concat(children(el,ns,"r").flatMap(r=>children(r,ns,"t").map(x=>x.textContent))).join("");
+    const root=(doc,space,tag)=>{const el=doc.documentElement;if(el.namespaceURI!==space||el.localName!==tag)throw invalid();return el};
+    const bytes=await readOfficeBytes(file,signal);
+    try{
+      const read=async path=>readOfficePart(bytes,path,signal);
+      const book=root(await read("xl/workbook.xml"),ns,"workbook");
+      const sheets=children(book,ns,"sheets")[0],first=sheets&&children(sheets,ns,"sheet")[0];
+      const id=first?.getAttributeNS(relNS,"id");if(!id)throw invalid();
+      const rels=root(await read("xl/_rels/workbook.xml.rels"),pkgNS,"Relationships");
+      const relationships=children(rels,pkgNS,"Relationship");
+      const relation=relationships.filter(r=>r.getAttribute("Id")===id);
+      if(relation.length!==1||relation[0].getAttribute("Type")!==relNS+"/worksheet"||relation[0].hasAttribute("TargetMode"))throw invalid();
+      const target=relation[0].getAttribute("Target")||"";
+      if(!/^(?:\/xl\/)?worksheets\/[A-Za-z0-9_-]+\.xml$/.test(target))throw invalid();
+      const worksheet=root(await read(target.startsWith("/")?target.slice(1):"xl/"+target),ns,"worksheet");
+      const data=children(worksheet,ns,"sheetData")[0];if(!data)throw invalid();
+      let shared=null,lines=[],total=0;
+      const add=line=>{total+=line.length+(lines.length?1:0);if(total>documentTextLimit)throw Error("Текст документа превышает 24000 символов.");lines.push(line)};
+      for(const row of children(data,ns,"row")){
+        signal?.throwIfAborted();
+        const rawRow=row.getAttribute("r"),index=rawRow===null?lines.length+1:Number(rawRow);
+        if(!Number.isSafeInteger(index)||index<=lines.length||index>1000)throw limit();
+        while(lines.length<index-1)add("");
+        const values=[];
+        for(const cell of children(row,ns,"c")){
+          const ref=cell.getAttribute("r");let col=values.length;
+          if(ref!==null){
+            const match=/^([A-Z]{1,3})([1-9]\d*)$/.exec(ref);if(!match||Number(match[2])!==index)throw invalid();
+            col=Array.from(match[1]).reduce((n,ch)=>n*26+ch.charCodeAt(0)-64,0)-1;
+          }
+          if(col<values.length||col>=64)throw limit();
+          while(values.length<col)values.push("");
+          const type=cell.getAttribute("t")||"n",v=children(cell,ns,"v")[0],formula=children(cell,ns,"f")[0];
+          let value="";
+          if(formula&&!v)throw invalid();
+          if(type==="inlineStr"){
+            const inline=children(cell,ns,"is")[0];if(inline)value=strings(inline);
+          }else if(type==="s"){
+            if(!v||!/^\d+$/.test(v.textContent))throw invalid();
+            if(!shared){
+              const ss=relationships.filter(r=>r.getAttribute("Type")===relNS+"/sharedStrings");
+              if(ss.length!==1||ss[0].hasAttribute("TargetMode")||!["sharedStrings.xml","/xl/sharedStrings.xml"].includes(ss[0].getAttribute("Target")))throw invalid();
+              shared=children(root(await read("xl/sharedStrings.xml"),ns,"sst"),ns,"si").map(strings);
+            }
+            const n=Number(v.textContent);if(!Number.isSafeInteger(n)||n>=shared.length)throw invalid();value=shared[n];
+          }else if(["n","str","b","e","d"].includes(type))value=v?.textContent||"";
+          else throw invalid();
+          if(/[\t\r\n]/.test(value))value='"'+value.replace(/"/g,'""')+'"';
+          values.push(value);
+        }
+        add(values.join("\t"));
+      }
+      return lines.join("\n");
+    }catch(error){
+      if(signal?.aborted)signal.throwIfAborted();
+      if(error?.message===limit().message||error?.message==="Текст документа превышает 24000 символов.")throw error;
+      throw invalid();
+    }
   }
   // Minimal standards-compliant ZIP (stored entries, UTF-8 filenames).
   // No third-party libraries, remote code, macro or executable content.
@@ -3370,9 +3448,9 @@
         }
         ctx.direction="ltr";ctx.textAlign="center";ctx.font="20px Arial, sans-serif";
         ctx.fillText(String(pages.length+1),canvas.width/2,canvas.height-70);
-        const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.92));
+        const blob=await mediaAwait(new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.92)),signal);
         if(!blob||signal.aborted)throw Error("Создание PDF прервано.");
-        const bytes=new Uint8Array(await blob.arrayBuffer());
+        const bytes=new Uint8Array(await mediaAwait(blob.arrayBuffer(),signal));
         if(bytes[0]!==255||bytes[1]!==216||bytes.at(-2)!==255||bytes.at(-1)!==217)throw Error("Не удалось создать страницу PDF.");
         pages.push(bytes);
         if(pages.reduce((n,p)=>n+p.length,0)>20*1024*1024)throw Error("PDF превышает 20 МБ. Разделите документ.");
@@ -3409,21 +3487,23 @@
     for(const name of ["TXT","DOCX","XLSX","CSV","PDF"]){const opt=make("option","",name);opt.value=name;formats.append(opt)}
     const action=make("button","session-button","Скачать");action.type="button";action.id="officeDownload";
     const status=make("p","media-status");status.setAttribute("role","status");
-    panel.append(input,formats,action,status);modal.insertBefore(panel,modal.querySelector(".modal-ok"));
+    const cancel=make("button","session-button","Отменить запрос");cancel.id="officeCancel";cancel.type="button";cancel.hidden=true;
+    panel.append(input,formats,action,cancel,status);modal.insertBefore(panel,modal.querySelector(".modal-ok"));
     let alive=true,exportController=null;
+    cancel.addEventListener("click",()=>exportController?.abort());
     mediaCleanup=()=>{alive=false;exportController?.abort();input.value="";panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
     action.addEventListener("click",async()=>{
       if(!alive||exportController)return;
       const value=input.value;if(!value.trim()||value.length>100000){status.textContent="Требуется непустой текст до 100000 символов.";return}
-      const controller=new AbortController();exportController=controller;action.disabled=true;input.disabled=true;formats.disabled=true;
+      const controller=new AbortController();exportController=controller;action.disabled=true;input.disabled=true;formats.disabled=true;cancel.hidden=false;status.textContent="Обработка...";
       try{
         const format=formats.value;
         const body=format==="PDF"?await makeLocalPDF(value,controller.signal):format==="DOCX"?makeWord(value):format==="XLSX"?makeExcel(sheetRows(value)):format==="CSV"?makeCSV(sheetRows(value)):value;
         if(!alive||controller.signal.aborted)return;
         const mime=format==="PDF"?"application/pdf":format==="DOCX"?officeMime+"wordprocessingml.document":format==="XLSX"?officeMime+"spreadsheetml.sheet":format==="CSV"?"text/csv;charset=utf-8":"text/plain;charset=utf-8";
-        if(download("Kaz-AI."+format.toLowerCase(),body,mime))status.textContent="Файл подготовлен.";
-      }catch(error){if(alive)status.textContent=error?.message||"Не удалось подготовить файл."}
-      finally{if(alive){exportController=null;action.disabled=false;input.disabled=false;formats.disabled=false}}
+        status.textContent=download("Kaz-AI."+format.toLowerCase(),body,mime)?"Файл подготовлен.":"Не удалось подготовить файл.";
+      }catch(error){if(alive)status.textContent=controller.signal.aborted?"Запрос отменён.":error?.message||"Не удалось подготовить файл."}
+      finally{if(alive){exportController=null;action.disabled=false;input.disabled=false;formats.disabled=false;cancel.hidden=true}}
     });
   }
   function openSpeechTool(sourceText){
@@ -3728,7 +3808,7 @@
     const local=kind==="file",videoMode=kind==="video",voiceMode=kind==="voice",audio=kind==="audio"||kind==="mic"||voiceMode,dictation=kind==="mic"||voiceMode;
     const titles={file:"Прикрепить файл",photo:"Прикрепить фотографию",image:"Создать изображение",audio:"Аудиозапись",mic:"Голосовой ввод",voice:"Живой голосовой разговор",video:"Анализ видео"};
     const descriptions={
-      file:"TXT, CSV, MD и DOCX читаются локально. PDF до 2 МБ отправляется в Cloudflare после нажатия «Прочитать файл». Сканы и старый DOC пока не поддерживаются.",
+      file:"TXT, CSV, MD, DOCX и первый лист XLSX читаются локально. PDF до 2 МБ отправляется в Cloudflare после нажатия «Прочитать файл». Сканы и старый DOC пока не поддерживаются.",
       photo:"Выберите JPEG или PNG и задайте вопрос. После подтверждения фото будет отправлено Gemma 4.",
       image:"Опишите изображение. После подтверждения запрос будет отправлен FLUX.",
       audio:"Выберите или запишите аудио до 60 секунд. После подтверждения запись будет отправлена Whisper.",
@@ -3743,7 +3823,7 @@
     const panel=make("div","media-tool");panel.id="mediaTool";
     const status=make("p","media-status");status.setAttribute("role","status");
     const prompt=make("textarea","media-field");prompt.rows=3;prompt.maxLength=kind==="image"?2048:videoMode?1400:2000;prompt.dir="auto";prompt.placeholder=kind==="image"?"Описание изображения":videoMode?"Вопрос по видео":"Вопрос по изображению";prompt.setAttribute("aria-label",prompt.placeholder);
-    const input=make("input","media-field");input.type="file";input.accept=local?".txt,.csv,.md,.docx,.pdf":audio?"audio/*":videoMode?"video/mp4,video/webm,video/quicktime":"image/jpeg,image/png";input.setAttribute("aria-label",titles[kind]);
+    const input=make("input","media-field");input.type="file";input.accept=local?".txt,.csv,.md,.docx,.xlsx,.pdf":audio?"audio/*":videoMode?"video/mp4,video/webm,video/quicktime":"image/jpeg,image/png";input.setAttribute("aria-label",titles[kind]);
     const ctrl=(label,id)=>{const b=make("button","session-button",label);b.type="button";if(id)b.id=id;return b};
     const run=ctrl(local?"Прочитать файл":audio?"Распознать":"Отправить","mediaRun"),cancel=ctrl("Отменить запрос"),record=ctrl("Начать запись","mediaRecord"),stop=ctrl("Остановить запись"),insert=ctrl("Вставить в сообщение","mediaInsert"),save=ctrl("Скачать","mediaDownload");
     const output=make("textarea","media-field");output.id="mediaResult";output.rows=5;output.dir="auto";output.setAttribute("aria-label","Результат");
@@ -3844,7 +3924,8 @@
         if(local&&!pdf){
           let text;
           if(/\.docx$/i.test(file.name))text=await readWord(file,attempt.signal);
-          else {if(!/\.(txt|csv|md)$/i.test(file.name)||file.size>96000)throw Error("Поддерживаются TXT, CSV и MD до 96 КБ.");text=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer()).replace(/\r\n?/g,"\n");}
+          else if(/\.xlsx$/i.test(file.name))text=await readExcel(file,attempt.signal);
+          else {if(!/\.(txt|csv|md)$/i.test(file.name)||file.size>96000)throw Error("Поддерживаются TXT, CSV и MD до 96 КБ.");text=new TextDecoder("utf-8",{fatal:true}).decode(await mediaAwait(file.arrayBuffer(),attempt.signal)).replace(/\r\n?/g,"\n");}
           if(!text.trim()||text.includes("\0")||text.length>documentTextLimit)throw Error("Требуется непустой текст UTF-8 до 24000 символов.");
           if(!alive||attempt.signal.aborted)return;
           output.value=text;output.hidden=false;insert.hidden=false;editResult.hidden=false;exportResult.hidden=false;
@@ -3875,7 +3956,7 @@
         if(kind==="image"){
           if(!["image/png","image/jpeg"].includes(result.mime)||typeof result.image!=="string"||result.image.length>5600000||!/^[A-Za-z0-9+/]+={0,2}$/.test(result.image))throw Error("Некорректное изображение.");
           const bytes=Uint8Array.from(atob(result.image),c=>c.charCodeAt(0));
-          const source="data:"+result.mime+";base64,"+result.image,probe=new Image();probe.src=source;await probe.decode();
+          const source="data:"+result.mime+";base64,"+result.image,probe=new Image();probe.src=source;await mediaAwait(probe.decode(),attempt.signal);
           if(!alive||attempt.signal.aborted)return;
           if(!probe.naturalWidth||!probe.naturalHeight||probe.naturalWidth>4096||probe.naturalHeight>4096)throw Error("Некорректное изображение.");
           image={bytes,mime:result.mime};picture.src=source;picture.hidden=false;save.hidden=false;

@@ -3981,6 +3981,13 @@ test("Word export creates a real DOCX that the local file tool can read back; Ex
     assert.equal(readFileSync(await csv.path(),"utf8"),"\"First\",\"'=1+1\"\r\n\"Second\",\"123\"");
     await page.locator("#modalOverlay .modal-ok").click();
     await page.locator('[data-feature="tool-27"]').click();
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"test.xlsx",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",buffer:excelBytes});
+    await page.locator("#mediaRun").click();await page.locator("#mediaInsert").waitFor({state:"visible"});
+    assert.equal(await page.locator("#mediaResult").inputValue(),"First\t=1+1\nSecond\t123");
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"bad.xlsx",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",buffer:Buffer.from("invalid archive")});
+    await page.locator("#mediaRun").click();await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+    assert.match(await page.locator("#mediaTool [role=status]").textContent(),/XLSX/);
+    assert.equal(await page.locator("#mediaResult").isVisible(),false);
     await page.locator("#mediaTool input[type=file]").setInputFiles({name:"test.docx",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",buffer:wordBytes});
     await page.locator("#mediaRun").click();
     await page.locator("#mediaInsert").waitFor({state:"visible"});
@@ -4362,5 +4369,33 @@ test("side editor exports its edited content without overwriting its draft",asyn
     assert.ok(readFileSync(await doc.path()).includes(Buffer.from("Edited document")));
     await page.locator("#modalOverlay .modal-ok").click();assert.equal(await page.locator("#chatEditorText").inputValue(),"Edited document");
     assert.equal(await page.locator("#messageInput").inputValue(),"");
+  });
+});
+
+
+test("cancel local document reading and PDF export while underlying browser operations are pending",async()=>{
+  await withDesignPreview(async page=>{
+    await page.locator("#attachToggle").click();await page.locator('#attachMenu [data-feature="file"]').click();
+    await page.evaluate(()=>{
+      const original=Blob.prototype.arrayBuffer;
+      Blob.prototype.arrayBuffer=function(){if(this instanceof File&&this.name==="wait.txt"){window.documentReadStarted=true;return new Promise(()=>{})}return original.call(this)};
+    });
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"wait.txt",mimeType:"text/plain",buffer:Buffer.from("waiting")});
+    await page.locator("#mediaRun").click();await page.waitForFunction(()=>window.documentReadStarted);
+    await page.locator("#mediaTool").getByRole("button",{name:"Отменить запрос",exact:true}).click();
+    await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+    assert.equal(await page.locator("#mediaResult").isVisible(),false);
+    assert.equal(await page.locator("#mediaTool [role=status]").textContent(),"Запрос отменён.");
+    await page.locator("#modalOverlay .modal-ok").click();
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-37"]').click();
+    await page.locator("#officeText").fill("Document");await page.locator("#officeFormat").selectOption("PDF");
+    await page.evaluate(()=>{HTMLCanvasElement.prototype.toBlob=function(){window.pdfStarted=true}});
+    await page.locator("#officeDownload").click();await page.waitForFunction(()=>window.pdfStarted);
+    await page.locator("#officeCancel").click();await page.waitForFunction(()=>!document.querySelector("#officeDownload").disabled);
+    assert.equal(await page.locator("#officeText").inputValue(),"Document");
+    assert.equal(await page.locator("#officeExport [role=status]").textContent(),"Запрос отменён.");
+    await page.locator("#officeFormat").selectOption("TXT");
+    const [download]=await Promise.all([page.waitForEvent("download"),page.locator("#officeDownload").click()]);
+    assert.equal(readFileSync(await download.path(),"utf8"),"Document");
   });
 });

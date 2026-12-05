@@ -4037,6 +4037,9 @@ test("invalid PDF stays local and cancellation of audio decoding releases the co
     await page.locator("#mediaRun").click();
     await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
     assert.match(await page.locator("#mediaTool [role=status]").textContent(),/Некорректный PDF/);
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"truncated.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-1.7\ntruncated")});
+    await page.locator("#mediaRun").click();await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+    assert.match(await page.locator("#mediaTool [role=status]").textContent(),/Некорректный PDF/);
     assert.equal(calls,0);await page.locator("#modalOverlay .modal-ok").click();
     await page.evaluate(()=>{
       window.audioClosed=0;window.decodeStarted=false;
@@ -4108,6 +4111,10 @@ test("PDF export downloads a real multi-page PDF with correct cross-reference of
     const bytes=readFileSync(await pdf.path()),raw=bytes.toString("latin1");
     assert.ok(raw.startsWith("%PDF-1.4"));assert.match(raw,/\/Type \/Pages \/Count 2 /);
     assert.equal((raw.match(/\/Filter \/DCTDecode/g)||[]).length,2);
+    assert.match(raw,/\/ToUnicode \d+ 0 R/);assert.match(raw,/3 Tr/);
+    const firstLine="Қазақстан / Русский / English 0";
+    const hex=Array.from({length:firstLine.length},(_,i)=>firstLine.charCodeAt(i).toString(16).padStart(4,"0")).join("").toUpperCase();
+    assert.ok(raw.includes("/ActualText <FEFF"+hex+">"));
     const xref=Number(raw.match(/startxref\n(\d+)\n%%EOF\n$/)[1]);
     assert.equal(raw.slice(xref,xref+4),"xref");
     const lines=raw.slice(xref).split("\n"),count=Number(lines[1].split(" ")[1]);
@@ -4373,6 +4380,10 @@ test("video analysis sends only explicitly approved sampled frames to photo adap
     await page.locator("#videoAudioRun").click();await page.waitForFunction(()=>document.querySelector("#mediaResult").value==="Video transcript");
     assert.equal(calls.length,2);assert.equal(calls[1].kind,"audio");assert.deepEqual(Object.keys(calls[1]).sort(),["data","kind"]);
     assert.equal(Buffer.from(calls[1].data,"base64").subarray(0,4).toString(),"RIFF");
+    await page.locator("#mediaResult").fill("Reviewed transcript");
+    await page.locator("#videoCombine").click();
+    assert.equal(await page.locator("#mediaResult").inputValue(),"Анализ кадров:\nSampled frame result\n\nРасшифровка звука видео:\nReviewed transcript");
+    assert.equal(calls.length,2);assert.equal(await page.locator("#mediaKeep").isVisible(),true);
   });
 });
 test("side editor exports its edited content without overwriting its draft",async()=>{

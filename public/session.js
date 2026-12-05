@@ -3438,9 +3438,38 @@
     }).join(",")).join("\r\n");
   }
 
-  // Local, downloadable PDF 1.4. Raster pages preserve Unicode using installed
-  // fonts, without depending on a remote font, conversion service or printer.
-  // Text in this initial format is visual, not searchable/selectable.
+  // Keep the visual pages and add a Unicode text layer using invisible
+  // monospaced glyphs and explicit Unicode maps. No remote fonts or services.
+  function pdfTextLayer(rows){
+    const hexText=text=>Array.from({length:text.length},(_,i)=>text.charCodeAt(i).toString(16).padStart(4,"0")).join("").toUpperCase();
+    const fonts=[],codes=new Map();
+    for(const line of rows)for(const ch of line){
+      if(codes.has(ch))continue;
+      const index=codes.size,f=Math.floor(index/95),code=32+index%95;
+      if(!fonts[f])fonts[f]=[];
+      fonts[f].push([code,ch]);codes.set(ch,{f,code});
+    }
+    const cmap=entries=>{
+      const head="/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /KazAIUnicode def\n/CMapType 2 def\n1 begincodespacerange\n<20> <7E>\nendcodespacerange\n";
+      return head+entries.length+" beginbfchar\n"+entries.map(([code,ch])=>"<"+code.toString(16).padStart(2,"0")+"> <"+hexText(ch)+">").join("\n")+"\nendbfchar\nendcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n";
+    };
+    function lineCommands(line,x,y,width){
+      const chars=Array.from(line);if(!chars.length)return "";
+      const tz=Math.max(.01,width/(chars.length*14*.6)*100).toFixed(3);
+      let out="/Span << /ActualText <FEFF"+hexText(line)+"> >> BDC\nBT\n3 Tr\n"+tz+" Tz\n1 0 0 1 "+x+" "+y+" Tm\n",current=-1,run="";
+      for(const ch of chars){
+        const {f,code}=codes.get(ch);
+        if(f!==current){if(run)out+="<"+run+"> Tj\n";out+="/F"+f+" 14 Tf\n";current=f;run=""}
+        run+=code.toString(16).padStart(2,"0");
+      }
+      if(run)out+="<"+run+"> Tj\n";
+      return out+"ET\nEMC\n";
+    }
+    return {fonts,cmap,lineCommands};
+  }
+  // Local PDF 1.4: rendered Unicode pages plus invisible searchable text.
+  // The text layer preserves logical characters; selection geometry and
+  // bidirectional ordering depend on the PDF reader.
   async function makeLocalPDF(text,signal){
     const canvas=document.createElement("canvas");canvas.width=1190;canvas.height=1684;
     const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("Создание PDF недоступно.");
@@ -3465,17 +3494,21 @@
       }
       add(line);
     }
-    const pages=[];
+    const pages=[],pageText=[],layer=pdfTextLayer(rows);
     try{
       for(let i=0;i<rows.length;i+=rowsPerPage){
         if(signal.aborted)throw Error("Запрос отменён.");
         ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);
         ctx.fillStyle="#172033";ctx.font='28px Arial, "Segoe UI", sans-serif';ctx.textBaseline="top";
+        let textCommands="";
         for(const [j,line] of rows.slice(i,i+rowsPerPage).entries()){
           ctx.direction=/^[\s\p{P}\p{N}]*[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(line)?"rtl":"ltr";
           ctx.textAlign=ctx.direction==="rtl"?"right":"left";
           ctx.fillText(line,ctx.direction==="rtl"?canvas.width-margin:margin,margin+j*step);
+          const lineWidth=ctx.measureText(line).width/2,x=ctx.direction==="rtl"?545-lineWidth:50;
+          textCommands+=layer.lineCommands(line,x.toFixed(3),(842-(margin+j*step+28)/2).toFixed(3),lineWidth);
         }
+        pageText.push(textCommands);
         ctx.direction="ltr";ctx.textAlign="center";ctx.font="20px Arial, sans-serif";
         ctx.fillText(String(pages.length+1),canvas.width/2,canvas.height-70);
         const blob=await mediaAwait(new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.92)),signal);
@@ -3493,11 +3526,18 @@
     push("%PDF-1.4\n");push(new Uint8Array([37,226,227,207,211,10]));
     obj(1,["<< /Type /Catalog /Pages 2 0 R >>"]);
     obj(2,["<< /Type /Pages /Count "+pages.length+" /Kids ["+pages.map((_,i)=>(3+i*3)+" 0 R").join(" ")+"] >>"]);
+    const fontBase=3+pages.length*3;
+    const fontResources=layer.fonts.map((_,f)=>"/F"+f+" "+(fontBase+f*2)+" 0 R").join(" ");
     for(const [i,bytes] of pages.entries()){
-      const p=3+i*3,im=p+1,content=p+2,commands="q\n595 0 0 842 0 0 cm\n/Im0 Do\nQ\n";
-      obj(p,["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 "+im+" 0 R >> >> /Contents "+content+" 0 R >>"]);
+      const p=3+i*3,im=p+1,content=p+2,commands="q\n595 0 0 842 0 0 cm\n/Im0 Do\nQ\n"+pageText[i];
+      obj(p,["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 "+im+" 0 R >> /Font << "+fontResources+" >> >> /Contents "+content+" 0 R >>"]);
       obj(im,["<< /Type /XObject /Subtype /Image /Width 1190 /Height 1684 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+bytes.length+" >>\nstream\n",bytes,"\nendstream"]);
       obj(content,["<< /Length "+officeUTF8.encode(commands).length+" >>\nstream\n",commands,"endstream"]);
+    }
+    for(const [f,entries] of layer.fonts.entries()){
+      const font=fontBase+f*2,map=font+1,cmap=layer.cmap(entries);
+      obj(font,["<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding /ToUnicode "+map+" 0 R >>"]);
+      obj(map,["<< /Length "+officeUTF8.encode(cmap).length+" >>\nstream\n",cmap,"endstream"]);
     }
     const xref=length,count=offsets.length;
     push("xref\n0 "+count+"\n0000000000 65535 f \n");
@@ -3508,7 +3548,7 @@
 
   function openExportTool(sourceText){
     if(mediaCleanup){const clean=mediaCleanup;mediaCleanup=null;clean()}
-    featureModal("Создание файлов","Подготовьте текст для TXT, Word или PDF. Для Excel и CSV разделяйте столбцы табуляцией, строки переносом. PDF сохраняется как изображение страниц без выделяемого текста.");
+    featureModal("Создание файлов","Подготовьте текст для TXT, Word или PDF. Для Excel и CSV выберите формат исходной таблицы. PDF сохраняет внешний вид страниц и текстовый слой для поиска и копирования.");
     const modal=$("#modalOverlay .feature-modal"),eyebrow=modal.querySelector(".eyebrow");eyebrow.textContent="Kaz AI";
     const panel=make("div","media-tool");panel.id="officeExport";
     const input=make("textarea","media-field");input.rows=8;input.dir="auto";input.id="officeText";input.setAttribute("aria-label","Текст документа");
@@ -3864,6 +3904,10 @@
     const ctrl=(label,id)=>{const b=make("button","session-button",label);b.type="button";if(id)b.id=id;return b};
     const run=ctrl(local?"Прочитать файл":audio?"Распознать":"Отправить","mediaRun"),cancel=ctrl("Отменить запрос"),record=ctrl("Начать запись","mediaRecord"),stop=ctrl("Остановить запись"),insert=ctrl("Вставить в сообщение","mediaInsert"),save=ctrl("Скачать","mediaDownload");
     const videoAudio=ctrl("Распознать звук видео","videoAudioRun");videoAudio.hidden=!videoMode;videoAudio.disabled=true;
+    const videoCombine=ctrl("Объединить анализ кадров и звук","videoCombine");videoCombine.hidden=true;
+    let videoResults={frames:null,audio:null},videoResultKind=null;
+    const rememberVideo=()=>{if(videoResultKind==="frames"||videoResultKind==="audio")videoResults[videoResultKind]=output.value};
+    const refreshVideoCombine=()=>{videoCombine.hidden=!videoMode||!videoResults.frames?.trim()||!videoResults.audio?.trim();videoCombine.disabled=busy};
     const output=make("textarea","media-field");output.id="mediaResult";output.rows=5;output.dir="auto";output.setAttribute("aria-label","Результат");
     const picture=make("img","media-picture");picture.alt="Результат";
     const photoPreview=make("img","media-picture");photoPreview.id="mediaPhotoPreview";photoPreview.alt="Прикреплённая фотография";photoPreview.hidden=true;let previewToken=0,photoData=null,videoPreparation=null;
@@ -3893,6 +3937,7 @@
     voiceSend.disabled=true;voiceStop.disabled=true;voiceReplay.disabled=true;
     output.addEventListener("input",()=>{
       if(busy||output.hidden)return;
+      if(videoMode){rememberVideo();refreshVideoCombine()}
       if(voiceMode){voiceSend.disabled=!output.value.trim();return}
       const usable=Boolean(output.value.trim());
       insert.hidden=!usable;editResult.hidden=!usable;exportResult.hidden=!usable;
@@ -3907,13 +3952,13 @@
     const release=()=>{clearTimeout(timer);clearInterval(tick);timer=tick=null;stream?.getTracks().forEach(t=>{try{t.stop()}catch{}});stream=null;elapsed.hidden=true};
     const stopRecord=()=>{try{if(recording?.state==="recording")recording.stop()}finally{release();stop.hidden=true}};
     const reset=()=>{output.value="";output.hidden=true;insert.hidden=true;insertSelection.hidden=true;insertSelection.disabled=true;save.hidden=true;keep.hidden=true;editResult.hidden=true;exportResult.hidden=true;picture.hidden=true;picture.removeAttribute("src");image=null;resultEntry=null;voiceSend.disabled=true};
-    mediaCleanup=()=>{alive=false;token++;controller?.abort();try{stopRecord()}catch{}releaseSpeech();synth?.removeEventListener?.("voiceschanged",refreshVoices);turns=[];lastSpoken="";voiceHistory.replaceChildren();clearAudioPreview();recorded=null;previewToken++;videoPreparation?.abort();videoPreparation=null;photoData=null;photoPreview.removeAttribute("src");reset();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
+    mediaCleanup=()=>{alive=false;token++;controller?.abort();try{stopRecord()}catch{}releaseSpeech();synth?.removeEventListener?.("voiceschanged",refreshVoices);turns=[];lastSpoken="";voiceHistory.replaceChildren();clearAudioPreview();videoResults={frames:null,audio:null};videoResultKind=null;recorded=null;previewToken++;videoPreparation?.abort();videoPreparation=null;photoData=null;photoPreview.removeAttribute("src");reset();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
     if(kind==="photo"||kind==="image"||videoMode)panel.append(prompt);
     if(kind!=="image"&&!dictation)panel.append(input,clearFile);
     if(kind==="photo"||videoMode)panel.append(photoPreview);
     if(voiceMode)panel.append(voiceHistory,voiceSelect);
     if(audio)panel.append(record,stop,discard,elapsed,audioPreview,audioSave);
-    panel.append(run);if(videoMode)panel.append(videoAudio);panel.append(cancel,status,output,insert,insertSelection,picture,save,keep,editResult,exportResult);
+    panel.append(run);if(videoMode)panel.append(videoAudio,videoCombine);panel.append(cancel,status,output,insert,insertSelection,picture,save,keep,editResult,exportResult);
     if(voiceMode){panel.append(voiceSend,voiceStop,voiceReplay);synth?.addEventListener?.("voiceschanged",refreshVoices);refreshVoices()}
     modal.insertBefore(panel,modal.querySelector(".modal-ok"));
     record.addEventListener("click",async()=>{
@@ -3944,7 +3989,7 @@
       input.value="";input.dispatchEvent(new Event("change",{bubbles:true}));report("Выбранный файл удалён.");
     });
     input.addEventListener("change",async()=>{
-      recorded=null;discard.hidden=true;clearFile.hidden=!input.files?.length;reset();report("");
+      recorded=null;discard.hidden=true;clearFile.hidden=!input.files?.length;videoResults={frames:null,audio:null};videoResultKind=null;refreshVideoCombine();reset();report("");
       if(audio)showAudioPreview(input.files?.[0]);
       if(kind!=="photo"&&!videoMode)return;
       videoPreparation?.abort();videoPreparation=null;
@@ -3980,7 +4025,10 @@
       if((!local||pdf)&&!allowRemote()){report("В автономном предпросмотре ИИ недоступен.");return}
       if(kind!=="image"&&!file){report("Сначала выберите файл или запишите аудио.");return}
       if(!audioFromVideo&&(kind==="photo"||kind==="image"||videoMode)&&!question){report("Введите текст запроса.");return}
-      releaseSpeech();if(audioURL)audioPreview.pause();busy=true;run.disabled=true;videoAudio.disabled=true;record.disabled=true;input.disabled=true;prompt.disabled=true;discard.disabled=true;clearFile.disabled=true;reset();
+      if(videoMode)rememberVideo();
+      releaseSpeech();if(audioURL)audioPreview.pause();busy=true;run.disabled=true;videoAudio.disabled=true;record.disabled=true;input.disabled=true;prompt.disabled=true;discard.disabled=true;clearFile.disabled=true;
+      // Preserve the reviewed video result if the next independent request fails.
+      if(videoMode){output.disabled=true;refreshVideoCombine()}else reset();
       const attempt=new AbortController();controller=attempt;cancel.hidden=false;report("Обработка...");
       try{
         if(local&&!pdf){
@@ -3998,7 +4046,9 @@
         if(pdf){
           if(!file.size||file.size>2*1024*1024)throw Error("PDF должен быть не больше 2 МБ.");
           const bytes=new Uint8Array(await mediaAwait(file.arrayBuffer(),attempt.signal));
-          if(bytes.length<5||String.fromCharCode(...bytes.subarray(0,5))!=="%PDF-")throw Error("Некорректный PDF-файл.");
+          if(!/^%PDF-[12]\.[0-9]/.test(new TextDecoder("ascii").decode(bytes.subarray(0,8)))||
+            !/%%EOF[\x00\t\n\f\r ]*$/.test(new TextDecoder("ascii").decode(bytes.subarray(Math.max(0,bytes.length-1024)))))
+            throw Error("Некорректный PDF-файл.");
           body={kind:"pdf",data:mediaEncode(bytes)};
         }else if(kind==="image")body={kind,prompt:question};
         else if(audio||audioFromVideo)body={kind:"audio",data:await mediaAudio(file,attempt.signal)};
@@ -4025,6 +4075,7 @@
           resultEntry={label:titles[kind],prompt:question,image:{mime:result.mime,data:result.image}};keep.hidden=false;report("Изображение получено.");
         }else{
           if(typeof result.text!=="string"||result.text.length>24000)throw Error("Некорректный ответ.");
+          if(videoMode){reset();videoResultKind=audioFromVideo?"audio":"frames";videoResults[videoResultKind]=result.text;refreshVideoCombine()}
           output.value=result.text;output.hidden=false;insert.hidden=voiceMode||!result.text.trim();
           if(voiceMode)voiceSend.disabled=!result.text.trim();
           if(!voiceMode&&result.text.trim()){editResult.hidden=false;exportResult.hidden=false}
@@ -4032,10 +4083,18 @@
           report(pdf?"Файл прочитан. Проверьте текст перед вставкой.":audioFromVideo?(result.text.trim()?"Расшифровка звука видео получена.":"Речь не распознана."):videoMode?"Анализ выборочных кадров получен.":result.text.trim()?"Результат получен.":"Речь не распознана.");
         }
       }catch(error){if(alive)report(attempt.signal.aborted?"Запрос отменён.":error?.message||"Запрос не выполнен.")}
-      finally{if(alive){busy=false;controller=null;run.disabled=false;videoAudio.disabled=!videoMode||!photoData||file?.size>8*1024*1024;record.disabled=false;input.disabled=false;prompt.disabled=false;discard.disabled=false;clearFile.disabled=false;cancel.hidden=true;refreshSelection()}}
+      finally{if(alive){busy=false;controller=null;run.disabled=false;videoAudio.disabled=!videoMode||!photoData||file?.size>8*1024*1024;record.disabled=false;input.disabled=false;prompt.disabled=false;discard.disabled=false;clearFile.disabled=false;output.disabled=false;cancel.hidden=true;refreshSelection();refreshVideoCombine()}}
     };
     run.addEventListener("click",()=>runMedia());
     videoAudio.addEventListener("click",()=>runMedia(true));
+    videoCombine.addEventListener("click",()=>{
+      if(!alive||busy||videoCombine.hidden||videoCombine.disabled)return;
+      rememberVideo();refreshVideoCombine();if(videoCombine.hidden)return;
+      const text=uiText("Анализ кадров")+":\n"+videoResults.frames+"\n\n"+uiText("Расшифровка звука видео")+":\n"+videoResults.audio;
+      if(text.length>24000){report("Текст результата должен содержать от 1 до 24000 символов.");return}
+      reset();videoResultKind="combined";output.value=text;output.hidden=false;insert.hidden=false;editResult.hidden=false;exportResult.hidden=false;keep.hidden=false;
+      resultEntry={label:titles[kind],prompt:input.files?.[0]?.name.slice(0,255)||"",text};refreshSelection();report("Результаты видео объединены.");
+    });
 
     // Explicit turn-taking: microphone is closed before recognition; the
     // transcript is editable and never sent to GPT-OSS without another click.

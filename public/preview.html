@@ -5457,21 +5457,26 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   async function mediaAudio(file,signal){
     signal?.throwIfAborted();
     if(!file||!file.size||file.size>8*1024*1024)throw Error("Аудиофайл должен быть не больше 8 МБ.");
-    const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)throw Error("Обработка аудио не поддерживается.");
-    const ctx=new Audio();
+    const Audio=window.AudioContext||window.webkitAudioContext,Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+    if(!Audio||!Offline)throw Error("Обработка аудио не поддерживается.");
+    let ctx;try{ctx=new Audio()}catch{throw Error("Обработка аудио не поддерживается.")}
     try{
       const raw=await mediaAwait(file.arrayBuffer(),signal);
       signal?.throwIfAborted();
-      const original=await mediaAwait(ctx.decodeAudioData(raw),signal);
+      let original;try{original=await mediaAwait(ctx.decodeAudioData(raw),signal)}catch{signal?.throwIfAborted();throw Error("Не удалось прочитать звуковую дорожку. Проверьте формат файла.")}
       if(!Number.isFinite(original.duration)||original.duration<=0||original.duration>60)throw Error("Выберите аудио длительностью до 60 секунд.");
       const n=Math.floor(original.duration*16000);if(!n)throw Error("Аудиозапись пуста.");
-      const offline=new OfflineAudioContext(1,n,16000),source=offline.createBufferSource();source.buffer=original;source.connect(offline.destination);source.start();
-      const samples=(await mediaAwait(offline.startRendering(),signal)).getChannelData(0),bytes=new Uint8Array(44+n*2),v=new DataView(bytes.buffer);
+      let samples;
+      try{const offline=new Offline(1,n,16000),source=offline.createBufferSource();source.buffer=original;source.connect(offline.destination);source.start();
+        samples=(await mediaAwait(offline.startRendering(),signal)).getChannelData(0);
+        if(samples.length!==n)throw Error("Invalid rendered length");
+      }catch{signal?.throwIfAborted();throw Error("Не удалось подготовить аудио для распознавания.")}
+      const bytes=new Uint8Array(44+n*2),v=new DataView(bytes.buffer);
       signal?.throwIfAborted();
       const label=(o,t)=>{for(let i=0;i<t.length;i++)bytes[o+i]=t.charCodeAt(i)};
       label(0,"RIFF");v.setUint32(4,bytes.length-8,true);label(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);
       v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);label(36,"data");v.setUint32(40,n*2,true);
-      for(let i=0;i<n;i++){const s=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,s<0?s*32768:s*32767,true)}
+      for(let i=0;i<n;i++){if(!Number.isFinite(samples[i]))throw Error("Не удалось подготовить аудио для распознавания.");const s=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,s<0?s*32768:s*32767,true)}
       return mediaEncode(bytes);
     }finally{try{const closing=ctx.close();if(signal?.aborted)void closing.catch(()=>{});else await mediaAwait(closing,signal)}catch{}}
   }
@@ -6185,7 +6190,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   }
   // Video is decoded in the browser, not uploaded. Only the displayed
   // contact sheet is sent on explicit confirmation via the photo adapter.
-  async function prepareVideoSheet(file,signal){
+  async function prepareVideoSheet(file,signal,range=null){
     if(!file||!file.size||file.size>25*1024*1024||!/\.(mp4|webm|mov)$/i.test(file.name)||!/^video\//i.test(file.type))throw Error("Выберите MP4, WebM или MOV до 25 МБ.");
     const video=document.createElement("video"),canvas=document.createElement("canvas");
     video.muted=true;video.preload="metadata";video.playsInline=true;
@@ -6208,6 +6213,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     try{
       await wait("loadedmetadata",()=>{video.src=url;video.load()},()=>video.readyState>=1);
       if(!Number.isFinite(video.duration)||video.duration<=0||video.duration>120||!video.videoWidth||!video.videoHeight||video.videoWidth>4096||video.videoHeight>4096)throw Error("Видео: до 120 секунд и 4096 × 4096.");
+      const duration=video.duration,start=range?.start??0,end=range?.end??duration;
+      if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end>duration||end<=start)throw Error("Укажите корректный интервал видео.");
       if(video.readyState<2)await wait("loadeddata",null,()=>video.readyState>=2);
       canvas.width=1200;canvas.height=744;
       const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("Извлечение кадров недоступно.");
@@ -6216,7 +6223,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const times=[];
       for(let i=0;i<6;i++){
         check();
-        const t=video.duration*(i+.5)/6;
+        const t=start+(end-start)*(i+.5)/6;
         if(Math.abs(video.currentTime-t)>.00001||video.readyState<2)await wait("seeked",()=>{video.currentTime=t},()=>!video.seeking&&video.readyState>=2&&Math.abs(video.currentTime-t)<.00001);
         check();
         const x=(i%2)*600,y=Math.floor(i/2)*248,scale=Math.min(600/video.videoWidth,220/video.videoHeight),w=video.videoWidth*scale,h=video.videoHeight*scale;
@@ -6225,7 +6232,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       }
       const blob=await mediaAwait(new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.85)),signal);
       check();if(!blob||!blob.size||blob.size>2*1024*1024)throw Error("Не удалось подготовить кадры видео.");
-      return {data:mediaEncode(new Uint8Array(await mediaAwait(blob.arrayBuffer(),signal))),times};
+      return {data:mediaEncode(new Uint8Array(await mediaAwait(blob.arrayBuffer(),signal))),times,duration,start,end};
     }finally{
       video.pause();video.removeAttribute("src");video.load();URL.revokeObjectURL(url);canvas.width=canvas.height=1;
     }
@@ -6256,6 +6263,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const run=ctrl(local?"Прочитать файл":audio?"Распознать":"Отправить","mediaRun"),cancel=ctrl("Отменить запрос"),record=ctrl("Начать запись","mediaRecord"),stop=ctrl("Остановить запись"),insert=ctrl("Вставить в сообщение","mediaInsert"),save=ctrl("Скачать","mediaDownload");
     const videoAudio=ctrl("Распознать звук видео","videoAudioRun");videoAudio.hidden=!videoMode;videoAudio.disabled=true;
     const videoCombine=ctrl("Объединить анализ кадров и звук","videoCombine");videoCombine.hidden=true;
+    const videoRange=make("div","media-tool");videoRange.id="videoRange";videoRange.hidden=true;
+    const videoStart=make("input","media-field"),videoEnd=make("input","media-field");
+    for(const [field,id,label] of [[videoStart,"videoStart","Начало фрагмента (секунды)"],[videoEnd,"videoEnd","Конец фрагмента (секунды)"]]){
+      field.type="number";field.id=id;field.min="0";field.step="any";field.setAttribute("aria-label",label);
+      const caption=make("label","media-status",label);caption.htmlFor=id;videoRange.append(caption,field);
+    }
+    const videoResample=ctrl("Подготовить кадры фрагмента","videoResample");videoRange.append(videoResample);
+    const syncVideoRange=()=>{videoRange.hidden=!videoMode||!photoData;videoResample.disabled=busy||!!videoPreparation;videoStart.disabled=videoEnd.disabled=videoResample.disabled};
     let videoResults={frames:null,audio:null},videoResultKind=null;
     const rememberVideo=()=>{if(videoResultKind==="frames"||videoResultKind==="audio")videoResults[videoResultKind]=output.value};
     const refreshVideoCombine=()=>{videoCombine.hidden=!videoMode||!videoResults.frames?.trim()||!videoResults.audio?.trim();videoCombine.disabled=busy};
@@ -6300,7 +6315,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const releaseSpeech=()=>{speechQueue.stop();voiceStop.disabled=true;voiceReplay.disabled=busy||!lastSpoken||!voices.length};
     for(const e of [cancel,stop,insert,save,output,picture,keep,editResult,exportResult,insertSelection])e.hidden=true;
     let alive=true,busy=false,controller=null,recording=null,stream=null,timer=null,recorded=null,image=null,token=0,resultEntry=null,permissionPending=false;
-    const restoreRecordControls=()=>{record.disabled=false;run.disabled=false;input.disabled=false;clearFile.disabled=false;discard.hidden=!recorded;voiceSend.disabled=!voiceMode||output.hidden||!output.value.trim();refreshVoices()};
+    const restoreRecordControls=()=>{record.disabled=false;run.disabled=false;input.disabled=false;clearFile.disabled=false;discard.hidden=!recorded;for(const control of [output,save,keep,insert,editResult,exportResult,audioSave])control.disabled=false;voiceSend.disabled=!voiceMode||output.hidden||!output.value.trim();refreshSelection();refreshVoices()};
     const cancelPermission=()=>{if(!permissionPending)return false;permissionPending=false;token++;cancel.hidden=true;restoreRecordControls();report("Запрос отменён.");return true};
     const report=text=>{if(alive)status.textContent=text};
     const release=()=>{clearTimeout(timer);clearInterval(tick);timer=tick=null;stream?.getTracks().forEach(t=>{try{t.stop()}catch{}});stream=null;elapsed.hidden=true};
@@ -6310,6 +6325,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     if(kind==="photo"||kind==="image"||videoMode)panel.append(prompt);
     if(kind!=="image"&&!dictation)panel.append(input,clearFile);
     if(kind==="photo"||videoMode)panel.append(photoPreview);
+    if(videoMode)panel.append(videoRange);
     if(voiceMode)panel.append(voiceHistory,voiceSelect);
     if(audio)panel.append(record,stop,discard,elapsed,audioPreview,audioSave);
     panel.append(run);if(videoMode)panel.append(videoAudio,videoCombine);panel.append(cancel,status,output,insert,insertSelection,picture,save,keep,editResult,exportResult);
@@ -6318,16 +6334,16 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     record.addEventListener("click",async()=>{
       if(!alive||busy||permissionPending||recording?.state==="recording")return;
       releaseSpeech();if(audioURL)audioPreview.pause();
-      const generation=++token;permissionPending=true;record.disabled=true;run.disabled=true;input.disabled=true;clearFile.disabled=true;discard.hidden=true;voiceSend.disabled=true;cancel.hidden=false;report("Ожидается разрешение на использование микрофона.");
+      const generation=++token;permissionPending=true;record.disabled=true;run.disabled=true;input.disabled=true;clearFile.disabled=true;discard.hidden=true;voiceSend.disabled=true;for(const control of [output,save,keep,insert,insertSelection,editResult,exportResult,audioSave])control.disabled=true;cancel.hidden=false;report("Ожидается разрешение на использование микрофона.");
       try{
         if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error("Микрофон недоступен.");
         const acquired=await navigator.mediaDevices.getUserMedia({audio:true});
         if(!alive||generation!==token){acquired.getTracks().forEach(t=>{try{t.stop()}catch{}});return}
         permissionPending=false;cancel.hidden=true;stream=acquired;recording=new MediaRecorder(stream);const recorder=recording,chunks=[];let bytes=0;
         recorder.ondataavailable=e=>{if(e.data.size){bytes+=e.data.size;if(bytes<=8*1024*1024)chunks.push(e.data);else stopRecord()}};
-        recorder.onstop=()=>{if(!alive||generation!==token)return;release();record.disabled=false;run.disabled=false;input.disabled=false;clearFile.disabled=false;stop.hidden=true;
-          recorded=bytes>0&&bytes<=8*1024*1024?new Blob(chunks,{type:recorder.mimeType}):null;discard.hidden=!recorded;showAudioPreview(recorded);report(recorded?"Запись готова. Нажмите «Распознать».":"Запись пуста или слишком большая.")};
-        recorder.onerror=()=>{if(!alive||generation!==token)return;token++;release();record.disabled=false;run.disabled=false;input.disabled=false;clearFile.disabled=false;stop.hidden=true;discard.hidden=true;recorded=null;report("Не удалось записать аудио.")};
+        recorder.onstop=()=>{if(!alive||generation!==token)return;release();stop.hidden=true;
+          recorded=bytes>0&&bytes<=8*1024*1024?new Blob(chunks,{type:recorder.mimeType}):null;restoreRecordControls();showAudioPreview(recorded);report(recorded?"Запись готова. Нажмите «Распознать».":"Запись пуста или слишком большая.")};
+        recorder.onerror=()=>{if(!alive||generation!==token)return;token++;release();stop.hidden=true;recorded=null;restoreRecordControls();report("Не удалось записать аудио.")};
         recorder.start(1000);
         clearAudioPreview();recorded=null;input.value="";clearFile.hidden=true;reset();discard.hidden=false;
         stop.hidden=false;recordStarted=Date.now();elapsed.hidden=false;elapsed.textContent="0:00 / 1:00";
@@ -6337,7 +6353,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     });
     stop.addEventListener("click",()=>{try{stopRecord()}catch{token++;release();restoreRecordControls();stop.hidden=true;report("Не удалось записать аудио.")}});
     discard.addEventListener("click",()=>{
-      if(!alive||busy)return;token++;try{stopRecord()}catch{}recorded=null;clearAudioPreview();input.value="";clearFile.hidden=true;reset();record.disabled=false;run.disabled=false;input.disabled=false;clearFile.disabled=false;discard.hidden=true;report("Запись удалена.")
+      if(!alive||busy)return;token++;try{stopRecord()}catch{}recorded=null;clearAudioPreview();input.value="";clearFile.hidden=true;reset();restoreRecordControls();report("Запись удалена.")
     });
     clearFile.addEventListener("click",()=>{
       if(!alive||busy||clearFile.disabled||recording?.state==="recording"||!input.files?.length)return;
@@ -6348,7 +6364,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(audio)showAudioPreview(input.files?.[0]);
       if(kind!=="photo"&&!videoMode)return;
       videoPreparation?.abort();videoPreparation=null;
-      const generation=++previewToken;photoData=null;photoPreview.hidden=true;photoPreview.removeAttribute("src");
+      const generation=++previewToken;photoData=null;photoPreview.hidden=true;photoPreview.removeAttribute("src");syncVideoRange();
       const file=input.files?.[0];videoAudio.disabled=true;
       if(!file){run.disabled=false;cancel.hidden=true;return}
       run.disabled=true;
@@ -6358,7 +6374,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           report("Извлекаю кадры видео...");
           const sheet=await prepareVideoSheet(file,prep.signal);
           if(!alive||generation!==previewToken||prep.signal.aborted)return;
-          photoData={file,...sheet};photoPreview.src="data:image/jpeg;base64,"+sheet.data;photoPreview.alt=uiText("Кадры видео");photoPreview.hidden=false;report("Кадры готовы. Проверьте их перед отправкой.");return;
+          photoData={file,...sheet};videoStart.max=videoEnd.max=String(sheet.duration);videoStart.value=String(sheet.start);videoEnd.value=String(sheet.end);photoPreview.src="data:image/jpeg;base64,"+sheet.data;photoPreview.alt=uiText("Кадры видео");photoPreview.hidden=false;report("Кадры готовы. Проверьте их перед отправкой.");return;
         }
         if(!file.size||file.size>2*1024*1024||!/^image\/(jpeg|png)$/.test(file.type))throw Error("Выберите JPEG или PNG до 2 МБ.");
         const encoded=mediaEncode(new Uint8Array(await mediaAwait(file.arrayBuffer(),prep.signal)));
@@ -6369,7 +6385,22 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         if(!probe.naturalWidth||!probe.naturalHeight||probe.naturalWidth>4096||probe.naturalHeight>4096)throw Error("Максимальный размер фотографии: 4096 × 4096.");
         photoData={file,data:encoded};photoPreview.src=source;photoPreview.hidden=false;
       }catch(error){if(alive&&generation===previewToken){report(error?.name==="AbortError"?"Запрос отменён.":error?.message||"Не удалось открыть изображение.");photoData=null}}
-      finally{if(alive&&generation===previewToken){videoPreparation=null;run.disabled=false;videoAudio.disabled=!videoMode||!photoData||file.size>8*1024*1024;cancel.hidden=true}}
+      finally{if(alive&&generation===previewToken){videoPreparation=null;run.disabled=false;videoAudio.disabled=!videoMode||!photoData||file.size>8*1024*1024||photoData.duration>60;cancel.hidden=true;syncVideoRange()}}
+    });
+    videoResample.addEventListener("click",async()=>{
+      if(!alive||busy||videoPreparation||!videoMode||!photoData)return;
+      const start=videoStart.valueAsNumber,end=videoEnd.valueAsNumber,file=photoData.file;
+      if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end>photoData.duration||end<=start){report("Укажите корректный интервал видео.");return}
+      const generation=++previewToken,prep=new AbortController();videoPreparation=prep;run.disabled=true;videoAudio.disabled=true;cancel.hidden=false;syncVideoRange();report("Извлекаю кадры видео...");
+      try{
+        const sheet=await prepareVideoSheet(file,prep.signal,{start,end});
+        if(!alive||generation!==previewToken||prep.signal.aborted)return;
+        // A newly approved frame range invalidates only the old frame result.
+        rememberVideo();videoResults.frames=null;
+        if(videoResultKind==="frames"||videoResultKind==="combined"){reset();videoResultKind=null}
+        photoData={file,...sheet};photoPreview.src="data:image/jpeg;base64,"+sheet.data;refreshVideoCombine();report("Кадры готовы. Проверьте их перед отправкой.");
+      }catch(error){if(alive&&generation===previewToken){videoStart.value=String(photoData.start);videoEnd.value=String(photoData.end);report(prep.signal.aborted?"Запрос отменён.":error?.message||"Не удалось прочитать видео в этом браузере.")}}
+      finally{if(alive&&generation===previewToken){videoPreparation=null;run.disabled=false;videoAudio.disabled=file.size>8*1024*1024||photoData.duration>60;cancel.hidden=true;syncVideoRange()}}
     });
     cancel.addEventListener("click",()=>{if(cancelPermission())return;controller?.abort();videoPreparation?.abort();report("Запрос отменён.")});
     const runMedia=async(audioFromVideo=false)=>{
@@ -6383,7 +6414,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(videoMode)rememberVideo();
       releaseSpeech();if(audioURL)audioPreview.pause();busy=true;run.disabled=true;videoAudio.disabled=true;record.disabled=true;input.disabled=true;prompt.disabled=true;discard.disabled=true;clearFile.disabled=true;
       // Keep the previous reviewed result until a replacement is validated.
-      output.disabled=true;save.disabled=true;keep.disabled=true;insert.disabled=true;editResult.disabled=true;exportResult.disabled=true;audioSave.disabled=true;refreshSelection();refreshVideoCombine();
+      output.disabled=true;save.disabled=true;keep.disabled=true;insert.disabled=true;editResult.disabled=true;exportResult.disabled=true;audioSave.disabled=true;refreshSelection();refreshVideoCombine();syncVideoRange();
       const attempt=new AbortController();controller=attempt;cancel.hidden=false;report("Обработка...");
       try{
         if(local&&!pdf){
@@ -6439,7 +6470,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           report(pdf?"Файл прочитан. Проверьте текст перед вставкой.":audioFromVideo?(result.text.trim()?"Расшифровка звука видео получена.":"Речь не распознана."):videoMode?"Анализ выборочных кадров получен.":result.text.trim()?"Результат получен.":"Речь не распознана.");
         }
       }catch(error){if(alive)report(attempt.signal.aborted?"Запрос отменён.":error?.message||"Запрос не выполнен.")}
-      finally{if(alive){busy=false;controller=null;run.disabled=false;videoAudio.disabled=!videoMode||!photoData||file?.size>8*1024*1024;record.disabled=false;input.disabled=false;prompt.disabled=false;discard.disabled=false;clearFile.disabled=false;output.disabled=false;for(const control of [save,keep,insert,editResult,exportResult,audioSave])control.disabled=false;voiceSend.disabled=!voiceMode||output.hidden||!output.value.trim();cancel.hidden=true;refreshSelection();refreshVideoCombine()}}
+      finally{if(alive){busy=false;controller=null;run.disabled=false;videoAudio.disabled=!videoMode||!photoData||file?.size>8*1024*1024||photoData.duration>60;record.disabled=false;input.disabled=false;prompt.disabled=false;discard.disabled=false;clearFile.disabled=false;output.disabled=false;for(const control of [save,keep,insert,editResult,exportResult,audioSave])control.disabled=false;voiceSend.disabled=!voiceMode||output.hidden||!output.value.trim();cancel.hidden=true;refreshSelection();refreshVideoCombine();syncVideoRange()}}
     };
     run.addEventListener("click",()=>runMedia());
     videoAudio.addEventListener("click",()=>runMedia(true));
@@ -12364,6 +12395,13 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   dictionary["Некорректный PDF-файл."]={"en":"Invalid PDF file.","kk":"Жарамсыз PDF файлы.","pt":"Ficheiro PDF inválido.","es":"Archivo PDF no válido.","fr":"Fichier PDF non valide.","ar":"ملف PDF غير صالح.","zh":"无效的 PDF 文件。","ko":"잘못된 PDF 파일입니다.","ja":"無効な PDF ファイルです。","de":"Ungültige PDF-Datei.","it":"File PDF non valido.","tr":"Geçersiz PDF dosyası.","pl":"Nieprawidłowy plik PDF.","hi":"अमान्य PDF फ़ाइल।","vi":"Tệp PDF không hợp lệ.","id":"Berkas PDF tidak valid."};
   dictionary["Ожидается разрешение на использование микрофона."]={"en":"Waiting for microphone permission.","kk":"Микрофонға рұқсат күтілуде.","pt":"A aguardar autorização do microfone.","es":"Esperando permiso del micrófono.","fr":"En attente de l’autorisation du microphone.","ar":"في انتظار إذن استخدام الميكروفون.","zh":"正在等待麦克风权限。","ko":"마이크 권한을 기다리는 중입니다.","ja":"マイクの許可を待っています。","de":"Warte auf Mikrofonberechtigung.","it":"In attesa del permesso del microfono.","tr":"Mikrofon izni bekleniyor.","pl":"Oczekiwanie na zgodę na mikrofon.","hi":"माइक्रोफ़ोन की अनुमति की प्रतीक्षा है।","vi":"Đang chờ quyền sử dụng micrô.","id":"Menunggu izin mikrofon."};
   dictionary["Файл прочитан. Проверьте текст перед вставкой."]={"en":"File read. Review the text before inserting.","kk":"Файл оқылды. Кірістірмес бұрын мәтінді тексеріңіз.","pt":"Ficheiro lido. Reveja o texto antes de inserir.","es":"Archivo leído. Revisa el texto antes de insertarlo.","fr":"Fichier lu. Vérifiez le texte avant insertion.","ar":"تمت قراءة الملف. راجع النص قبل إدراجه.","zh":"文件已读取。插入前请检查文本。","ko":"파일을 읽었습니다. 삽입 전에 텍스트를 확인하세요.","ja":"ファイルを読み込みました。挿入前にテキストを確認してください。","de":"Datei gelesen. Prüfen Sie den Text vor dem Einfügen.","it":"File letto. Controlla il testo prima di inserirlo.","tr":"Dosya okundu. Eklemeden önce metni kontrol edin.","pl":"Plik odczytano. Sprawdź tekst przed wstawieniem.","hi":"फ़ाइल पढ़ ली गई। डालने से पहले पाठ जाँचें।","vi":"Đã đọc tệp. Kiểm tra văn bản trước khi chèn.","id":"Berkas dibaca. Periksa teks sebelum menyisipkan."};
+  dictionary["Начало фрагмента (секунды)"]={"en":"Start of clip (seconds)","kk":"Үзіндінің басы (секунд)","pt":"Início do trecho (segundos)","es":"Inicio del fragmento (segundos)","fr":"Début du fragment (secondes)","ar":"بداية المقطع (ثوانٍ)","zh":"片段开始（秒）","ko":"구간 시작(초)","ja":"区間の開始（秒）","de":"Abschnittsbeginn (Sekunden)","it":"Inizio del segmento (secondi)","tr":"Bölüm başlangıcı (saniye)","pl":"Początek fragmentu (sekundy)","hi":"खंड की शुरुआत (सेकंड)","vi":"Đầu đoạn (giây)","id":"Awal cuplikan (detik)"};
+  dictionary["Конец фрагмента (секунды)"]={"en":"End of clip (seconds)","kk":"Үзіндінің соңы (секунд)","pt":"Fim do trecho (segundos)","es":"Fin del fragmento (segundos)","fr":"Fin du fragment (secondes)","ar":"نهاية المقطع (ثوانٍ)","zh":"片段结束（秒）","ko":"구간 끝(초)","ja":"区間の終了（秒）","de":"Abschnittsende (Sekunden)","it":"Fine del segmento (secondi)","tr":"Bölüm sonu (saniye)","pl":"Koniec fragmentu (sekundy)","hi":"खंड का अंत (सेकंड)","vi":"Cuối đoạn (giây)","id":"Akhir cuplikan (detik)"};
+  dictionary["Подготовить кадры фрагмента"]={"en":"Prepare clip frames","kk":"Үзінді кадрларын дайындау","pt":"Preparar quadros do trecho","es":"Preparar fotogramas del fragmento","fr":"Préparer les images du fragment","ar":"إعداد إطارات المقطع","zh":"准备片段帧","ko":"구간 프레임 준비","ja":"区間のフレームを準備","de":"Abschnittsbilder vorbereiten","it":"Prepara fotogrammi del segmento","tr":"Bölüm karelerini hazırla","pl":"Przygotuj klatki fragmentu","hi":"खंड के फ़्रेम तैयार करें","vi":"Chuẩn bị khung hình đoạn","id":"Siapkan bingkai cuplikan"};
+  dictionary["Укажите корректный интервал видео."]={"en":"Enter a valid video interval.","kk":"Бейненің дұрыс аралығын көрсетіңіз.","pt":"Indique um intervalo de vídeo válido.","es":"Indica un intervalo de vídeo válido.","fr":"Indiquez un intervalle vidéo valide.","ar":"حدد نطاق فيديو صالحًا.","zh":"请输入有效的视频区间。","ko":"유효한 영상 구간을 입력하세요.","ja":"有効な動画区間を指定してください。","de":"Geben Sie einen gültigen Videoabschnitt an.","it":"Indica un intervallo video valido.","tr":"Geçerli bir video aralığı girin.","pl":"Podaj prawidłowy przedział filmu.","hi":"मान्य वीडियो अंतराल दर्ज करें।","vi":"Nhập khoảng video hợp lệ.","id":"Masukkan rentang video yang valid."};
+  dictionary["Не удалось прочитать звуковую дорожку. Проверьте формат файла."]={"en":"Could not read the audio track. Check the file format.","kk":"Дыбыс жолын оқу мүмкін болмады. Файл пішімін тексеріңіз.","pt":"Não foi possível ler a faixa de áudio. Verifique o formato.","es":"No se pudo leer la pista de audio. Comprueba el formato.","fr":"Impossible de lire la piste audio. Vérifiez le format du fichier.","ar":"تعذرت قراءة المسار الصوتي. تحقق من تنسيق الملف.","zh":"无法读取音轨。请检查文件格式。","ko":"오디오 트랙을 읽을 수 없습니다. 파일 형식을 확인하세요.","ja":"音声トラックを読み込めません。ファイル形式を確認してください。","de":"Audiospur konnte nicht gelesen werden. Prüfen Sie das Dateiformat.","it":"Impossibile leggere la traccia audio. Verifica il formato.","tr":"Ses parçası okunamadı. Dosya biçimini kontrol edin.","pl":"Nie udało się odczytać ścieżki audio. Sprawdź format.","hi":"ऑडियो ट्रैक पढ़ा नहीं जा सका। फ़ाइल प्रारूप जाँचें।","vi":"Không thể đọc bản âm thanh. Kiểm tra định dạng tệp.","id":"Trek audio tidak dapat dibaca. Periksa format berkas."};
+  dictionary["Не удалось подготовить аудио для распознавания."]={"en":"Could not prepare audio for transcription.","kk":"Дыбысты тануға дайындау мүмкін болмады.","pt":"Não foi possível preparar o áudio para transcrição.","es":"No se pudo preparar el audio para transcribir.","fr":"Impossible de préparer l’audio pour la transcription.","ar":"تعذر إعداد الصوت للتفريغ.","zh":"无法准备音频进行转录。","ko":"음성을 받아쓰기용으로 준비할 수 없습니다.","ja":"文字起こし用の音声を準備できません。","de":"Audio konnte nicht für die Transkription vorbereitet werden.","it":"Impossibile preparare l’audio per la trascrizione.","tr":"Ses metne dönüştürme için hazırlanamadı.","pl":"Nie udało się przygotować dźwięku do transkrypcji.","hi":"ऑडियो को लिप्यंतरण के लिए तैयार नहीं किया जा सका।","vi":"Không thể chuẩn bị âm thanh để chép lời.","id":"Audio tidak dapat disiapkan untuk transkripsi."};
+  dictionary["Обработка аудио не поддерживается."]={"en":"Audio processing is not supported.","kk":"Дыбысты өңдеуге қолдау көрсетілмейді.","pt":"O processamento de áudio não é suportado.","es":"No se admite el procesamiento de audio.","fr":"Le traitement audio n’est pas pris en charge.","ar":"معالجة الصوت غير مدعومة.","zh":"不支持音频处理。","ko":"오디오 처리가 지원되지 않습니다.","ja":"音声処理はサポートされていません。","de":"Audioverarbeitung wird nicht unterstützt.","it":"Elaborazione audio non supportata.","tr":"Ses işleme desteklenmiyor.","pl":"Przetwarzanie dźwięku nie jest obsługiwane.","hi":"ऑडियो प्रोसेसिंग समर्थित नहीं है।","vi":"Không hỗ trợ xử lý âm thanh.","id":"Pemrosesan audio tidak didukung."};
   dictionary["Прочитать файл"]={"en":"Read file","kk":"Файлды оқу","pt":"Ler ficheiro","es":"Leer archivo","fr":"Lire le fichier","ar":"قراءة الملف","zh":"读取文件","ko":"파일 읽기","ja":"ファイルを読み込む","de":"Datei lesen","it":"Leggi file","tr":"Dosyayı oku","pl":"Odczytaj plik","hi":"फ़ाइल पढ़ें","vi":"Đọc tệp","id":"Baca berkas"};
   dictionary["Вставить в сообщение"]={"en":"Insert into message","kk":"Хабарға енгізу"};
   dictionary["Текст документа"]={"en":"Document text","kk":"Құжат мәтіні"};

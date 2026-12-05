@@ -4391,6 +4391,13 @@ test("video analysis sends only explicitly approved sampled frames to photo adap
     await page.locator("#videoCombine").click();
     assert.equal(await page.locator("#mediaResult").inputValue(),"Анализ кадров:\nSampled frame result\n\nРасшифровка звука видео:\nReviewed transcript");
     assert.equal(calls.length,2);assert.equal(await page.locator("#mediaKeep").isVisible(),true);
+    await page.locator("#videoStart").fill("10");await page.locator("#videoEnd").fill("2");await page.locator("#videoResample").click();
+    assert.match(await page.locator("#mediaTool [role=status]").textContent(),/интервал/);
+    await page.locator("#videoStart").fill("2");await page.locator("#videoEnd").fill("8");await page.locator("#videoResample").click();
+    await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+    assert.equal(calls.length,2);assert.equal(await page.locator("#videoCombine").isVisible(),false);
+    await page.locator("#mediaRun").click();await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+    assert.equal(calls.length,3);assert.match(calls[2].prompt,/2\.50 s, 3\.50 s, 4\.50 s, 5\.50 s, 6\.50 s, 7\.50 s/);
   });
 });
 test("side editor exports its edited content without overwriting its draft",async()=>{
@@ -4530,5 +4537,24 @@ test("document dialog localizes core file instructions in French without alterin
     await page.locator("#mediaRun").click();await page.locator("#mediaResult").waitFor({state:"visible"});
     assert.equal(await page.locator("#mediaResult").inputValue(),"Қазақстан / Русский");
     await page.waitForFunction(()=>document.querySelector("#mediaTool [role=status]").textContent==="Fichier lu. Vérifiez le texte avant insertion.");
+  });
+});
+
+
+test("unsupported audio decoding gives an explicit error and never sends a provider request",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8");let calls=0;
+    await page.route("https://kaz-ai.test/**",async route=>{
+      if(new URL(route.request().url()).pathname==="/api/media"){calls++;return route.fulfill({status:500})}
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");
+    await page.evaluate(()=>{window.AudioContext=class{decodeAudioData(){return Promise.reject(Error("bad audio"))}close(){window.audioContextClosed=true;return Promise.resolve()}}});
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-35"]').click();
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"bad.wav",mimeType:"audio/wav",buffer:Buffer.from("bad")});
+    await page.locator("#mediaRun").click();await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+    assert.match(await page.locator("#mediaTool [role=status]").textContent(),/звуковую дорожку/);
+    assert.equal(calls,0);assert.equal(await page.evaluate(()=>window.audioContextClosed),true);
+    assert.equal(await page.locator("#mediaAudioSave").isVisible(),true);
   });
 });

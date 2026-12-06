@@ -2169,7 +2169,7 @@ test('tools show accurate localized readiness and accessible labels after langua
     for(const id of [22,23,24])assert.match(await page.locator('#toolGroups [data-feature="tool-'+id+'"]').getAttribute('aria-label'),/, Working$/);
     assert.match(await page.locator('#toolGroups [data-feature="tool-17"]').getAttribute('aria-label'),/Planned$/);
     assert.equal(await page.locator('#toolGroups [data-feature="tool-15"] small').textContent(),'Working');
-    for(const id of [22,23,24])assert.equal(await page.locator('#toolGroups [data-feature="tool-'+id+'"] small').textContent(),'Working');
+    for(const id of [22,23,24,27,31,33,35,37,38])assert.equal(await page.locator('#toolGroups [data-feature="tool-'+id+'"] small').textContent(),'Working');
     await page.locator('#languageToggle').click();
     await page.locator('#languageMenu [data-language="kk"]').click();
     assert.equal(await page.locator('#toast').textContent(),'Интерфейс тілі: Қазақша');
@@ -4091,6 +4091,10 @@ test("generated image can be explicitly saved in a session chat and downloaded a
     await page.locator("#attachToggle").click();
     await page.locator('#attachMenu [data-feature="image-create"]').click();
     await page.locator("#mediaTool textarea").first().fill("My image");
+    await page.locator("#mediaTool textarea").first().evaluate(el=>{el.setSelectionRange(el.value.length,el.value.length);const data=new DataTransfer();data.setData("text/plain","a".repeat(2049));el.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}))});
+    await page.locator("#mediaRun").click();assert.equal(calls,0);
+    assert.equal(await page.locator("#mediaTool textarea").first().inputValue(),"My image");
+    await page.locator("#mediaTool textarea").first().fill("My revised image");
     await page.locator("#mediaRun").click();await page.locator("#mediaKeep").waitFor({state:"visible"});
     await page.locator("#mediaTool textarea").first().fill("Failed replacement");
     await page.locator("#mediaRun").click();await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
@@ -4233,6 +4237,12 @@ test("dictation records, releases microphone, transcribes only explicitly and pr
     assert.equal(requests,1);assert.equal(await page.locator("#mediaResult").inputValue(),"Reviewed dictation");
     assert.equal(await page.locator("#mediaAudioPreview").getAttribute("src"),originalAudio);
     assert.equal(await page.locator("#mediaAudioPreview").isVisible(),true);
+    await page.evaluate(()=>{window.voiceFixture.empty=false});
+    await page.locator("#mediaRecord").click();await page.locator("#mediaElapsed").waitFor({state:"visible"});
+    await page.locator("#mediaTool").getByRole("button",{name:"Отменить запрос",exact:true}).click();
+    await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+    assert.equal(requests,1);assert.equal(await page.locator("#mediaResult").inputValue(),"Reviewed dictation");
+    assert.equal(await page.locator("#mediaAudioPreview").getAttribute("src"),originalAudio);
     await page.locator("#mediaInsert").click();assert.equal(await page.locator("#messageInput").inputValue(),"Original\n\nReviewed dictation");
   });
 });
@@ -4406,6 +4416,8 @@ test("video analysis sends only explicitly approved sampled frames to photo adap
     await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-36"]').click();
     await page.locator("#mediaTool input[type=file]").setInputFiles({name:"test.mp4",mimeType:"video/mp4",buffer:Buffer.from("fixture")});
     await page.locator("#mediaPhotoPreview").waitFor({state:"visible"});
+    assert.equal(await page.locator("#videoLocalPreview").isVisible(),true);
+    assert.equal(await page.locator("#videoLocalPreview").evaluate(el=>el.controls&&!el.autoplay&&el.src.startsWith("blob:")),true);
     assert.equal(calls.length,0);
     await page.locator("#mediaTool textarea").first().fill("What is visible?");
     await page.locator("#mediaRun").click();await page.locator("#mediaKeep").waitFor({state:"visible"});

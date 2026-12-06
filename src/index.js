@@ -164,6 +164,148 @@ export async function completeGoogleLogin(config,store,browserBinding,state,code
     return identity; // No access token, refresh token, email or session cookie.
   }catch{fail()}
 }
+// Account persistence preparation: a trusted HTTP integration must supply
+// verified Google identity and durable atomic storage. No route calls this yet.
+const accountTokenPattern=/^[A-Za-z0-9_-]{43}$/;
+const accountHash=async value=>oauthBase64url(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))));
+function validAccountIdentity(identity){
+  return identity?.issuer==="https://accounts.google.com"&&typeof identity.subject==="string"&&/^[^\s\x00-\x1f\x7f]{1,255}$/u.test(identity.subject);
+}
+export async function accountNamespace(identity){
+  if(!validAccountIdentity(identity))throw Error("Invalid account identity");
+  return "account:v1:"+await accountHash(identity.issuer+"\0"+identity.subject);
+}
+export async function createAccountSession(identity,store,ttl,now=Math.floor(Date.now()/1000)){
+  if(!validAccountIdentity(identity)||typeof store?.putIfAbsent!=="function"||!Number.isSafeInteger(ttl)||ttl<1||ttl>86400||!Number.isSafeInteger(now))throw Error("Session unavailable");
+  const token=oauthBase64url(crypto.getRandomValues(new Uint8Array(32))),key="session:v1:"+await accountHash(token);
+  const record={account:await accountNamespace(identity),expiresAt:now+ttl};
+  if(await store.putIfAbsent(key,record,ttl)!==true)throw Error("Session unavailable");
+  return {token,expiresAt:record.expiresAt};
+}
+export async function readAccountSession(token,store,now=Math.floor(Date.now()/1000)){
+  if(typeof token!=="string"||!accountTokenPattern.test(token)||typeof store?.get!=="function"||!Number.isSafeInteger(now))return null;
+  const record=await store.get("session:v1:"+await accountHash(token));
+  if(!record||typeof record.account!=="string"||!/^account:v1:[A-Za-z0-9_-]{43}$/.test(record.account)||!Number.isSafeInteger(record.expiresAt)||record.expiresAt<=now||record.expiresAt>now+86400)return null;
+  return {account:record.account,expiresAt:record.expiresAt};
+}
+export async function revokeAccountSession(token,store){
+  if(typeof token!=="string"||!accountTokenPattern.test(token)||typeof store?.delete!=="function")return false;
+  await store.delete("session:v1:"+await accountHash(token));return true;
+}
+// Versioned, deliberately narrow data format. Only plain, explicit fields
+// enter the snapshot; temporary conversations never enter the storage adapter.
+function accountText(value,max,allowEmpty=false){
+  if(typeof value!=="string"||value.length>max||value.includes("\0")||(!allowEmpty&&!value.trim()))throw Error("Invalid account data");
+  return value;
+}
+function accountDataId(value){
+  if(typeof value!=="string"||!/^[A-Za-z0-9_-]{1,80}$/.test(value))throw Error("Invalid account data ID");
+  return value;
+}
+export function normalizeAccountHistory(input){
+  if(!input||input.version!==1||!Array.isArray(input.projects)||!Array.isArray(input.chats)||input.projects.length>100||input.chats.length>200)throw Error("Invalid history");
+  const projectIds=new Set(),chatIds=new Set(),messageIds=new Set();
+  const projects=input.projects.map(p=>{
+    const id=accountDataId(p?.id);if(projectIds.has(id))throw Error("Duplicate project");projectIds.add(id);
+    return {id,name:accountText(p.name,120)};
+  });
+  const chats=[];
+  let totalChars=0;
+  for(const chat of input.chats){
+    if(!chat||typeof chat!=="object"||typeof chat.temporary!=="boolean")throw Error("Invalid chat privacy");
+    if(chat.temporary)continue;
+    const id=accountDataId(chat.id);if(chatIds.has(id))throw Error("Duplicate chat");chatIds.add(id);
+    if(chat.projectId!==null&&!projectIds.has(chat.projectId))throw Error("Unknown project");
+    if(typeof chat.pinned!=="boolean"||!Array.isArray(chat.messages)||chat.messages.length>500)throw Error("Invalid chat");
+    const title=accountText(chat.title,200);
+    totalChars+=title.length;
+    const messages=chat.messages.map(message=>{
+      const id=accountDataId(message?.id);if(messageIds.has(id))throw Error("Duplicate message");messageIds.add(id);
+      if(!["user","assistant"].includes(message.role))throw Error("Invalid message role");
+      const content=accountText(message.content,500000);totalChars+=content.length;
+      if(totalChars>2000000)throw Error("History exceeds preparation limit");
+      return {id,role:message.role,content};
+    });
+    chats.push({id,title,pinned:chat.pinned,projectId:chat.projectId,temporary:false,messages});
+  }
+  return {version:1,projects,chats};
+}
+function accountRecordKey(session,kind){
+  if(!session||typeof session.account!=="string"||!/^account:v1:[A-Za-z0-9_-]{43}$/.test(session.account))throw Error("Account session required");
+  return session.account+":"+kind;
+}
+export async function readAccountHistory(token,sessions,store,now){
+  const key=accountRecordKey(await readAccountSession(token,sessions,now),"history");
+  if(typeof store?.get!=="function")throw Error("History unavailable");
+  const record=await store.get(key);
+  if(record==null)return {revision:0,data:{version:1,projects:[],chats:[]}};
+  if(!Number.isSafeInteger(record.revision)||record.revision<1)throw Error("Invalid history revision");
+  return {revision:record.revision,data:normalizeAccountHistory(record.data)};
+}
+export async function writeAccountHistory(token,sessions,store,expectedRevision,input,now){
+  const key=accountRecordKey(await readAccountSession(token,sessions,now),"history");
+  if(typeof store?.compareAndSet!=="function"||!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)throw Error("History unavailable");
+  const data=normalizeAccountHistory(input),record={revision:expectedRevision+1,data};
+  if(await store.compareAndSet(key,expectedRevision,record)!==true)throw Error("History revision conflict");
+  return {revision:record.revision};
+}
+export async function deleteAccountHistory(token,sessions,store,expectedRevision,now){
+  // An empty revisioned snapshot prevents an old concurrent writer from
+  // resurrecting deleted content by reusing revision zero.
+  return writeAccountHistory(token,sessions,store,expectedRevision,{version:1,projects:[],chats:[]},now);
+}
+function normalizeAccountMemory(record){
+  if(!record||!Number.isSafeInteger(record.revision)||record.revision<0||typeof record.enabled!=="boolean"||!Array.isArray(record.items)||record.items.length>100)throw Error("Invalid memory record");
+  const ids=new Set(),items=record.items.map(item=>{
+    const id=accountDataId(item?.id);if(ids.has(id))throw Error("Duplicate memory");ids.add(id);
+    return {id,text:accountText(item.text,2000)};
+  });
+  if(!record.enabled&&items.length)throw Error("Disabled memory must be empty");
+  return {revision:record.revision,enabled:record.enabled,items};
+}
+export async function readAccountMemory(token,sessions,store,now){
+  const key=accountRecordKey(await readAccountSession(token,sessions,now),"memory");
+  if(typeof store?.get!=="function")throw Error("Memory unavailable");
+  const record=await store.get(key);
+  return record==null?{revision:0,enabled:false,items:[]}:normalizeAccountMemory(record);
+}
+export async function changeAccountMemory(token,sessions,store,expectedRevision,action,now){
+  const session=await readAccountSession(token,sessions,now),key=accountRecordKey(session,"memory");
+  if(typeof store?.get!=="function"||typeof store?.compareAndSet!=="function"||!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER||!action||typeof action!=="object")throw Error("Memory unavailable");
+  const stored=await store.get(key),record=stored==null?{revision:0,enabled:false,items:[]}:normalizeAccountMemory(stored);
+  if(record.revision!==expectedRevision)throw Error("Memory revision conflict");
+  if(action.type==="enable"){
+    if(action.confirmed!==true)throw Error("Explicit memory consent required");
+    record.enabled=true;
+  }else if(action.type==="disable"){
+    if(action.confirmed!==true)throw Error("Explicit memory consent required");
+    record.enabled=false;record.items=[];
+  }else if(action.type==="add"||action.type==="edit"){
+    if(!record.enabled||action.temporary!==false||action.confirmed!==true)throw Error("Memory write not permitted");
+    const text=accountText(action.text,2000);
+    if(action.type==="add"){
+      if(record.items.length>=100)throw Error("Memory preparation limit");
+      record.items.push({id:oauthBase64url(crypto.getRandomValues(new Uint8Array(16))),text});
+    }else{
+      const item=record.items.find(x=>x.id===accountDataId(action.id));if(!item)throw Error("Memory not found");item.text=text;
+    }
+  }else if(action.type==="remove"){
+    const id=accountDataId(action.id);if(!record.items.some(x=>x.id===id))throw Error("Memory not found");
+    record.items=record.items.filter(x=>x.id!==id);
+  }else if(action.type==="clear"){
+    if(action.confirmed!==true)throw Error("Explicit memory consent required");
+    record.items=[];
+  }else throw Error("Invalid memory action");
+  record.revision++;
+  if(await store.compareAndSet(key,expectedRevision,record)!==true)throw Error("Memory revision conflict");
+  return normalizeAccountMemory(record);
+}
+export async function accountMemoryForChat(token,sessions,store,temporary,now){
+  // Fail closed when the privacy mode has not been established by the caller.
+  if(temporary!==false)return [];
+  const memory=await readAccountMemory(token,sessions,store,now);
+  return memory.enabled?memory.items.map(x=>x.text):[];
+}
 // The caller supplies a previously approved server-side adapter and a
 // confirmed query plan. Nothing is registered as a public route yet.
 export async function runRetrievedSearch(queries,adapter,signal){

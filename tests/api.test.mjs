@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import worker,{createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence} from '../src/index.js';
+import worker,{createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence,createAccountSession,readAccountSession,revokeAccountSession,readAccountHistory,writeAccountHistory,deleteAccountHistory,changeAccountMemory,readAccountMemory,accountMemoryForChat} from '../src/index.js';
 import {readFileSync} from 'node:fs';
 
 test('Google authorization preparation uses independent secure state, nonce and S256 PKCE without exposing verifier',async()=>{
@@ -92,6 +92,56 @@ test('bounded research retrieval handles real adapter results, duplicates, parti
   const pending=runRetrievedSearch(["Slow","Never"],async()=>{started=true;return new Promise(()=>{})},controller.signal);
   await Promise.resolve();await Promise.resolve();assert.equal(started,true);controller.abort();
   await assert.rejects(pending,/Search cancelled/);
+});
+function accountStoreFixture(){
+  const rows=new Map();
+  return {rows,async putIfAbsent(key,value){if(rows.has(key))return false;rows.set(key,structuredClone(value));return true},
+    async get(key){return structuredClone(rows.get(key))},async delete(key){rows.delete(key)},
+    async compareAndSet(key,revision,value){if((rows.get(key)?.revision??0)!==revision)return false;rows.set(key,structuredClone(value));return true}};
+}
+test('account sessions are opaque, revocable and expire; history is isolated and excludes temporary chats',async()=>{
+  const now=1800000000,sessions=accountStoreFixture(),store=accountStoreFixture();
+  const identity=subject=>({issuer:"https://accounts.google.com",subject});
+  const alice=await createAccountSession(identity("alice"),sessions,600,now),bob=await createAccountSession(identity("bob"),sessions,600,now);
+  assert.notEqual(alice.token,bob.token);assert.ok(![...sessions.rows.keys()].some(key=>key.includes(alice.token)));
+  assert.notEqual((await readAccountSession(alice.token,sessions,now)).account,(await readAccountSession(bob.token,sessions,now)).account);
+  const chat={id:"c1",title:"Alice",pinned:false,projectId:"p1",temporary:false,messages:[{id:"m1",role:"user",content:"private A"}]};
+  const input={version:1,projects:[{id:"p1",name:"Project"}],chats:[chat,{id:"temp",temporary:true,messages:[{content:"temporary secret"}]}]};
+  assert.deepEqual(await writeAccountHistory(alice.token,sessions,store,0,input,now),{revision:1});
+  const saved=await readAccountHistory(alice.token,sessions,store,now);
+  assert.deepEqual(saved.data.chats,[chat]);assert.ok(!JSON.stringify([...store.rows.values()]).includes("temporary secret"));
+  assert.equal((await readAccountHistory(bob.token,sessions,store,now)).data.chats.length,0);
+  await assert.rejects(writeAccountHistory(alice.token,sessions,store,0,input,now),/conflict/);
+  await assert.rejects(writeAccountHistory(alice.token,sessions,store,1,{...input,chats:[{...chat,temporary:undefined}]},now),/privacy/);
+  assert.deepEqual(await deleteAccountHistory(alice.token,sessions,store,1,now),{revision:2});
+  await assert.rejects(writeAccountHistory(alice.token,sessions,store,1,input,now),/conflict/);
+  assert.equal((await readAccountHistory(alice.token,sessions,store,now)).data.chats.length,0);
+  assert.equal(await readAccountSession(bob.token,sessions,now+600),null);
+  assert.equal(await revokeAccountSession(alice.token,sessions),true);
+  await assert.rejects(readAccountHistory(alice.token,sessions,store,now),/session required/);
+});
+test('account memory is opt-in, explicit, editable, removable and never used in temporary chats',async()=>{
+  const now=1800000000,sessions=accountStoreFixture(),store=accountStoreFixture();
+  const a=(await createAccountSession({issuer:"https://accounts.google.com",subject:"a"},sessions,600,now)).token;
+  const b=(await createAccountSession({issuer:"https://accounts.google.com",subject:"b"},sessions,600,now)).token;
+  const change=(revision,action)=>changeAccountMemory(a,sessions,store,revision,action,now);
+  assert.deepEqual(await readAccountMemory(a,sessions,store,now),{revision:0,enabled:false,items:[]});
+  await assert.rejects(change(0,{type:"enable"}),/consent/);
+  await change(0,{type:"enable",confirmed:true});
+  await assert.rejects(change(1,{type:"add",text:"private",temporary:true,confirmed:true}),/not permitted/);
+  await assert.rejects(change(1,{type:"add",text:"private",temporary:false}),/not permitted/);
+  const added=await change(1,{type:"add",text:"Preference",temporary:false,confirmed:true}),id=added.items[0].id;
+  assert.deepEqual(await accountMemoryForChat(a,sessions,store,false,now),["Preference"]);
+  assert.deepEqual(await accountMemoryForChat(a,sessions,store,true,now),[]);
+  assert.deepEqual(await accountMemoryForChat(a,sessions,store,undefined,now),[]);
+  assert.deepEqual(await accountMemoryForChat(b,sessions,store,false,now),[]);
+  await change(2,{type:"edit",id,text:"Updated",temporary:false,confirmed:true});
+  await assert.rejects(change(2,{type:"remove",id}),/conflict/);
+  await change(3,{type:"remove",id});
+  await change(4,{type:"add",text:"Delete me",temporary:false,confirmed:true});
+  const disabled=await change(5,{type:"disable",confirmed:true});
+  assert.deepEqual(disabled,{revision:6,enabled:false,items:[]});
+  assert.deepEqual(await accountMemoryForChat(a,sessions,store,false,now),[]);
 });
 const TOKEN='safe-example-token-only-for-automated-tests-1234';
 function envWithAI(impl=async () => ({

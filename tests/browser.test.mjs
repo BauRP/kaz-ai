@@ -4625,10 +4625,17 @@ test("photo preparation cancellation releases controls before a pending decoder 
     await page.evaluate(()=>{
       const originalTimeout=window.setTimeout.bind(window);
       window.photoDecodePending=false;
-      window.setTimeout=(cb,ms,...args)=>originalTimeout(cb,ms===120000?20:ms,...args);
+      // Trigger the actual deadline only after the asynchronous file read
+      // has reached the deliberately hung decoder. No wall-clock race.
+      window.setTimeout=(cb,ms,...args)=>{
+        if(ms===120000){window.photoDeadline=()=>cb(...args)}
+        return originalTimeout(cb,ms,...args);
+      };
     });
     await page.locator("#mediaTool input[type=file]").setInputFiles({name:"test.png",mimeType:"image/png",buffer:readFileSync(resolve("public/favicon.png"))});
-    await page.waitForFunction(()=>window.photoDecodePending&&!document.querySelector("#mediaRun").disabled);
+    await page.waitForFunction(()=>window.photoDecodePending&&typeof window.photoDeadline==="function"&&document.querySelector("#mediaRun").disabled);
+    await page.evaluate(()=>window.photoDeadline());
+    await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
     assert.equal(await page.locator("#mediaTool [role=status]").textContent(),"Превышено время ожидания запроса.");
     assert.equal(await page.locator("#mediaPhotoPreview").isVisible(),false);
   });

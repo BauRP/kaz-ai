@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import worker,{createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState} from '../src/index.js';
+import worker,{createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations} from '../src/index.js';
 import {readFileSync} from 'node:fs';
 
 test('Google authorization preparation uses independent secure state, nonce and S256 PKCE without exposing verifier',async()=>{
@@ -15,6 +15,44 @@ test('Google authorization preparation uses independent secure state, nonce and 
   assert.equal(matchesGoogleAuthorizationState(a.state,a.state),true);assert.equal(matchesGoogleAuthorizationState(a.state,b.state),false);assert.equal(matchesGoogleAuthorizationState(a.state,""),false);
   for(const redirect of ["http://private.example/callback","https://user@private.example/callback","https://private.example/callback?next=x","https://private.example/callback#x"])assert.throws(()=>googleAuthorizationURL("test.apps.googleusercontent.com",redirect,a));
   assert.throws(()=>googleAuthorizationURL("not-a-google-id","https://private.example/callback",a));
+});
+test('Google identity verification rejects forged signatures, wrong audience, nonce, issuer and expired claims',async()=>{
+  const attempt=await createGoogleAuthorizationAttempt(),clientId="test.apps.googleusercontent.com",now=1800000000;
+  const pair=await crypto.subtle.generateKey({name:"RSASSA-PKCS1-v1_5",modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},true,["sign","verify"]);
+  const jwk={...await crypto.subtle.exportKey("jwk",pair.publicKey),kid:"fixture-key",alg:"RS256",use:"sig"};
+  const encode=value=>Buffer.from(JSON.stringify(value)).toString("base64url");
+  const claims={iss:"https://accounts.google.com",aud:clientId,sub:"stable-google-subject",iat:now-10,exp:now+600,nonce:attempt.nonce,email:"not-the-account-key@example.test"};
+  const sign=async(payload,header={alg:"RS256",kid:"fixture-key"})=>{
+    const data=encode(header)+"."+encode(payload);
+    return data+"."+Buffer.from(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",pair.privateKey,new TextEncoder().encode(data))).toString("base64url");
+  };
+  const good=await sign(claims);
+  assert.deepEqual(await verifyGoogleIdentityToken(good,[jwk],clientId,attempt.nonce,now),{issuer:"https://accounts.google.com",subject:"stable-google-subject"});
+  for(const change of [{aud:"other.apps.googleusercontent.com"},{nonce:(await createGoogleAuthorizationAttempt()).nonce},{iss:"https://example.test"},{exp:now},{iat:now+120},{azp:"other.apps.googleusercontent.com"},{aud:[clientId,"other"]},{sub:""}])
+    await assert.rejects(verifyGoogleIdentityToken(await sign({...claims,...change}),[jwk],clientId,attempt.nonce,now),/Invalid Google identity token/);
+  const [header,payload,signature]=good.split(".");
+  const tampered=header+"."+encode({...claims,sub:"other-user"})+"."+signature;
+  await assert.rejects(verifyGoogleIdentityToken(tampered,[jwk],clientId,attempt.nonce,now));
+  await assert.rejects(verifyGoogleIdentityToken(await sign(claims,{alg:"none",kid:"fixture-key"}),[jwk],clientId,attempt.nonce,now));
+  await assert.rejects(verifyGoogleIdentityToken(good,[jwk,jwk],clientId,attempt.nonce,now));
+  const req=googleCodeExchangeRequest(clientId,"fixture-secret","https://private.example/callback","fixture-code",attempt);
+  assert.equal(req.url,"https://oauth2.googleapis.com/token");assert.equal(req.redirect,"error");assert.equal(req.method,"POST");
+  const body=new URLSearchParams(await req.text());assert.equal(body.get("code_verifier"),attempt.verifier);assert.equal(body.get("grant_type"),"authorization_code");
+  assert.throws(()=>googleCodeExchangeRequest(clientId,"fixture-secret","https://private.example/callback","bad code",attempt));
+});
+test('retrieved sources retain only real adapter URLs and reject fabricated citation IDs',()=>{
+  const sources=normalizeRetrievedSources([
+    {url:"https://example.test/article#section",title:"Actual source",snippet:"Retrieved text"},
+    {url:"https://example.test/article",title:"Duplicate",snippet:"Same URL"},
+    {url:"javascript:alert(1)",title:"Invalid",snippet:"Invalid"},
+    {url:"https://user:pass@example.test",title:"Invalid",snippet:"Invalid"},
+    {url:"https://other.test/news",title:"Other source",snippet:"Second text"}
+  ]);
+  assert.deepEqual(sources.map(s=>[s.id,s.url]),[["S1","https://example.test/article"],["S2","https://other.test/news"]]);
+  assert.deepEqual(resolveRetrievedCitations(sources,["S2","S1","S2"]),[sources[1],sources[0]]);
+  assert.throws(()=>resolveRetrievedCitations(sources,["S3"]),/Unknown source citation/);
+  assert.throws(()=>resolveRetrievedCitations(sources,["https://invented.test"]),/Unknown source citation/);
+  assert.equal(normalizeRetrievedSources(Array.from({length:30},(_,i)=>({url:"https://example.test/"+i,title:"Title",snippet:"Text"}))).length,12);
 });
 const TOKEN='safe-example-token-only-for-automated-tests-1234';
 function envWithAI(impl=async () => ({

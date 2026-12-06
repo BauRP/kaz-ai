@@ -33,6 +33,83 @@ export function matchesGoogleAuthorizationState(expected,received){
   let mismatch=0;for(let n=0;n<43;n++)mismatch|=expected.charCodeAt(n)^received.charCodeAt(n);
   return mismatch===0;
 }
+// These functions are not routes. Only a future trusted server-side
+// integration may supply Google keys, configured audience and stored nonce.
+function oauthDecode(value,max){
+  if(typeof value!=="string"||!value.length||value.length>max||!/^[A-Za-z0-9_-]+$/.test(value)||value.length%4===1)throw Error("Invalid Google identity token");
+  const bytes=Uint8Array.from(atob(value.replaceAll("-","+").replaceAll("_","/")+"=".repeat((4-value.length%4)%4)),c=>c.charCodeAt(0));
+  if(oauthBase64url(bytes)!==value)throw Error("Invalid Google identity token");
+  return bytes;
+}
+export async function verifyGoogleIdentityToken(token,keys,clientId,nonce,now=Math.floor(Date.now()/1000)){
+  const fail=()=>{throw Error("Invalid Google identity token")};
+  if(typeof token!=="string"||token.length>24000||!Array.isArray(keys)||keys.length>32||typeof clientId!=="string"||
+    !/^[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId)||typeof nonce!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(nonce)||!Number.isSafeInteger(now))fail();
+  const parts=token.split(".");if(parts.length!==3)fail();
+  let header,claims,signature;
+  try{
+    const decoder=new TextDecoder("utf-8",{fatal:true});
+    header=JSON.parse(decoder.decode(oauthDecode(parts[0],2048)));
+    claims=JSON.parse(decoder.decode(oauthDecode(parts[1],20000)));
+    signature=oauthDecode(parts[2],2048);
+  }catch{fail()}
+  if(!header||typeof header!=="object"||Array.isArray(header)||header.alg!=="RS256"||typeof header.kid!=="string"||!header.kid||header.kid.length>128||
+    ["jku","jwk","x5u","x5c","crit","b64"].some(k=>Object.hasOwn(header,k)))fail();
+  const candidates=keys.filter(k=>k&&k.kid===header.kid&&k.kty==="RSA"&&(k.use===undefined||k.use==="sig")&&(k.alg===undefined||k.alg==="RS256"));
+  if(candidates.length!==1)fail();
+  let valid=false;
+  try{
+    const k=candidates[0];
+    const modulus=oauthDecode(k.n,1024);if(modulus.length<256||!(modulus[0]&128)||typeof k.e!=="string")fail();
+    const key=await crypto.subtle.importKey("jwk",{kty:"RSA",n:k.n,e:k.e},{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["verify"]);
+    valid=await crypto.subtle.verify("RSASSA-PKCS1-v1_5",key,signature,new TextEncoder().encode(parts[0]+"."+parts[1]));
+  }catch{fail()}
+  if(!valid||!claims||typeof claims!=="object"||Array.isArray(claims))fail();
+  const aud=claims.aud;
+  if(!["https://accounts.google.com","accounts.google.com"].includes(claims.iss)||
+    !(aud===clientId||(Array.isArray(aud)&&aud.length>0&&aud.every(a=>typeof a==="string")&&aud.includes(clientId)))||
+    (Array.isArray(aud)&&aud.length>1&&claims.azp!==clientId)||(claims.azp!==undefined&&claims.azp!==clientId)||
+    !Number.isSafeInteger(claims.exp)||claims.exp<=now||!Number.isSafeInteger(claims.iat)||claims.iat>now+60||claims.iat>=claims.exp||
+    (claims.nbf!==undefined&&(!Number.isSafeInteger(claims.nbf)||claims.nbf>now+60))||
+    !matchesGoogleAuthorizationState(nonce,claims.nonce)||typeof claims.sub!=="string"||!/^\S{1,255}$/u.test(claims.sub))fail();
+  // Account identity is the verified issuer+subject, not an email address.
+  return {issuer:"https://accounts.google.com",subject:claims.sub};
+}
+export function googleCodeExchangeRequest(clientId,clientSecret,redirectURI,code,attempt){
+  // Validate the redirect and attempt against the same contract as initiation.
+  googleAuthorizationURL(clientId,redirectURI,attempt);
+  if(typeof clientSecret!=="string"||!clientSecret||clientSecret.length>1024||/[\x00-\x1f\x7f]/.test(clientSecret)||
+    typeof code!=="string"||!code||code.length>4096||/[\s\x00-\x1f\x7f]/u.test(code)||
+    typeof attempt.verifier!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(attempt.verifier))throw Error("Invalid Google code exchange");
+  return new Request("https://oauth2.googleapis.com/token",{method:"POST",redirect:"error",
+    headers:{"content-type":"application/x-www-form-urlencoded","accept":"application/json"},
+    body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,redirect_uri:new URL(redirectURI).href,code,code_verifier:attempt.verifier,grant_type:"authorization_code"})});
+}
+// Provider-independent citation boundary. Accept only records actually
+// returned by a trusted search adapter; this does not perform any search.
+export function normalizeRetrievedSources(records){
+  if(!Array.isArray(records))throw Error("Invalid retrieved sources");
+  const sources=[],seen=new Set();
+  for(const record of records.slice(0,50)){
+    if(!record||typeof record.url!=="string"||record.url.length>2048||typeof record.title!=="string"||typeof record.snippet!=="string")continue;
+    let url;try{url=new URL(record.url)}catch{continue}
+    if(!["https:","http:"].includes(url.protocol)||url.username||url.password||!url.hostname)continue;
+    url.hash="";
+    const clean=value=>value.replace(/[\x00-\x1f\x7f]/g," ").trim();
+    const title=clean(record.title).slice(0,300),snippet=clean(record.snippet).slice(0,2000);
+    if(!title||!snippet||seen.has(url.href))continue;
+    seen.add(url.href);sources.push({id:"S"+(sources.length+1),url:url.href,title,snippet});
+    if(sources.length===12)break;
+  }
+  return sources;
+}
+export function resolveRetrievedCitations(sources,ids){
+  if(!Array.isArray(sources)||!Array.isArray(ids)||ids.length>50)throw Error("Invalid citations");
+  const byId=new Map(sources.map(source=>[source.id,source]));
+  const unique=[...new Set(ids)];
+  if(unique.some(id=>typeof id!=="string"||!byId.has(id)))throw Error("Unknown source citation");
+  return unique.map(id=>byId.get(id));
+}
 // Only an explicit normal stop is a successful provider finish reason.
 const isAbnormalFinish=reason=>reason!=null&&reason!=="stop";
 const MAX_REVIEW_CHARS=85000;

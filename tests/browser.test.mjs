@@ -4012,6 +4012,16 @@ test("photo preview rejects corrupt images and speech refuses remote-only voices
     assert.equal(await page.locator("#mediaPhotoPreview").isVisible(),false);
     await page.locator("#mediaTool input[type=file]").setInputFiles({name:"valid.png",mimeType:"image/png",buffer:readFileSync(resolve("public/favicon.png"))});
     await page.locator("#mediaPhotoPreview").waitFor({state:"visible"});
+    const png=readFileSync(resolve("public/favicon.png")).toString("base64");
+    await page.locator("#mediaTool textarea").first().evaluate((el,base64)=>{
+      const data=new DataTransfer();data.items.add(new File([Uint8Array.from(atob(base64),c=>c.charCodeAt(0))],"pasted.png",{type:"image/png"}));
+      el.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));
+    },png);
+    await page.waitForFunction(()=>document.querySelector("#mediaTool input[type=file]").files[0]?.name==="pasted.png"&&!document.querySelector("#mediaRun").disabled);
+    assert.equal(await page.locator("#mediaPhotoPreview").isVisible(),true);
+    await page.locator("#mediaTool").evaluate(el=>{const data=new DataTransfer();data.items.add(new File(["bad"],"one.png",{type:"image/png"}));data.items.add(new File(["bad"],"two.png",{type:"image/png"}));el.dispatchEvent(new DragEvent("drop",{dataTransfer:data,bubbles:true,cancelable:true}))});
+    assert.equal(await page.locator("#mediaTool [role=status]").textContent(),"Выберите один файл.");
+    assert.equal(await page.locator("#mediaPhotoPreview").isVisible(),true);
     await page.locator("#modalOverlay .modal-ok").click();
     await page.evaluate(()=>{
       Object.defineProperty(window,"speechSynthesis",{configurable:true,value:{getVoices:()=>[{name:"Remote",lang:"ru-RU",localService:false}],addEventListener(){},removeEventListener(){}}});
@@ -4135,6 +4145,14 @@ test("generated image can be explicitly saved in a session chat and downloaded a
     assert.equal(await page.locator("#modalOverlay").isVisible(),false);
     const [saved]=await Promise.all([page.waitForEvent("download"),page.locator("#chatMediaResults button").first().click()]);
     assert.deepEqual(readFileSync(await saved.path()),png);
+    await page.locator("#chatMediaResults [data-mediaRegenerate], #chatMediaResults [data-media-regenerate]").click();
+    assert.equal(await page.locator("#mediaTool textarea").first().inputValue(),"My revised image");assert.equal(calls,3);
+    await page.locator("#modalOverlay .modal-ok").click();
+    await page.locator("#chatMediaResults [data-media-analyze]").click();
+    await page.locator("#mediaPhotoPreview").waitFor({state:"visible"});
+    assert.match(await page.locator("#mediaSourceInfo").textContent(),/PNG/);assert.equal(calls,3);
+    await page.locator("#modalOverlay .modal-ok").click();
+    assert.equal(await page.locator("#chatMediaResults .chat-media-card").count(),1);
     await page.locator("#chatMediaResults button").last().click();
     assert.equal(await page.locator("#chatMediaResults .chat-media-card").count(),0);
   });
@@ -4370,6 +4388,10 @@ test("voice conversation uses explicit Whisper and GPT-OSS turns, local speech a
     assert.equal(await page.evaluate(()=>window.voiceFixture.spoken.at(-1)),"Voice answer 1");
     assert.equal(chats.length,2);assert.equal(mediaCalls,2);
     await page.locator("#voiceAutoSpeak").uncheck();
+    await page.locator("#voiceHistory [data-voice-restore]").first().click();
+    assert.equal(await page.locator("#mediaResult").inputValue(),"Voice question 1");
+    assert.equal(await page.locator("#voiceHistory [data-voice-restore]").last().isDisabled(),true);
+    assert.equal(chats.length,2);assert.equal(mediaCalls,2);
     await page.locator("#voiceManual").click();await page.locator("#mediaResult").fill("Typed question");
     assert.equal(chats.length,2);assert.equal(mediaCalls,2);
     await page.locator("#voiceSend").click();await page.waitForFunction(()=>document.querySelectorAll("#voiceHistory .voice-turn").length===6);
@@ -4471,7 +4493,7 @@ test("video analysis sends only explicitly approved sampled frames to photo adap
       };
     });
     await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-36"]').click();
-    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"test.mp4",mimeType:"video/mp4",buffer:Buffer.from("fixture")});
+    await page.locator("#mediaTool").evaluate(el=>{const data=new DataTransfer();data.items.add(new File(["fixture"],"test.mp4",{type:"video/mp4"}));el.dispatchEvent(new DragEvent("drop",{dataTransfer:data,bubbles:true,cancelable:true}))});
     await page.locator("#mediaPhotoPreview").waitFor({state:"visible"});
     assert.equal(await page.locator("#videoLocalPreview").isVisible(),true);
     assert.equal(await page.locator("#videoLocalPreview").evaluate(el=>el.controls&&!el.autoplay&&el.src.startsWith("blob:")),true);

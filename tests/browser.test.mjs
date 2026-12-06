@@ -4183,7 +4183,7 @@ async function installVoiceFixture(page){
     window.MediaRecorder=class{
       constructor(){this.state="inactive";this.mimeType="audio/wav"}
       start(){this.state="recording"}
-      stop(){if(this.state!=="recording")return;this.state="inactive";queueMicrotask(()=>{this.ondataavailable?.({data:new Blob([bytes],{type:"audio/wav"})});this.onstop?.()})}
+      stop(){if(this.state!=="recording")return;this.state="inactive";queueMicrotask(()=>{if(!fixture.empty)this.ondataavailable?.({data:new Blob([bytes],{type:"audio/wav"})});this.onstop?.()})}
     };
     window.SpeechSynthesisUtterance=class{constructor(text){this.text=text}};
     Object.defineProperty(window,"speechSynthesis",{configurable:true,value:{
@@ -4213,7 +4213,16 @@ test("dictation records, releases microphone, transcribes only explicitly and pr
     assert.equal(requests,0);assert.equal(await page.evaluate(()=>window.voiceFixture.stops),1);
     await page.locator("#mediaRun").click();await page.locator("#mediaInsert").waitFor({state:"visible"});
     assert.equal(requests,1);assert.equal(await page.locator("#messageInput").inputValue(),"Original");
-    await page.locator("#mediaInsert").click();assert.equal(await page.locator("#messageInput").inputValue(),"Original\n\nDictated");
+    await page.locator("#mediaResult").fill("Reviewed dictation");
+    const originalAudio=await page.locator("#mediaAudioPreview").getAttribute("src");
+    await page.evaluate(()=>{window.voiceFixture.empty=true});
+    await page.locator("#mediaRecord").click();await page.locator("#mediaElapsed").waitFor({state:"visible"});
+    await page.locator("#mediaStopRecognize").click();
+    await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+    assert.equal(requests,1);assert.equal(await page.locator("#mediaResult").inputValue(),"Reviewed dictation");
+    assert.equal(await page.locator("#mediaAudioPreview").getAttribute("src"),originalAudio);
+    assert.equal(await page.locator("#mediaAudioPreview").isVisible(),true);
+    await page.locator("#mediaInsert").click();assert.equal(await page.locator("#messageInput").inputValue(),"Original\n\nReviewed dictation");
   });
 });
 test("local speech splits long replies and stopping invalidates late utterance callbacks",async()=>{
@@ -4393,14 +4402,23 @@ test("video analysis sends only explicitly approved sampled frames to photo adap
     assert.equal(calls.length,2);assert.equal(calls[1].kind,"audio");assert.deepEqual(Object.keys(calls[1]).sort(),["data","kind"]);
     assert.equal(Buffer.from(calls[1].data,"base64").subarray(0,4).toString(),"RIFF");
     await page.locator("#mediaResult").fill("Reviewed transcript");
+    await page.locator("#videoViewFrames").click();
+    assert.equal(await page.locator("#mediaResult").inputValue(),"Sampled frame result");
+    await page.locator("#mediaResult").fill("Reviewed frame result");
+    await page.locator("#videoViewAudio").click();
+    assert.equal(await page.locator("#mediaResult").inputValue(),"Reviewed transcript");
     await page.locator("#videoCombine").click();
-    assert.equal(await page.locator("#mediaResult").inputValue(),"Анализ кадров:\nSampled frame result\n\nРасшифровка звука видео:\nReviewed transcript");
+    assert.equal(await page.locator("#mediaResult").inputValue(),"Анализ кадров:\nReviewed frame result\n\nРасшифровка звука видео:\nReviewed transcript");
+    await page.locator("#mediaResult").fill("Edited combined result");
+    await page.locator("#videoViewAudio").click();await page.locator("#videoViewCombined").click();
+    assert.equal(await page.locator("#mediaResult").inputValue(),"Edited combined result");
     assert.equal(calls.length,2);assert.equal(await page.locator("#mediaKeep").isVisible(),true);
     await page.locator("#videoStart").fill("10");await page.locator("#videoEnd").fill("2");await page.locator("#videoResample").click();
     assert.match(await page.locator("#mediaTool [role=status]").textContent(),/интервал/);
     await page.locator("#videoStart").fill("2");await page.locator("#videoEnd").fill("8");await page.locator("#videoResample").click();
     await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
     assert.equal(calls.length,2);assert.equal(await page.locator("#videoCombine").isVisible(),false);
+    for(const id of ["videoViewFrames","videoViewAudio","videoViewCombined"])assert.equal(await page.locator("#"+id).isVisible(),false);
     await page.locator("#mediaRun").click();await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
     assert.equal(calls.length,3);assert.match(calls[2].prompt,/2\.50 s, 3\.50 s, 4\.50 s, 5\.50 s, 6\.50 s, 7\.50 s/);
     assert.equal(await page.locator("#videoCombine").isVisible(),false);

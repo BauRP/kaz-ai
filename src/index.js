@@ -1118,7 +1118,7 @@ async function handleMedia(request,env,url){
   const prompt=typeof p.prompt==="string"?p.prompt.trim():"";
   let opts;
   if(kind==="image"){
-    if(Object.keys(p).some(k=>!["kind","prompt"].includes(k))||!prompt||prompt.length>2048)return codeError("INVALID_REQUEST","Введите описание изображения (до 2048 символов).",400);
+    if(Object.keys(p).some(k=>!["kind","prompt"].includes(k))||!prompt||prompt.includes("\0")||prompt.length>2048)return codeError("INVALID_REQUEST","Введите описание изображения (до 2048 символов).",400);
     opts={prompt,steps:4};
   }else{
     if(Object.keys(p).some(k=>!["kind","prompt","data"].includes(k)))return codeError("INVALID_REQUEST","Некорректное вложение.",400);
@@ -1132,7 +1132,7 @@ async function handleMedia(request,env,url){
       opts={name:"document.pdf",blob:new Blob([bytes],{type:"application/pdf"})};
     }else if(kind==="photo"){
       const mime=mediaImageType(bytes);
-      if(!mime||!prompt||prompt.length>2000)return codeError("INVALID_REQUEST","Требуется JPEG/PNG и вопрос.",400);
+      if(!mime||!prompt||prompt.includes("\0")||prompt.length>2000)return codeError("INVALID_REQUEST","Требуется JPEG/PNG и вопрос.",400);
       opts={messages:[{role:"user",content:[{type:"text",text:prompt},{type:"image_url",image_url:{url:"data:"+mime+";base64,"+p.data}}]}],max_completion_tokens:1024,stream:false,store:false};
     }else{
       if(!mediaWav(bytes)||p.prompt!==undefined)return codeError("INVALID_REQUEST","Требуется PCM WAV 16 кГц, до 60 секунд.",400);
@@ -1171,7 +1171,7 @@ async function handleMedia(request,env,url){
       return json({kind,image:result.image,mime});
     }
     const text=kind==="audio"?result?.text:answerText(result);
-    if(typeof text!=="string"||text.length>24000||(!text.trim()&&kind!=="audio"))throw Error("Invalid text response");
+    if(typeof text!=="string"||text.includes("\0")||text.length>24000||(!text.trim()&&kind!=="audio"))throw Error("Invalid text response");
     return json({kind,text});
   }catch(error){
     if(request.signal.aborted)return aborted();

@@ -4084,7 +4084,7 @@ test("generated image can be explicitly saved in a session chat and downloaded a
   await withDesignPreview(async page=>{
     const html=readFileSync(resolve("public/preview.html"),"utf8"),png=readFileSync(resolve("public/favicon.png"));let calls=0;
     await page.route("https://kaz-ai.test/**",async route=>{
-      if(new URL(route.request().url()).pathname==="/api/media"){if(++calls===2)return route.fulfill({status:503,json:{message:"Unavailable"}});return route.fulfill({json:{kind:"image",mime:"image/png",image:png.toString("base64")}})}
+      if(new URL(route.request().url()).pathname==="/api/media"){if(++calls===2)return route.fulfill({status:503,json:{message:"Unavailable"}});return route.fulfill({json:{kind:"image",mime:calls===3?"image/jpeg":"image/png",image:png.toString("base64")}})}
       return route.fulfill({contentType:"text/html",body:html});
     });
     await page.goto("https://kaz-ai.test/");
@@ -4095,6 +4095,9 @@ test("generated image can be explicitly saved in a session chat and downloaded a
     await page.locator("#mediaTool textarea").first().fill("Failed replacement");
     await page.locator("#mediaRun").click();await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
     assert.equal(calls,2);assert.equal(await page.locator("#mediaDownload").isVisible(),true);
+    await page.locator("#mediaRun").click();await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+    assert.equal(calls,3);assert.match(await page.locator("#mediaTool [role=status]").textContent(),/Некорректное изображение/);
+    assert.equal(await page.locator("#mediaDownload").isVisible(),true);
     assert.equal(await page.locator("#chatMediaResults .chat-media-card").count(),0);
     await page.locator("#mediaKeep").click();
     assert.equal(await page.locator("#chatMediaResults .chat-media-card").count(),1);
@@ -4160,10 +4163,18 @@ test("saved media text is appended to draft only on user action",async()=>{
     await page.locator("#mediaTool input[type=file]").setInputFiles({name:"photo.png",mimeType:"image/png",buffer:png});
     await page.locator("#mediaPhotoPreview").waitFor({state:"visible"});
     await page.locator("#mediaTool textarea").first().fill("Analyze");
-    await page.locator("#mediaRun").click();await page.locator("#mediaKeep").waitFor({state:"visible"});await page.locator("#mediaKeep").click();
+    await page.locator("#mediaRun").click();await page.locator("#mediaKeep").waitFor({state:"visible"});
+    const preview=await page.locator("#mediaPhotoPreview").getAttribute("src");
+    await page.locator("#mediaResult").fill("Reviewed photo result");
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"bad.png",mimeType:"image/png",buffer:Buffer.from("invalid")});
+    await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+    assert.equal(await page.locator("#mediaPhotoPreview").getAttribute("src"),preview);
+    assert.equal(await page.locator("#mediaResult").inputValue(),"Reviewed photo result");
+    assert.match(await page.locator("#mediaTool input[type=file]").inputValue(),/photo\.png$/);
+    await page.locator("#mediaKeep").click();
     assert.equal(await page.locator("#messageInput").inputValue(),"");
     await page.locator("#chatMediaResults [data-media-use]").click();
-    assert.equal(await page.locator("#messageInput").inputValue(),"Photo result");
+    assert.equal(await page.locator("#messageInput").inputValue(),"Reviewed photo result");
     assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),0);
   });
 });
@@ -4302,6 +4313,13 @@ test("voice conversation uses explicit Whisper and GPT-OSS turns, local speech a
       assert.equal(await page.locator("#voiceHistory .voice-turn-content").last().textContent(),"Voice answer "+i);
     }
     assert.equal(await page.evaluate(()=>window.voiceFixture.cancels),1);
+    assert.equal(await page.locator("#voiceHistory [data-voice-replay]").count(),2);
+    assert.equal(await page.locator("#voiceHistory [data-voice-replay]").first().isDisabled(),true);
+    await page.evaluate(()=>window.voiceFixture.last.onend());
+    await page.waitForFunction(()=>!document.querySelector("#voiceHistory [data-voice-replay]").disabled);
+    await page.locator("#voiceHistory [data-voice-replay]").first().click();
+    assert.equal(await page.evaluate(()=>window.voiceFixture.spoken.at(-1)),"Voice answer 1");
+    assert.equal(chats.length,2);assert.equal(mediaCalls,2);
     assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
     await page.locator("#modalOverlay .modal-ok").click();
     assert.equal(await page.locator("#voiceHistory").count(),0);

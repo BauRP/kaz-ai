@@ -3094,6 +3094,11 @@
   function mediaEncode(bytes){
     let raw="";for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(raw)
   }
+  function mediaImageMime(bytes){
+    if(bytes.length>=12&&[137,80,78,71,13,10,26,10].every((x,i)=>bytes[i]===x))return "image/png";
+    if(bytes.length>=12&&bytes[0]===255&&bytes[1]===216&&bytes.at(-2)===255&&bytes.at(-1)===217)return "image/jpeg";
+    return null;
+  }
   function mediaAwait(promise,signal){
     if(!signal)return promise;
     return new Promise((resolve,reject)=>{
@@ -3982,8 +3987,13 @@
     });
     const voiceHistory=make("div","voice-history");voiceHistory.id="voiceHistory";voiceHistory.setAttribute("role","log");voiceHistory.setAttribute("aria-live","polite");
     const synth=voiceMode?window.speechSynthesis:null,speechQueue=createLocalSpeech(synth);let voices=[],turns=[],lastSpoken="",recordStarted=0,tick=null;
-    const refreshVoices=()=>{if(alive&&voiceMode){voices=localVoiceOptions(voiceSelect,synth);voiceReplay.disabled=busy||permissionPending||record.disabled||!lastSpoken||!voices.length||speechQueue.active}};
-    const releaseSpeech=()=>{speechQueue.stop();voiceStop.disabled=true;voiceReplay.disabled=busy||permissionPending||record.disabled||!lastSpoken||!voices.length};
+    const syncVoiceReplay=()=>{
+      const blocked=busy||permissionPending||record.disabled||!voices.length||speechQueue.active;
+      voiceReplay.disabled=blocked||!lastSpoken;
+      for(const button of voiceHistory.querySelectorAll("[data-voice-replay]"))button.disabled=blocked;
+    };
+    const refreshVoices=()=>{if(alive&&voiceMode){voices=localVoiceOptions(voiceSelect,synth);syncVoiceReplay()}};
+    const releaseSpeech=()=>{speechQueue.stop();voiceStop.disabled=true;syncVoiceReplay()};
     for(const e of [cancel,stop,insert,save,output,picture,keep,editResult,exportResult,insertSelection])e.hidden=true;
     let alive=true,busy=false,controller=null,recording=null,stream=null,timer=null,recorded=null,image=null,token=0,resultEntry=null,permissionPending=false;
     const restoreRecordControls=()=>{record.disabled=false;run.disabled=false;input.disabled=false;clearFile.disabled=false;discard.hidden=!recorded;if(audioURL)audioPreview.hidden=false;for(const control of [output,save,keep,insert,editResult,exportResult,audioSave])control.disabled=false;voiceSend.disabled=!voiceMode||output.hidden||!output.value.trim();refreshSelection();refreshVoices()};
@@ -4005,7 +4015,7 @@
     record.addEventListener("click",async()=>{
       if(!alive||busy||permissionPending||recording?.state==="recording")return;
       releaseSpeech();if(audioURL)audioPreview.pause();recognizeOnStop=false;voiceReplay.disabled=true;
-      const generation=++token;permissionPending=true;record.disabled=true;run.disabled=true;input.disabled=true;clearFile.disabled=true;discard.hidden=true;voiceSend.disabled=true;for(const control of [output,save,keep,insert,insertSelection,editResult,exportResult,audioSave])control.disabled=true;cancel.hidden=false;report("Ожидается разрешение на использование микрофона.");
+      const generation=++token;permissionPending=true;record.disabled=true;run.disabled=true;input.disabled=true;clearFile.disabled=true;discard.hidden=true;voiceSend.disabled=true;syncVoiceReplay();for(const control of [output,save,keep,insert,insertSelection,editResult,exportResult,audioSave])control.disabled=true;cancel.hidden=false;report("Ожидается разрешение на использование микрофона.");
       try{
         if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error("Микрофон недоступен.");
         const acquired=await navigator.mediaDevices.getUserMedia({audio:true});
@@ -4037,36 +4047,47 @@
       if(!alive||busy)return;recognizeOnStop=false;token++;try{stopRecord()}catch{}recording=null;recorded=null;clearAudioPreview();input.value="";clearFile.hidden=true;reset();restoreRecordControls();report("Запись удалена.")
     });
     clearFile.addEventListener("click",()=>{
-      if(!alive||busy||clearFile.disabled||recording?.state==="recording"||!input.files?.length)return;
+      if(!alive||busy||clearFile.disabled||recording?.state==="recording"||(!input.files?.length&&!photoData))return;
       input.value="";input.dispatchEvent(new Event("change",{bubbles:true}));report("Выбранный файл удалён.");
     });
     input.addEventListener("change",async()=>{
-      recorded=null;discard.hidden=true;clearFile.hidden=!input.files?.length;videoResults=emptyVideoResults();videoResultKind=null;refreshVideoCombine();reset();report("");
-      if(audio)showAudioPreview(input.files?.[0]);
-      if(kind!=="photo"&&!videoMode)return;
+      const file=input.files?.[0],visual=kind==="photo"||videoMode;
+      const clearResults=()=>{recorded=null;discard.hidden=true;videoResults=emptyVideoResults();videoResultKind=null;reset();refreshVideoCombine()};
+      if(!visual){clearResults();clearFile.hidden=!file;report("");if(audio)showAudioPreview(file);return}
       videoPreparation?.abort();videoPreparation=null;
-      const generation=++previewToken;photoData=null;photoPreview.hidden=true;photoPreview.removeAttribute("src");syncVideoRange();
-      const file=input.files?.[0];videoAudio.disabled=true;
-      if(!file){run.disabled=false;cancel.hidden=true;return}
-      run.disabled=true;
+      const generation=++previewToken;clearFile.hidden=!file&&!photoData;videoAudio.disabled=true;
+      if(!file){
+        photoData=null;photoPreview.hidden=true;photoPreview.removeAttribute("src");clearResults();syncVideoRange();run.disabled=false;cancel.hidden=true;report("");return;
+      }
+      run.disabled=true;clearFile.disabled=true;
+      const prep=new AbortController();videoPreparation=prep;cancel.hidden=false;syncVideoRange();refreshVideoCombine();
+      for(const control of [output,insert,insertSelection,keep,editResult,exportResult])control.disabled=true;
       try{
-        const prep=new AbortController();videoPreparation=prep;cancel.hidden=false;
         if(videoMode){
           report("Извлекаю кадры видео...");
           const sheet=await prepareVideoSheet(file,prep.signal);
           if(!alive||generation!==previewToken||prep.signal.aborted)return;
-          photoData={file,...sheet};videoStart.max=videoEnd.max=String(sheet.duration);videoStart.value=String(sheet.start);videoEnd.value=String(sheet.end);photoPreview.src="data:image/jpeg;base64,"+sheet.data;photoPreview.alt=uiText("Кадры видео");photoPreview.hidden=false;report("Кадры готовы. Проверьте их перед отправкой.");return;
+          clearResults();photoData={file,...sheet};videoStart.max=videoEnd.max=String(sheet.duration);videoStart.value=String(sheet.start);videoEnd.value=String(sheet.end);photoPreview.src="data:image/jpeg;base64,"+sheet.data;photoPreview.alt=uiText("Кадры видео");photoPreview.hidden=false;report("Кадры готовы. Проверьте их перед отправкой.");return;
         }
         if(!file.size||file.size>2*1024*1024||!/^image\/(jpeg|png)$/.test(file.type))throw Error("Выберите JPEG или PNG до 2 МБ.");
-        const encoded=mediaEncode(new Uint8Array(await mediaAwait(file.arrayBuffer(),prep.signal)));
+        const bytes=new Uint8Array(await mediaAwait(file.arrayBuffer(),prep.signal)),encoded=mediaEncode(bytes);
         if(!alive||generation!==previewToken||prep.signal.aborted)return;
+        if(mediaImageMime(bytes)!==file.type)throw Error("Не удалось открыть изображение.");
         const source="data:"+file.type+";base64,"+encoded,probe=new Image();probe.src=source;
         await mediaAwait(probe.decode(),prep.signal);
         if(!alive||generation!==previewToken||prep.signal.aborted)return;
         if(!probe.naturalWidth||!probe.naturalHeight||probe.naturalWidth>4096||probe.naturalHeight>4096)throw Error("Максимальный размер фотографии: 4096 × 4096.");
-        photoData={file,data:encoded};photoPreview.src=source;photoPreview.hidden=false;
-      }catch(error){if(alive&&generation===previewToken){report(error?.name==="AbortError"?"Запрос отменён.":error?.message||"Не удалось открыть изображение.");photoData=null}}
-      finally{if(alive&&generation===previewToken){videoPreparation=null;run.disabled=false;videoAudio.disabled=true;cancel.hidden=true;syncVideoRange()}}
+        clearResults();photoData={file,data:encoded};photoPreview.src=source;photoPreview.hidden=false;report("");
+      }catch(error){
+        if(alive&&generation===previewToken){
+          if(photoData){
+            // Keep the previous approved file, preview and reviewed results.
+            // A failed candidate must never become the next provider input.
+            try{const transfer=new DataTransfer();transfer.items.add(photoData.file);input.files=transfer.files}catch{input.value=""}
+          }
+          report(error?.name==="AbortError"?"Запрос отменён.":error?.message||"Не удалось открыть изображение.");
+        }
+      }finally{if(alive&&generation===previewToken){videoPreparation=null;run.disabled=false;clearFile.disabled=false;clearFile.hidden=!input.files?.length&&!photoData;videoAudio.disabled=true;cancel.hidden=true;for(const control of [output,insert,keep,editResult,exportResult])control.disabled=false;refreshSelection();syncVideoRange();refreshVideoCombine()}}
     });
     videoResample.addEventListener("click",async()=>{
       if(!alive||busy||videoPreparation||!videoMode||!photoData)return;
@@ -4090,13 +4111,13 @@
       if(!alive||busy||permissionPending||videoPreparation||recording?.state==="recording")return;
       if(videoMode&&photoData&&videoRangeDirty()){report("Укажите корректный интервал видео.");return}
       if(audioFromVideo&&(!videoMode||videoAudio.disabled))return;
-      const file=recorded||input.files?.[0],question=prompt.value.trim();
+      const file=(kind==="photo"||videoMode)?(photoData?.file||input.files?.[0]):(recorded||input.files?.[0]),question=prompt.value.trim();
       const pdf=local&&/\.pdf$/i.test(file?.name||"");
       if((!local||pdf)&&!allowRemote()){report("В автономном предпросмотре ИИ недоступен.");return}
       if(kind!=="image"&&!file){report("Сначала выберите файл или запишите аудио.");return}
-      if(!audioFromVideo&&(kind==="photo"||kind==="image"||videoMode)&&!question){report("Введите текст запроса.");return}
+      if(!audioFromVideo&&(kind==="photo"||kind==="image"||videoMode)&&(!question||question.includes("\0")||question.length>prompt.maxLength)){report("Введите текст запроса.");return}
       if(videoMode)rememberVideo();
-      releaseSpeech();if(audioURL)audioPreview.pause();busy=true;voiceReplay.disabled=true;run.disabled=true;videoAudio.disabled=true;record.disabled=true;input.disabled=true;prompt.disabled=true;discard.disabled=true;clearFile.disabled=true;
+      releaseSpeech();if(audioURL)audioPreview.pause();busy=true;syncVoiceReplay();run.disabled=true;videoAudio.disabled=true;record.disabled=true;input.disabled=true;prompt.disabled=true;discard.disabled=true;clearFile.disabled=true;
       // Keep the previous reviewed result until a replacement is validated.
       output.disabled=true;save.disabled=true;keep.disabled=true;insert.disabled=true;editResult.disabled=true;exportResult.disabled=true;audioSave.disabled=true;refreshSelection();refreshVideoCombine();syncVideoRange();
       const attempt=new AbortController();controller=attempt;cancel.hidden=false;report("Обработка...");
@@ -4138,6 +4159,7 @@
         if(kind==="image"){
           if(!["image/png","image/jpeg"].includes(result.mime)||typeof result.image!=="string"||result.image.length>5600000||!/^[A-Za-z0-9+/]+={0,2}$/.test(result.image))throw Error("Некорректное изображение.");
           const bytes=Uint8Array.from(atob(result.image),c=>c.charCodeAt(0));
+          if(bytes.length>4*1024*1024||mediaImageMime(bytes)!==result.mime||mediaEncode(bytes)!==result.image)throw Error("Некорректное изображение.");
           const source="data:"+result.mime+";base64,"+result.image,probe=new Image();probe.src=source;await mediaAwait(probe.decode(),attempt.signal);
           if(!alive||attempt.signal.aborted)return;
           if(!probe.naturalWidth||!probe.naturalHeight||probe.naturalWidth>4096||probe.naturalHeight>4096)throw Error("Некорректное изображение.");
@@ -4145,6 +4167,7 @@
           resultEntry={label:titles[kind],prompt:question,image:{mime:result.mime,data:result.image}};keep.hidden=false;report("Изображение получено.");
         }else{
           if(typeof result.text!=="string"||result.text.length>24000||result.text.includes("\0")||(body.kind!=="audio"&&!result.text.trim()))throw Error("Некорректный ответ.");
+          if(body.kind==="audio"&&!result.text.trim()&&((audio&&!output.hidden&&output.value.trim())||(audioFromVideo&&videoResults.audio?.text.trim()))){report("Речь не распознана.");return}
           reset();
           if(videoMode)videoResultKind=audioFromVideo?"audio":"frames";
           output.value=result.text;output.hidden=false;insert.hidden=voiceMode||!result.text.trim();
@@ -4165,7 +4188,7 @@
       const text=uiText("Анализ кадров")+":\n"+videoResults.frames.text+"\n\n"+uiText("Расшифровка звука видео")+":\n"+videoResults.audio.text;
       if(text.length>24000){report("Текст результата должен содержать от 1 до 24000 символов.");return}
       reset();videoResultKind="combined";output.value=text;output.hidden=false;insert.hidden=false;editResult.hidden=false;exportResult.hidden=false;keep.hidden=false;
-      resultEntry={label:titles[kind],prompt:(input.files?.[0]?.name||"").slice(0,210)+" ["+photoData.start.toFixed(2)+"–"+photoData.end.toFixed(2)+" s]",text};rememberVideo();refreshVideoCombine();refreshSelection();report("Результаты видео объединены.");
+      resultEntry={label:titles[kind],prompt:(photoData.file.name||"").slice(0,210)+" ["+photoData.start.toFixed(2)+"–"+photoData.end.toFixed(2)+" s]",text};rememberVideo();refreshVideoCombine();refreshSelection();report("Результаты видео объединены.");
     });
     for(const [key,button] of Object.entries(videoViews))button.addEventListener("click",()=>{
       if(!alive||busy||button.disabled||button.hidden||!videoResults[key])return;
@@ -4177,17 +4200,18 @@
     // Explicit turn-taking: microphone is closed before recognition; the
     // transcript is editable and never sent to GPT-OSS without another click.
     // This separate conversation exists only as long as the dialog is open.
-    const playVoiceAnswer=()=>{
-      if(!alive||busy||permissionPending||record.disabled||recording?.state==="recording"||!lastSpoken||speechQueue.active)return;
+    const playVoiceAnswer=(text=lastSpoken)=>{
+      if(!alive||busy||permissionPending||record.disabled||recording?.state==="recording"||!text||speechQueue.active)return;
       const voice=voices[Number(voiceSelect.value)];
       if(!voice){report("Ответ получен. Локальные голоса недоступны.");return}
-      if(lastSpoken.length>12000){report("Ответ слишком длинный для озвучивания. Прочитайте его в окне разговора.");return}
-      voiceStop.disabled=false;voiceReplay.disabled=true;
-      const finish=ok=>{if(alive){voiceStop.disabled=true;voiceReplay.disabled=!voices.length;report(ok?"Озвучивание завершено.":"Не удалось озвучить текст.")}};
-      if(!speechQueue.speak(lastSpoken,voice,finish))finish(false);
+      if(text.length>12000){report("Ответ слишком длинный для озвучивания. Прочитайте его в окне разговора.");return}
+      voiceStop.disabled=false;
+      const finish=ok=>{if(alive){voiceStop.disabled=true;syncVoiceReplay();report(ok?"Озвучивание завершено.":"Не удалось озвучить текст.")}};
+      if(!speechQueue.speak(text,voice,finish))finish(false);
+      syncVoiceReplay();
     };
     voiceStop.addEventListener("click",()=>{releaseSpeech();report("Озвучивание остановлено.")});
-    voiceReplay.addEventListener("click",playVoiceAnswer);
+    voiceReplay.addEventListener("click",()=>playVoiceAnswer());
     voiceSend.addEventListener("click",async()=>{
       if(!alive||!voiceMode||busy||permissionPending||recording?.state==="recording"||voiceSend.disabled||abort||composerComposing||current!==owner||Boolean($("#sessionTemporary")?.checked)!==privacy||!allowRemote())return;
       const text=output.value.trim();
@@ -4197,7 +4221,7 @@
       if(!history){report("Запрос слишком большой. Сократите последнее сообщение.");return}
       releaseSpeech();if(audioURL)audioPreview.pause();busy=true;
       const attempt=new AbortController();controller=attempt;
-      for(const control of [run,record,input,discard,voiceSend,output,voiceReplay])control.disabled=true;
+      for(const control of [run,record,input,discard,voiceSend,output,voiceReplay,audioSave])control.disabled=true;syncVoiceReplay();
       cancel.hidden=false;report("Анализирую запрос…");
       let success=false;
       try{
@@ -4216,7 +4240,9 @@
         for(const turn of turns){
           const item=make("div","voice-turn");
           item.append(make("strong","",turn.role==="user"?uiText("Вы"):"Kaz AI"));
-          const paragraph=make("p","voice-turn-content",turn.content);paragraph.dir="auto";item.append(paragraph);voiceHistory.append(item);
+          const paragraph=make("p","voice-turn-content",turn.content);paragraph.dir="auto";item.append(paragraph);
+          if(turn.role==="assistant"&&turn.content.length<=12000){const replay=ctrl("Повторить озвучивание");replay.dataset.voiceReplay="true";replay.disabled=true;replay.addEventListener("click",()=>playVoiceAnswer(turn.content));item.append(replay)}
+          voiceHistory.append(item);
         }
         voiceHistory.scrollTop=voiceHistory.scrollHeight;
         lastSpoken=result.text;output.value="";output.hidden=true;recorded=null;clearAudioPreview();discard.hidden=true;success=true;
@@ -4226,8 +4252,8 @@
         finishAttempt(attempt,attempt.signal.aborted?"stopped":"failed");
         if(alive){
           busy=false;controller=null;cancel.hidden=true;
-          for(const control of [run,record,input,discard,output])control.disabled=false;
-          voiceSend.disabled=success||!output.value.trim();voiceReplay.disabled=!lastSpoken||!voices.length;
+          for(const control of [run,record,input,discard,output,audioSave])control.disabled=false;
+          voiceSend.disabled=success||!output.value.trim();syncVoiceReplay();
           if(success)playVoiceAnswer();
         }
       }

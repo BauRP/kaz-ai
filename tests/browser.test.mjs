@@ -4244,6 +4244,14 @@ test("dictation records, releases microphone, transcribes only explicitly and pr
     assert.equal(requests,1);assert.equal(await page.locator("#mediaResult").inputValue(),"Reviewed dictation");
     assert.equal(await page.locator("#mediaAudioPreview").getAttribute("src"),originalAudio);
     await page.locator("#mediaInsert").click();assert.equal(await page.locator("#messageInput").inputValue(),"Original\n\nReviewed dictation");
+    await page.locator("#messageInput").fill("Before after");
+    await page.locator("#messageInput").evaluate(el=>el.setSelectionRange(7,7));
+    await page.locator('[data-feature="mic"]').first().click();
+    await page.locator("#mediaRecord").click();await page.locator("#mediaElapsed").waitFor({state:"visible"});
+    await page.locator("#mediaStopRecognize").click();await page.locator("#mediaInsertCaret").waitFor({state:"visible"});
+    await page.locator("#mediaInsertCaret").click();
+    assert.equal(await page.locator("#messageInput").inputValue(),"Before Dictated after");
+    assert.equal(requests,2);
   });
 });
 test("local speech splits long replies and stopping invalidates late utterance callbacks",async()=>{
@@ -4330,6 +4338,12 @@ test("voice conversation uses explicit Whisper and GPT-OSS turns, local speech a
     await page.locator("#voiceHistory [data-voice-replay]").first().click();
     assert.equal(await page.evaluate(()=>window.voiceFixture.spoken.at(-1)),"Voice answer 1");
     assert.equal(chats.length,2);assert.equal(mediaCalls,2);
+    await page.locator("#voiceAutoSpeak").uncheck();
+    await page.locator("#voiceManual").click();await page.locator("#mediaResult").fill("Typed question");
+    assert.equal(chats.length,2);assert.equal(mediaCalls,2);
+    await page.locator("#voiceSend").click();await page.waitForFunction(()=>document.querySelectorAll("#voiceHistory .voice-turn").length===6);
+    assert.equal(chats[2].messages.at(-1).content,"Typed question");
+    assert.equal(mediaCalls,2);assert.equal(await page.evaluate(()=>window.voiceFixture.spoken.length),3);
     assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
     await page.locator("#modalOverlay .modal-ok").click();
     assert.equal(await page.locator("#voiceHistory").count(),0);
@@ -4445,7 +4459,10 @@ test("video analysis sends only explicitly approved sampled frames to photo adap
     assert.equal(calls.length,2);assert.equal(await page.locator("#mediaKeep").isVisible(),true);
     await page.locator("#videoStart").fill("10");await page.locator("#videoEnd").fill("2");await page.locator("#videoResample").click();
     assert.match(await page.locator("#mediaTool [role=status]").textContent(),/интервал/);
-    await page.locator("#videoStart").fill("2");await page.locator("#videoEnd").fill("8");await page.locator("#videoResample").click();
+    await page.locator("#videoLocalPreview").evaluate(el=>{el.currentTime=2});await page.locator("#videoMarkStart").click();
+    await page.locator("#videoLocalPreview").evaluate(el=>{el.currentTime=8});await page.locator("#videoMarkEnd").click();
+    assert.equal(await page.locator("#videoStart").inputValue(),"2");assert.equal(await page.locator("#videoEnd").inputValue(),"8");
+    await page.locator("#videoResample").click();
     await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
     assert.equal(calls.length,2);assert.equal(await page.locator("#videoCombine").isVisible(),false);
     for(const id of ["videoViewFrames","videoViewAudio","videoViewCombined"])assert.equal(await page.locator("#"+id).isVisible(),false);

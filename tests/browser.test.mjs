@@ -4080,6 +4080,29 @@ test("PDF requires explicit reading; extracted text is inserted only on confirma
     await page.locator("#mediaInsert").click();assert.equal(await page.locator("#messageInput").inputValue(),"Question\n\nReviewed PDF text");
   });
 });
+test("media deadline releases controls and preserves the approved result without retry",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),png=readFileSync(resolve("public/favicon.png"));let calls=0;
+    await page.route("https://kaz-ai.test/**",async route=>{
+      if(new URL(route.request().url()).pathname==="/api/media"){calls++;return route.fulfill({json:{kind:"image",mime:"image/png",image:png.toString("base64")}})}
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");
+    await page.locator("#attachToggle").click();await page.locator('#attachMenu [data-feature="image-create"]').click();
+    await page.locator("#mediaTool textarea").first().fill("Original image");await page.locator("#mediaRun").click();await page.locator("#mediaKeep").waitFor({state:"visible"});
+    await page.evaluate(()=>{
+      const originalFetch=window.fetch.bind(window),originalTimeout=window.setTimeout.bind(window);
+      window.fetch=(url,...args)=>{if(url==="/api/media"){window.pendingMediaCalls=(window.pendingMediaCalls||0)+1;return new Promise(()=>{})}return originalFetch(url,...args)};
+      window.setTimeout=(cb,ms,...args)=>originalTimeout(cb,ms===120000?20:ms,...args);
+    });
+    await page.locator("#mediaTool textarea").first().fill("Replacement");await page.locator("#mediaRun").click();
+    await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
+    assert.equal(await page.locator("#mediaTool [role=status]").textContent(),"Превышено время ожидания запроса.");
+    assert.equal(await page.locator("#mediaDownload").isVisible(),true);
+    assert.equal(await page.evaluate(()=>window.pendingMediaCalls),1);assert.equal(calls,1);
+  });
+});
+
 test("generated image can be explicitly saved in a session chat and downloaded after the dialog closes",async()=>{
   await withDesignPreview(async page=>{
     const html=readFileSync(resolve("public/preview.html"),"utf8"),png=readFileSync(resolve("public/favicon.png"));let calls=0;
@@ -4096,12 +4119,16 @@ test("generated image can be explicitly saved in a session chat and downloaded a
     assert.equal(await page.locator("#mediaTool textarea").first().inputValue(),"My image");
     await page.locator("#mediaTool textarea").first().fill("My revised image");
     await page.locator("#mediaRun").click();await page.locator("#mediaKeep").waitFor({state:"visible"});
+    assert.match(await page.locator("#mediaImageInfo").textContent(),/PNG · \d+ × \d+ px · [\d.]+ KiB/);
     await page.locator("#mediaTool textarea").first().fill("Failed replacement");
     await page.locator("#mediaRun").click();await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
     assert.equal(calls,2);assert.equal(await page.locator("#mediaDownload").isVisible(),true);
     await page.locator("#mediaRun").click();await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
     assert.equal(calls,3);assert.match(await page.locator("#mediaTool [role=status]").textContent(),/Некорректное изображение/);
     assert.equal(await page.locator("#mediaDownload").isVisible(),true);
+    await page.locator("#mediaPromptRestore").click();
+    assert.equal(await page.locator("#mediaTool textarea").first().inputValue(),"My revised image");
+    assert.equal(calls,3);
     assert.equal(await page.locator("#chatMediaResults .chat-media-card").count(),0);
     await page.locator("#mediaKeep").click();
     assert.equal(await page.locator("#chatMediaResults .chat-media-card").count(),1);
@@ -4173,7 +4200,11 @@ test("saved media text is appended to draft only on user action",async()=>{
     await page.locator("#mediaTool input[type=file]").setInputFiles({name:"bad.png",mimeType:"image/png",buffer:Buffer.from("invalid")});
     await page.waitForFunction(()=>!document.querySelector("#mediaRun").disabled);
     assert.equal(await page.locator("#mediaPhotoPreview").getAttribute("src"),preview);
+    assert.match(await page.locator("#mediaSourceInfo").textContent(),/PNG · \d+ × \d+ px/);
     assert.equal(await page.locator("#mediaResult").inputValue(),"Reviewed photo result");
+    await page.locator("#mediaTool textarea").first().fill("Another question");
+    await page.locator("#mediaPromptRestore").click();
+    assert.equal(await page.locator("#mediaTool textarea").first().inputValue(),"Analyze");
     assert.match(await page.locator("#mediaTool input[type=file]").inputValue(),/photo\.png$/);
     await page.locator("#mediaKeep").click();
     assert.equal(await page.locator("#messageInput").inputValue(),"");
@@ -4477,6 +4508,12 @@ test("video analysis sends only explicitly approved sampled frames to photo adap
     await page.locator("#videoEnd").fill("9");
     assert.equal(await page.locator("#videoAudioRun").isDisabled(),true);
     assert.equal(await page.locator("#mediaRun").isDisabled(),true);
+    assert.equal(await page.locator("#mediaKeep").isDisabled(),true);
+    assert.equal(await page.locator("#mediaResult").isDisabled(),true);
+    await page.locator("#videoRestoreRange").click();
+    assert.equal(await page.locator("#videoEnd").inputValue(),"8");
+    assert.equal(await page.locator("#mediaKeep").isDisabled(),false);
+    assert.equal(await page.locator("#mediaResult").inputValue(),"Video transcript");
     assert.equal(calls.length,4);
   });
 });

@@ -6287,20 +6287,29 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const caption=make("label","media-status",label);caption.htmlFor=id;videoRange.append(caption,field);
     }
     const videoMarkStart=ctrl("Начало по позиции видео","videoMarkStart"),videoMarkEnd=ctrl("Конец по позиции видео","videoMarkEnd");
-    const videoResample=ctrl("Подготовить кадры фрагмента","videoResample");videoRange.append(videoMarkStart,videoMarkEnd,videoResample);
+    const videoRestoreRange=ctrl("Вернуть подтверждённый интервал","videoRestoreRange");
+    const videoResample=ctrl("Подготовить кадры фрагмента","videoResample");videoRange.append(videoMarkStart,videoMarkEnd,videoResample,videoRestoreRange);
+    videoRestoreRange.hidden=true;
+    videoRestoreRange.addEventListener("click",()=>{
+      if(!alive||busy||videoPreparation||!photoData||!videoRangeDirty())return;
+      videoStart.value=String(photoData.start);videoEnd.value=String(photoData.end);
+      syncVideoRange();refreshVideoCombine();report("Кадры готовы. Проверьте их перед отправкой.");
+    });
     for(const [button,field] of [[videoMarkStart,videoStart],[videoMarkEnd,videoEnd]])button.addEventListener("click",()=>{
       if(!alive||busy||videoPreparation||!photoData||!localVideo||localVideo.hidden)return;
       const time=localVideo.currentTime;
       if(!Number.isFinite(time)||time<0||time>photoData.duration)return;
       localVideo.pause();field.value=String(time);field.dispatchEvent(new Event("input",{bubbles:true}));
     });
-    const videoRangeDirty=()=>!!photoData&&(videoStart.valueAsNumber!==photoData.start||videoEnd.valueAsNumber!==photoData.end);
+    const videoRangeDirty=()=>videoMode&&!!photoData&&(videoStart.valueAsNumber!==photoData.start||videoEnd.valueAsNumber!==photoData.end);
     const syncVideoRange=()=>{
       videoRange.hidden=!videoMode||!photoData;videoResample.disabled=busy||!!videoPreparation;videoStart.disabled=videoEnd.disabled=videoResample.disabled;videoMarkStart.disabled=videoMarkEnd.disabled=videoResample.disabled||!videoURL;
-      if(videoMode&&photoData){
+      videoRestoreRange.hidden=!videoRangeDirty();videoRestoreRange.disabled=busy||!!videoPreparation;
+      if(videoMode){
         const blocked=busy||!!videoPreparation||videoRangeDirty();
-        run.disabled=blocked;
-        videoAudio.disabled=blocked||photoData.file.size>8*1024*1024||photoData.end-photoData.start>60;
+        for(const control of [output,insert,keep,editResult,exportResult])control.disabled=blocked;
+        refreshSelection();
+        if(photoData){run.disabled=blocked;videoAudio.disabled=blocked||photoData.file.size>8*1024*1024||photoData.end-photoData.start>60}
       }
     };
     for(const field of [videoStart,videoEnd])field.addEventListener("input",()=>{syncVideoRange();refreshVideoCombine()});
@@ -6316,6 +6325,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     };
     const output=make("textarea","media-field");output.id="mediaResult";output.rows=5;output.dir="auto";output.setAttribute("aria-label","Результат");
     const picture=make("img","media-picture");picture.alt="Результат";
+    const imageInfo=make("p","media-status");imageInfo.id="mediaImageInfo";imageInfo.dir="ltr";imageInfo.hidden=true;
+    const sourceInfo=make("p","media-status");sourceInfo.id="mediaSourceInfo";sourceInfo.dir="ltr";sourceInfo.hidden=true;
+    const imageDetails=(mime,width,height,size)=>(mime==="image/png"?"PNG":"JPEG")+" · "+width+" × "+height+" px · "+(size/1024).toFixed(1)+" KiB";
+    const promptRestore=ctrl("Вернуть запрос результата","mediaPromptRestore");promptRestore.hidden=true;
+    promptRestore.addEventListener("click",()=>{if(!alive||busy||videoPreparation||promptRestore.hidden||!resultEntry?.prompt)return;prompt.value=resultEntry.prompt;promptRejected=false;prompt.dispatchEvent(new Event("input",{bubbles:true}));report("");prompt.focus()});
     const photoPreview=make("img","media-picture");photoPreview.id="mediaPhotoPreview";photoPreview.alt="Прикреплённая фотография";photoPreview.hidden=true;let previewToken=0,photoData=null,videoPreparation=null;
     const keep=ctrl("Сохранить в переписке","mediaKeep"),editResult=ctrl("Добавить в редактор","mediaEditor"),exportResult=ctrl("Экспорт документа","mediaExport");
     const discard=ctrl("Удалить запись","mediaDiscard");discard.hidden=true;
@@ -6323,7 +6337,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const insertSelection=ctrl("Вставить выделенный текст","mediaInsertSelection");insertSelection.hidden=true;insertSelection.disabled=true;
     const insertCaret=ctrl("Вставить в позицию курсора","mediaInsertCaret");insertCaret.hidden=true;
     const refreshSelection=()=>{
-      const blocked=busy||permissionPending||!!recording||!!videoPreparation||output.disabled;
+      const blocked=busy||permissionPending||!!recording||!!videoPreparation||videoRangeDirty()||output.disabled;
       insertSelection.hidden=output.hidden||voiceMode;insertSelection.disabled=blocked||!selectedText(output).trim();
       insertCaret.hidden=kind!=="mic"||output.hidden||!output.value.trim()||!Number.isInteger(draftCaret);
       insertCaret.disabled=blocked;
@@ -6377,15 +6391,15 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const report=text=>{if(alive)status.textContent=text};
     const release=()=>{clearTimeout(timer);clearInterval(tick);timer=tick=null;stream?.getTracks().forEach(t=>{try{t.stop()}catch{}});stream=null;elapsed.hidden=true;stopRecognize.hidden=true};
     const stopRecord=()=>{try{if(recording?.state==="recording")recording.stop()}finally{release();stop.hidden=true}};
-    const reset=()=>{output.value="";output.hidden=true;insertCaret.hidden=true;insert.hidden=true;insertSelection.hidden=true;insertSelection.disabled=true;save.hidden=true;keep.hidden=true;editResult.hidden=true;exportResult.hidden=true;picture.hidden=true;picture.removeAttribute("src");image=null;resultEntry=null;voiceSend.disabled=true};
+    const reset=()=>{output.value="";output.hidden=true;imageInfo.hidden=true;imageInfo.textContent="";promptRestore.hidden=true;insertCaret.hidden=true;insert.hidden=true;insertSelection.hidden=true;insertSelection.disabled=true;save.hidden=true;keep.hidden=true;editResult.hidden=true;exportResult.hidden=true;picture.hidden=true;picture.removeAttribute("src");image=null;resultEntry=null;voiceSend.disabled=true};
     mediaCleanup=()=>{alive=false;recognizeOnStop=false;token++;controller?.abort();try{stopRecord()}catch{}releaseSpeech();synth?.removeEventListener?.("voiceschanged",refreshVoices);turns=[];lastSpoken="";voiceHistory.replaceChildren();clearAudioPreview();clearVideoPreview();videoResults=emptyVideoResults();videoResultKind=null;recorded=null;previewToken++;videoPreparation?.abort();videoPreparation=null;photoData=null;photoPreview.removeAttribute("src");reset();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
-    if(kind==="photo"||kind==="image"||videoMode){panel.append(prompt);appendLengthCounter(panel,prompt)}
+    if(kind==="photo"||kind==="image"||videoMode){panel.append(prompt);appendLengthCounter(panel,prompt);if(kind==="photo"||kind==="image")panel.append(promptRestore)}
     if(kind!=="image"&&!dictation)panel.append(input,clearFile);
-    if(kind==="photo"||videoMode)panel.append(photoPreview);
+    if(kind==="photo"||videoMode)panel.append(photoPreview);if(kind==="photo")panel.append(sourceInfo);
     if(videoMode)panel.append(localVideo,videoRange);
     if(voiceMode)panel.append(voiceHistory,voiceSelect,voiceAutoLabel,voiceManual);
     if(audio)panel.append(record,stop,stopRecognize,discard,elapsed,audioPreview,audioSave);
-    panel.append(run);if(videoMode)panel.append(videoAudio,videoCombine,...Object.values(videoViews));panel.append(cancel,status,output,insert,insertSelection,insertCaret,picture,save,keep,editResult,exportResult);
+    panel.append(run);if(videoMode)panel.append(videoAudio,videoCombine,...Object.values(videoViews));panel.append(cancel,status,output,insert,insertSelection,insertCaret,picture,imageInfo,save,keep,editResult,exportResult);
     if(voiceMode){panel.append(voiceSend,voiceStop,voiceReplay);synth?.addEventListener?.("voiceschanged",refreshVoices);refreshVoices()}
     modal.insertBefore(panel,modal.querySelector(".modal-ok"));
     record.addEventListener("click",async()=>{
@@ -6433,9 +6447,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       videoPreparation?.abort();videoPreparation=null;
       const generation=++previewToken;clearFile.hidden=!file&&!photoData;videoAudio.disabled=true;
       if(!file){
-        photoData=null;photoPreview.hidden=true;photoPreview.removeAttribute("src");clearVideoPreview();clearResults();syncVideoRange();run.disabled=false;cancel.hidden=true;report("");return;
+        photoData=null;photoPreview.hidden=true;photoPreview.removeAttribute("src");sourceInfo.hidden=true;sourceInfo.textContent="";clearVideoPreview();clearResults();syncVideoRange();run.disabled=false;cancel.hidden=true;report("");return;
       }
-      run.disabled=true;clearFile.disabled=true;localVideo?.pause();
+      run.disabled=true;clearFile.disabled=true;promptRestore.disabled=true;localVideo?.pause();
       const prep=new AbortController();videoPreparation=prep;cancel.hidden=false;syncVideoRange();refreshVideoCombine();
       for(const control of [output,insert,insertSelection,keep,editResult,exportResult])control.disabled=true;
       try{
@@ -6453,7 +6467,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         await mediaAwait(probe.decode(),prep.signal);
         if(!alive||generation!==previewToken||prep.signal.aborted)return;
         if(!probe.naturalWidth||!probe.naturalHeight||probe.naturalWidth>4096||probe.naturalHeight>4096)throw Error("Максимальный размер фотографии: 4096 × 4096.");
-        clearResults();photoData={file,data:encoded};photoPreview.src=source;photoPreview.hidden=false;report("");
+        clearResults();photoData={file,data:encoded};photoPreview.src=source;photoPreview.hidden=false;sourceInfo.textContent=imageDetails(file.type,probe.naturalWidth,probe.naturalHeight,file.size);sourceInfo.hidden=false;report("");
       }catch(error){
         if(alive&&generation===previewToken){
           if(photoData){
@@ -6463,7 +6477,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           }
           report(error?.name==="AbortError"?"Запрос отменён.":error?.message||"Не удалось открыть изображение.");
         }
-      }finally{if(alive&&generation===previewToken){videoPreparation=null;run.disabled=false;clearFile.disabled=false;clearFile.hidden=!input.files?.length&&!photoData;videoAudio.disabled=true;cancel.hidden=true;for(const control of [output,insert,keep,editResult,exportResult])control.disabled=false;refreshSelection();syncVideoRange();refreshVideoCombine()}}
+      }finally{if(alive&&generation===previewToken){videoPreparation=null;run.disabled=false;clearFile.disabled=false;promptRestore.disabled=false;clearFile.hidden=!input.files?.length&&!photoData;videoAudio.disabled=true;cancel.hidden=true;for(const control of [output,insert,keep,editResult,exportResult])control.disabled=false;refreshSelection();syncVideoRange();refreshVideoCombine()}}
     });
     videoResample.addEventListener("click",async()=>{
       if(!alive||busy||videoPreparation||!videoMode||!photoData)return;
@@ -6503,8 +6517,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(videoMode)rememberVideo();
       localVideo?.pause();releaseSpeech();if(audioURL)audioPreview.pause();busy=true;syncVoiceReplay();run.disabled=true;videoAudio.disabled=true;record.disabled=true;input.disabled=true;prompt.disabled=true;discard.disabled=true;clearFile.disabled=true;
       // Keep the previous reviewed result until a replacement is validated.
-      output.disabled=true;save.disabled=true;keep.disabled=true;insert.disabled=true;editResult.disabled=true;exportResult.disabled=true;audioSave.disabled=true;refreshSelection();refreshVideoCombine();syncVideoRange();
-      const attempt=new AbortController();controller=attempt;cancel.hidden=false;report("Обработка...");
+      output.disabled=true;save.disabled=true;keep.disabled=true;insert.disabled=true;editResult.disabled=true;exportResult.disabled=true;audioSave.disabled=true;promptRestore.disabled=true;refreshSelection();refreshVideoCombine();syncVideoRange();
+      const attempt=new AbortController();controller=attempt;let requestTimer=null,timedOut=false;cancel.hidden=false;report("Обработка...");
       try{
         if(local&&!pdf){
           let text;
@@ -6535,7 +6549,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           body={kind:"photo",prompt:question,data:photoData.data};
         }
         if(!alive||attempt.signal.aborted)return;
-        const response=await fetch("/api/media",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:attempt.signal,cache:"no-store"});
+        requestTimer=setTimeout(()=>{timedOut=true;attempt.abort()},120000);
+        const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:attempt.signal,cache:"no-store"}),attempt.signal);
         const result=await mediaResponse(response,attempt.signal);
         if(!alive||attempt.signal.aborted)return;
         if(!response.ok)throw Error(typeof result?.message==="string"?result.message:"Запрос не выполнен.");
@@ -6548,7 +6563,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           if(!alive||attempt.signal.aborted)return;
           if(!probe.naturalWidth||!probe.naturalHeight||probe.naturalWidth>4096||probe.naturalHeight>4096)throw Error("Некорректное изображение.");
           reset();image={bytes,mime:result.mime};picture.src=source;picture.hidden=false;save.hidden=false;
-          resultEntry={label:titles[kind],prompt:question,image:{mime:result.mime,data:result.image}};keep.hidden=false;report("Изображение получено.");
+          imageInfo.textContent=imageDetails(result.mime,probe.naturalWidth,probe.naturalHeight,bytes.length);imageInfo.hidden=false;
+          resultEntry={label:titles[kind],prompt:question,image:{mime:result.mime,data:result.image}};promptRestore.hidden=false;keep.hidden=false;report("Изображение получено.");
         }else{
           if(typeof result.text!=="string"||result.text.length>24000||result.text.includes("\0")||(body.kind!=="audio"&&!result.text.trim()))throw Error("Некорректный ответ.");
           if(body.kind==="audio"&&!result.text.trim()&&((audio&&!output.hidden&&output.value.trim())||(audioFromVideo&&videoResults.audio?.text.trim()))){report("Речь не распознана.");return}
@@ -6558,11 +6574,12 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           if(voiceMode)voiceSend.disabled=!result.text.trim();
           if(!voiceMode&&result.text.trim()){editResult.hidden=false;exportResult.hidden=false}
           if(!dictation){resultEntry={label:audioFromVideo?"Расшифровка звука видео":titles[kind],prompt:audioFromVideo?(String(file?.name||"").slice(0,210)+" ["+photoData.start.toFixed(2)+"–"+photoData.end.toFixed(2)+" s]"):local||audio?String(file?.name||"").slice(0,255):question,text:result.text};keep.hidden=!result.text.trim()}
+          if(kind==="photo")promptRestore.hidden=false;
           if(videoMode){rememberVideo();refreshVideoCombine()}
           report(pdf?"Файл прочитан. Проверьте текст перед вставкой.":audioFromVideo?(result.text.trim()?"Расшифровка звука видео получена.":"Речь не распознана."):videoMode?"Анализ выборочных кадров получен.":result.text.trim()?"Результат получен.":"Речь не распознана.");
         }
-      }catch(error){if(alive)report(attempt.signal.aborted?"Запрос отменён.":error?.message||"Запрос не выполнен.")}
-      finally{if(alive){busy=false;controller=null;run.disabled=false;videoAudio.disabled=true;record.disabled=false;input.disabled=false;prompt.disabled=false;discard.disabled=false;clearFile.disabled=false;output.disabled=false;for(const control of [save,keep,insert,editResult,exportResult,audioSave])control.disabled=false;voiceSend.disabled=!voiceMode||output.hidden||!output.value.trim();cancel.hidden=true;refreshSelection();refreshVideoCombine();syncVideoRange();refreshVoices()}}
+      }catch(error){if(alive)report(timedOut?"Превышено время ожидания запроса.":attempt.signal.aborted?"Запрос отменён.":error?.message||"Запрос не выполнен.")}
+      finally{clearTimeout(requestTimer);if(alive){busy=false;controller=null;run.disabled=false;videoAudio.disabled=true;record.disabled=false;input.disabled=false;prompt.disabled=false;promptRestore.disabled=false;discard.disabled=false;clearFile.disabled=false;output.disabled=false;for(const control of [save,keep,insert,editResult,exportResult,audioSave])control.disabled=false;voiceSend.disabled=!voiceMode||output.hidden||!output.value.trim();cancel.hidden=true;refreshSelection();refreshVideoCombine();syncVideoRange();refreshVoices()}}
     };
     run.addEventListener("click",()=>runMedia());
     videoAudio.addEventListener("click",()=>runMedia(true));
@@ -6649,7 +6666,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     });
 
     const insertIntoDraft=(value,atCaret=false)=>{
-      if(!alive||busy||permissionPending||recording||videoPreparation||output.disabled||output.hidden||voiceMode||current!==owner||Boolean($("#sessionTemporary")?.checked)!==privacy||composeText()!==draft||composerComposing){report("Исходный черновик изменился. Скопируйте результат вручную.");return}
+      if(!alive||busy||permissionPending||recording||videoPreparation||videoRangeDirty()||output.disabled||output.hidden||voiceMode||current!==owner||Boolean($("#sessionTemporary")?.checked)!==privacy||composeText()!==draft||composerComposing){report("Исходный черновик изменился. Скопируйте результат вручную.");return}
       const position=atCaret&&Number.isInteger(draftCaret)?Math.max(0,Math.min(draft.length,draftCaret)):draft.length;
       const before=draft.slice(0,position),after=draft.slice(position);
       const prefix=atCaret?(before&&!/\s$/.test(before)?" ":""):(draft?"\n\n":"");
@@ -6662,20 +6679,20 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     insertCaret.addEventListener("click",()=>insertIntoDraft(output.value.trim(),true));
     insertSelection.addEventListener("click",()=>insertIntoDraft(selectedText(output)));
     exportResult.addEventListener("click",()=>{
-      if(!alive||busy||exportResult.hidden||current!==owner||Boolean($("#sessionTemporary")?.checked)!==privacy||composerComposing)return;
+      if(!alive||busy||videoPreparation||videoRangeDirty()||exportResult.disabled||exportResult.hidden||current!==owner||Boolean($("#sessionTemporary")?.checked)!==privacy||composerComposing)return;
       const value=output.value;
       if(!value.trim()||value.length>24000){report("Текст результата должен содержать от 1 до 24000 символов.");return}
       openExportTool(value);
     });
     editResult.addEventListener("click",()=>{
-      if(!alive||busy||editResult.hidden||current!==owner||Boolean($("#sessionTemporary")?.checked)!==privacy||composerComposing)return;
+      if(!alive||busy||videoPreparation||videoRangeDirty()||editResult.disabled||editResult.hidden||current!==owner||Boolean($("#sessionTemporary")?.checked)!==privacy||composerComposing)return;
       const value=output.value;
       if(!value.trim()||value.length>24000){report("Текст результата должен содержать от 1 до 24000 символов.");return}
       if(openSideEditor(undefined,value)){if(alive)closeModal();$("#chatEditorText")?.focus()}
     });
     save.addEventListener("click",()=>{if(alive&&!busy&&image&&resultEntry?.image)report(downloadStoredImage(resultEntry.image)?"Файл подготовлен.":"Не удалось подготовить файл для скачивания. Попробуйте ещё раз.")});
     keep.addEventListener("click",()=>{
-      if(!alive||busy||!resultEntry)return;
+      if(!alive||busy||videoPreparation||videoRangeDirty()||keep.disabled||!resultEntry)return;
       const entry=resultEntry.text!==undefined?{...resultEntry,text:output.value}:resultEntry;
       if(entry.text!==undefined&&(!entry.text.trim()||entry.text.length>24000)){report("Текст результата должен содержать от 1 до 24000 символов.");return}
       if(!saveMediaResult(entry,owner,privacy,draft))report("Не удалось сохранить результат в этой переписке.");
@@ -12497,6 +12514,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   dictionary["Скачать аудио"]={"en":"Download audio","kk":"Аудионы жүктеу"};
   dictionary["Формат аудио для скачивания не определён."]={"en":"Audio download format could not be identified.","kk":"Жүктелетін аудио пішімі анықталмады."};
   dictionary["Распознать звук видео"]={"en":"Transcribe video audio","kk":"Бейне дыбысын мәтінге айналдыру"};
+  dictionary["Вернуть подтверждённый интервал"]={"en":"Restore approved interval","kk":"Расталған аралықты қайтару","pt":"Restaurar intervalo aprovado","es":"Restaurar intervalo aprobado","fr":"Rétablir l’intervalle validé","ar":"استعادة الفاصل المعتمد","zh":"恢复已确认的时间范围","ko":"승인된 구간 복원","ja":"確定済みの区間に戻す","de":"Bestätigten Abschnitt wiederherstellen","it":"Ripristina intervallo confermato","tr":"Onaylanan aralığı geri yükle","pl":"Przywróć zatwierdzony przedział","hi":"स्वीकृत अंतराल बहाल करें","vi":"Khôi phục khoảng đã xác nhận","id":"Pulihkan interval yang disetujui"};
+  dictionary["Вернуть запрос результата"]={"en":"Restore result prompt","kk":"Нәтиже сұрауын қайтару","pt":"Restaurar prompt do resultado","es":"Restaurar solicitud del resultado","fr":"Rétablir la demande du résultat","ar":"استعادة طلب النتيجة","zh":"恢复结果对应的提示词","ko":"결과의 프롬프트 복원","ja":"結果のプロンプトを復元","de":"Anfrage des Ergebnisses wiederherstellen","it":"Ripristina la richiesta del risultato","tr":"Sonucun istemini geri yükle","pl":"Przywróć polecenie wyniku","hi":"परिणाम का प्रॉम्प्ट बहाल करें","vi":"Khôi phục yêu cầu của kết quả","id":"Pulihkan prompt hasil"};
+  dictionary["Превышено время ожидания запроса."]={"en":"Request timed out.","kk":"Сұрауды күту уақыты аяқталды.","pt":"Tempo limite da solicitação excedido.","es":"Se agotó el tiempo de espera de la solicitud.","fr":"Le délai de la requête est dépassé.","ar":"انتهت مهلة الطلب.","zh":"请求超时。","ko":"요청 시간이 초과되었습니다.","ja":"リクエストがタイムアウトしました。","de":"Zeitlimit der Anfrage überschritten.","it":"Tempo di attesa della richiesta scaduto.","tr":"İstek zaman aşımına uğradı.","pl":"Przekroczono czas oczekiwania na żądanie.","hi":"अनुरोध का समय समाप्त हो गया।","vi":"Yêu cầu đã hết thời gian chờ.","id":"Waktu tunggu permintaan habis."};
   dictionary["Начало по позиции видео"]={"en":"Use video position as start","kk":"Бейне орнын бастау ретінде алу","pt":"Usar posição do vídeo como início","es":"Usar posición del vídeo como inicio","fr":"Utiliser la position vidéo comme début","ar":"استخدام موضع الفيديو كبداية","zh":"将视频位置设为起点","ko":"동영상 위치를 시작점으로 사용","ja":"動画の位置を開始点にする","de":"Videoposition als Start verwenden","it":"Usa la posizione video come inizio","tr":"Video konumunu başlangıç yap","pl":"Użyj pozycji wideo jako początku","hi":"वीडियो की स्थिति को प्रारंभ बनाएं","vi":"Dùng vị trí video làm điểm bắt đầu","id":"Gunakan posisi video sebagai awal"};
   dictionary["Конец по позиции видео"]={"en":"Use video position as end","kk":"Бейне орнын аяқтау ретінде алу","pt":"Usar posição do vídeo como fim","es":"Usar posición del vídeo como fin","fr":"Utiliser la position vidéo comme fin","ar":"استخدام موضع الفيديو كنهاية","zh":"将视频位置设为终点","ko":"동영상 위치를 끝점으로 사용","ja":"動画の位置を終了点にする","de":"Videoposition als Ende verwenden","it":"Usa la posizione video come fine","tr":"Video konumunu bitiş yap","pl":"Użyj pozycji wideo jako końca","hi":"वीडियो की स्थिति को अंत बनाएं","vi":"Dùng vị trí video làm điểm kết thúc","id":"Gunakan posisi video sebagai akhir"};
   dictionary["Вставить в позицию курсора"]={"en":"Insert at cursor","kk":"Меңзер орнына енгізу","pt":"Inserir no cursor","es":"Insertar en el cursor","fr":"Insérer au curseur","ar":"إدراج عند المؤشر","zh":"在光标处插入","ko":"커서 위치에 삽입","ja":"カーソル位置に挿入","de":"An Cursorposition einfügen","it":"Inserisci al cursore","tr":"İmleç konumuna ekle","pl":"Wstaw w miejscu kursora","hi":"कर्सर पर डालें","vi":"Chèn tại con trỏ","id":"Sisipkan di kursor"};

@@ -4375,6 +4375,18 @@ test("voice conversation uses explicit Whisper and GPT-OSS turns, local speech a
     await page.locator("#voiceSend").click();await page.waitForFunction(()=>document.querySelectorAll("#voiceHistory .voice-turn").length===6);
     assert.equal(chats[2].messages.at(-1).content,"Typed question");
     assert.equal(mediaCalls,2);assert.equal(await page.evaluate(()=>window.voiceFixture.spoken.length),3);
+    await page.evaluate(()=>{
+      const originalFetch=window.fetch.bind(window),originalTimeout=window.setTimeout.bind(window);
+      window.fetch=(url,...args)=>{if(url==="/api/chat"){window.pendingVoiceCalls=(window.pendingVoiceCalls||0)+1;return new Promise(()=>{})}return originalFetch(url,...args)};
+      window.setTimeout=(cb,ms,...args)=>originalTimeout(cb,ms===120000?20:ms,...args);
+    });
+    await page.locator("#voiceManual").click();await page.locator("#mediaResult").fill("Keep this draft");
+    await page.locator("#voiceSend").click();
+    await page.waitForFunction(()=>window.pendingVoiceCalls===1&&!document.querySelector("#voiceSend").disabled);
+    assert.equal(await page.locator("#mediaTool [role=status]").textContent(),"Превышено время ожидания запроса.");
+    assert.equal(await page.locator("#mediaResult").inputValue(),"Keep this draft");
+    assert.equal(await page.locator("#voiceHistory .voice-turn").count(),6);
+    assert.equal(await page.evaluate(()=>window.pendingVoiceCalls),1);assert.equal(chats.length,3);
     assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
     await page.locator("#modalOverlay .modal-ok").click();
     assert.equal(await page.locator("#voiceHistory").count(),0);
@@ -4576,6 +4588,15 @@ test("photo preparation cancellation releases controls before a pending decoder 
     assert.equal(await page.locator("#mediaTool [role=status]").textContent(),"Запрос отменён.");
     await page.locator("#mediaClearFile").click();
     assert.equal(await page.locator("#mediaTool input[type=file]").inputValue(),"");
+    await page.evaluate(()=>{
+      const originalTimeout=window.setTimeout.bind(window);
+      window.photoDecodePending=false;
+      window.setTimeout=(cb,ms,...args)=>originalTimeout(cb,ms===120000?20:ms,...args);
+    });
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"test.png",mimeType:"image/png",buffer:readFileSync(resolve("public/favicon.png"))});
+    await page.waitForFunction(()=>window.photoDecodePending&&!document.querySelector("#mediaRun").disabled);
+    assert.equal(await page.locator("#mediaTool [role=status]").textContent(),"Превышено время ожидания запроса.");
+    assert.equal(await page.locator("#mediaPhotoPreview").isVisible(),false);
   });
 });
 test("local audio preview is removed with selected file and is never autoplayed",async()=>{

@@ -4099,7 +4099,7 @@
         photoData=null;photoPreview.hidden=true;photoPreview.removeAttribute("src");sourceInfo.hidden=true;sourceInfo.textContent="";clearVideoPreview();clearResults();syncVideoRange();run.disabled=false;cancel.hidden=true;report("");return;
       }
       run.disabled=true;clearFile.disabled=true;promptRestore.disabled=true;localVideo?.pause();
-      const prep=new AbortController();videoPreparation=prep;cancel.hidden=false;syncVideoRange();refreshVideoCombine();
+      const prep=new AbortController();videoPreparation=prep;let preparationTimedOut=false;const preparationTimer=setTimeout(()=>{preparationTimedOut=true;prep.abort()},120000);cancel.hidden=false;syncVideoRange();refreshVideoCombine();
       for(const control of [output,insert,insertSelection,keep,editResult,exportResult])control.disabled=true;
       try{
         if(videoMode){
@@ -4124,15 +4124,15 @@
             // A failed candidate must never become the next provider input.
             try{const transfer=new DataTransfer();transfer.items.add(photoData.file);input.files=transfer.files}catch{input.value=""}
           }
-          report(error?.name==="AbortError"?"Запрос отменён.":error?.message||"Не удалось открыть изображение.");
+          report(preparationTimedOut?"Превышено время ожидания запроса.":error?.name==="AbortError"?"Запрос отменён.":error?.message||"Не удалось открыть изображение.");
         }
-      }finally{if(alive&&generation===previewToken){videoPreparation=null;run.disabled=false;clearFile.disabled=false;promptRestore.disabled=false;clearFile.hidden=!input.files?.length&&!photoData;videoAudio.disabled=true;cancel.hidden=true;for(const control of [output,insert,keep,editResult,exportResult])control.disabled=false;refreshSelection();syncVideoRange();refreshVideoCombine()}}
+      }finally{clearTimeout(preparationTimer);if(alive&&generation===previewToken){videoPreparation=null;run.disabled=false;clearFile.disabled=false;promptRestore.disabled=false;clearFile.hidden=!input.files?.length&&!photoData;videoAudio.disabled=true;cancel.hidden=true;for(const control of [output,insert,keep,editResult,exportResult])control.disabled=false;refreshSelection();syncVideoRange();refreshVideoCombine()}}
     });
     videoResample.addEventListener("click",async()=>{
       if(!alive||busy||videoPreparation||!videoMode||!photoData)return;
       const start=videoStart.valueAsNumber,end=videoEnd.valueAsNumber,file=photoData.file;
       if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end>photoData.duration||end<=start){report("Укажите корректный интервал видео.");return}
-      localVideo?.pause();const generation=++previewToken,prep=new AbortController();videoPreparation=prep;run.disabled=true;videoAudio.disabled=true;cancel.hidden=false;syncVideoRange();report("Извлекаю кадры видео...");
+      localVideo?.pause();const generation=++previewToken,prep=new AbortController();videoPreparation=prep;let preparationTimedOut=false;const preparationTimer=setTimeout(()=>{preparationTimedOut=true;prep.abort()},120000);run.disabled=true;videoAudio.disabled=true;cancel.hidden=false;syncVideoRange();report("Извлекаю кадры видео...");
       try{
         const sheet=await prepareVideoSheet(file,prep.signal,{start,end});
         if(!alive||generation!==previewToken||prep.signal.aborted)return;
@@ -4142,8 +4142,8 @@
           videoResults=emptyVideoResults();reset();videoResultKind=null;
         }
         photoData={file,...sheet};photoPreview.src="data:image/jpeg;base64,"+sheet.data;refreshVideoCombine();report("Кадры готовы. Проверьте их перед отправкой.");
-      }catch(error){if(alive&&generation===previewToken){videoStart.value=String(photoData.start);videoEnd.value=String(photoData.end);report(prep.signal.aborted?"Запрос отменён.":error?.message||"Не удалось прочитать видео в этом браузере.")}}
-      finally{if(alive&&generation===previewToken){videoPreparation=null;cancel.hidden=true;syncVideoRange();refreshVideoCombine()}}
+      }catch(error){if(alive&&generation===previewToken){videoStart.value=String(photoData.start);videoEnd.value=String(photoData.end);report(preparationTimedOut?"Превышено время ожидания запроса.":prep.signal.aborted?"Запрос отменён.":error?.message||"Не удалось прочитать видео в этом браузере.")}}
+      finally{clearTimeout(preparationTimer);if(alive&&generation===previewToken){videoPreparation=null;cancel.hidden=true;syncVideoRange();refreshVideoCombine()}}
     });
     cancel.addEventListener("click",()=>{
       if(cancelPermission())return;
@@ -4162,13 +4162,15 @@
       const pdf=local&&/\.pdf$/i.test(file?.name||"");
       if((!local||pdf)&&!allowRemote()){report("В автономном предпросмотре ИИ недоступен.");return}
       if(kind!=="image"&&!file){report("Сначала выберите файл или запишите аудио.");return}
-      if(!audioFromVideo&&(kind==="photo"||kind==="image"||videoMode)){if(promptRejected){report("Текст не помещается в сообщение. Сократите результат.");return}if(!question||question.includes("\0")||question.length>prompt.maxLength){report("Введите текст запроса.");return}}
+      if(!audioFromVideo&&(kind==="photo"||kind==="image"||videoMode)){if(promptRejected){report("Текст не помещается в сообщение. Сократите результат.");return}if(!hasVisibleName(question)||question.includes("\0")||question.length>prompt.maxLength){report("Введите текст запроса.");return}}
       if(videoMode)rememberVideo();
       localVideo?.pause();releaseSpeech();if(audioURL)audioPreview.pause();busy=true;syncVoiceReplay();run.disabled=true;videoAudio.disabled=true;record.disabled=true;input.disabled=true;prompt.disabled=true;discard.disabled=true;clearFile.disabled=true;
       // Keep the previous reviewed result until a replacement is validated.
-      output.disabled=true;save.disabled=true;keep.disabled=true;insert.disabled=true;editResult.disabled=true;exportResult.disabled=true;audioSave.disabled=true;promptRestore.disabled=true;refreshSelection();refreshVideoCombine();syncVideoRange();
+      output.disabled=true;save.disabled=true;keep.disabled=true;insert.disabled=true;editResult.disabled=true;exportResult.disabled=true;audioSave.disabled=true;promptRestore.disabled=true;voiceSend.disabled=true;refreshSelection();refreshVideoCombine();syncVideoRange();
       const attempt=new AbortController();controller=attempt;let requestTimer=null,timedOut=false;cancel.hidden=false;report("Обработка...");
       try{
+        // Include file conversion and decoding, not just the remote fetch.
+        if(!local||pdf)requestTimer=setTimeout(()=>{timedOut=true;attempt.abort()},120000);
         if(local&&!pdf){
           let text;
           if(/\.docx$/i.test(file.name))text=await readWord(file,attempt.signal);
@@ -4198,7 +4200,6 @@
           body={kind:"photo",prompt:question,data:photoData.data};
         }
         if(!alive||attempt.signal.aborted)return;
-        requestTimer=setTimeout(()=>{timedOut=true;attempt.abort()},120000);
         const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:attempt.signal,cache:"no-store"}),attempt.signal);
         const result=await mediaResponse(response,attempt.signal);
         if(!alive||attempt.signal.aborted)return;
@@ -4215,7 +4216,7 @@
           imageInfo.textContent=imageDetails(result.mime,probe.naturalWidth,probe.naturalHeight,bytes.length);imageInfo.hidden=false;
           resultEntry={label:titles[kind],prompt:question,image:{mime:result.mime,data:result.image}};promptRestore.hidden=false;keep.hidden=false;report("Изображение получено.");
         }else{
-          if(typeof result.text!=="string"||result.text.length>24000||result.text.includes("\0")||(body.kind!=="audio"&&!result.text.trim()))throw Error("Некорректный ответ.");
+          if(typeof result.text!=="string"||result.text.length>24000||result.text.includes("\0")||(body.kind!=="audio"&&!hasVisibleName(result.text)))throw Error("Некорректный ответ.");
           if(body.kind==="audio"&&!result.text.trim()&&((audio&&!output.hidden&&output.value.trim())||(audioFromVideo&&videoResults.audio?.text.trim()))){report("Речь не распознана.");return}
           reset();
           if(videoMode)videoResultKind=audioFromVideo?"audio":"frames";
@@ -4270,7 +4271,7 @@
     voiceSend.addEventListener("click",async()=>{
       if(!alive||!voiceMode||busy||permissionPending||recording?.state==="recording"||voiceSend.disabled||abort||composerComposing||current!==owner||Boolean($("#sessionTemporary")?.checked)!==privacy||!allowRemote())return;
       const text=output.value.trim();
-      if(!text||text.length>8000||!hasVisibleName(text)){report("Текст не помещается в сообщение. Сократите результат.");return}
+      if(!text||text.includes("\0")||text.length>8000||!hasVisibleName(text)){report("Текст не помещается в сообщение. Сократите результат.");return}
       const effort=state.reason,instructions=personalInstructions;
       const history=buildRequestHistory([...turns,{role:"user",content:text}],effort,instructions);
       if(!history){report("Запрос слишком большой. Сократите последнее сообщение.");return}
@@ -4278,15 +4279,16 @@
       const attempt=new AbortController();controller=attempt;
       for(const control of [run,record,input,discard,voiceSend,output,voiceReplay,audioSave])control.disabled=true;syncVoiceReplay();
       cancel.hidden=false;report("Анализирую запрос…");
-      let success=false;
+      let success=false,timedOut=false,requestTimer=null;
       try{
+        requestTimer=setTimeout(()=>{timedOut=true;attempt.abort()},120000);
         requestsAttempted++;activeAttempts.add(attempt);window.KazInternalSettings?.refreshUsage?.();
-        const response=await fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json","accept":"application/json"},credentials:"same-origin",signal:attempt.signal,cache:"no-store",body:JSON.stringify({messages:history,effort,instructions})});
-        const result=await readAIJson(response,attempt.signal);
+        const response=await mediaAwait(fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json","accept":"application/json"},credentials:"same-origin",signal:attempt.signal,cache:"no-store",body:JSON.stringify({messages:history,effort,instructions})}),attempt.signal);
+        const result=await mediaAwait(readAIJson(response,attempt.signal),attempt.signal);
         if(!alive||attempt.signal.aborted)return;
         if(!response.ok)throw Error(typeof result?.message==="string"?result.message:"Запрос не выполнен.");
         if(!result||invalidAnswerEnvelope(result)||result.incomplete===true||incompleteAnswerMetadata(result)||result.effort!==effort||
-          !["gpt-oss-120b","local-greeting"].includes(result.model)||typeof result.text!=="string"||!result.text.trim()||result.text.length>500000)throw Error("Некорректный или неполный ответ.");
+          !["gpt-oss-120b","local-greeting"].includes(result.model)||typeof result.text!=="string"||!hasVisibleName(result.text)||result.text.includes("\0")||result.text.length>500000)throw Error("Некорректный или неполный ответ.");
         finishAttempt(attempt,"success");
         turns.push({role:"user",content:text},{role:"assistant",content:result.text});
         // Keep only six completed turns; no silent cross-chat injection.
@@ -4302,9 +4304,10 @@
         voiceHistory.scrollTop=voiceHistory.scrollHeight;
         lastSpoken=result.text;output.value="";output.hidden=true;recorded=null;clearAudioPreview();discard.hidden=true;success=true;
         report("Ответ получен.");
-      }catch(error){if(alive)report(attempt.signal.aborted?"Запрос отменён.":error?.message||"Запрос не выполнен.")}
+      }catch(error){if(alive)report(timedOut?"Превышено время ожидания запроса.":attempt.signal.aborted?"Запрос отменён.":error?.message||"Запрос не выполнен.")}
       finally{
-        finishAttempt(attempt,attempt.signal.aborted?"stopped":"failed");
+        clearTimeout(requestTimer);
+        finishAttempt(attempt,!timedOut&&attempt.signal.aborted?"stopped":"failed");
         if(alive){
           busy=false;controller=null;cancel.hidden=true;
           for(const control of [run,record,input,discard,output,audioSave])control.disabled=false;

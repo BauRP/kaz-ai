@@ -1,8 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import worker from '../src/index.js';
+import worker,{createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState} from '../src/index.js';
 import {readFileSync} from 'node:fs';
 
+test('Google authorization preparation uses independent secure state, nonce and S256 PKCE without exposing verifier',async()=>{
+  const a=await createGoogleAuthorizationAttempt(),b=await createGoogleAuthorizationAttempt();
+  for(const key of ["state","nonce","verifier","challenge"]){assert.match(a[key],/^[A-Za-z0-9_-]{43}$/);assert.notEqual(a[key],b[key])}
+  assert.equal(new Set([a.state,a.nonce,a.verifier]).size,3);
+  assert.equal(a.challenge,Buffer.from(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(a.verifier))).toString("base64url"));
+  const url=new URL(googleAuthorizationURL("test.apps.googleusercontent.com","https://private.example/auth/google/callback",a));
+  assert.equal(url.origin,"https://accounts.google.com");assert.equal(url.pathname,"/o/oauth2/v2/auth");
+  assert.equal(url.searchParams.get("code_challenge_method"),"S256");assert.equal(url.searchParams.get("state"),a.state);assert.equal(url.searchParams.get("nonce"),a.nonce);
+  assert.equal(url.searchParams.get("code_challenge"),a.challenge);assert.equal(url.searchParams.has("verifier"),false);assert.ok(!url.href.includes(a.verifier));
+  assert.equal(matchesGoogleAuthorizationState(a.state,a.state),true);assert.equal(matchesGoogleAuthorizationState(a.state,b.state),false);assert.equal(matchesGoogleAuthorizationState(a.state,""),false);
+  for(const redirect of ["http://private.example/callback","https://user@private.example/callback","https://private.example/callback?next=x","https://private.example/callback#x"])assert.throws(()=>googleAuthorizationURL("test.apps.googleusercontent.com",redirect,a));
+  assert.throws(()=>googleAuthorizationURL("not-a-google-id","https://private.example/callback",a));
+});
 const TOKEN='safe-example-token-only-for-automated-tests-1234';
 function envWithAI(impl=async () => ({
   output:[{type:'message',content:[{type:'output_text',text:'Ответ модели'}]}]

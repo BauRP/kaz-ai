@@ -4148,6 +4148,18 @@ test("generated image can be explicitly saved in a session chat and downloaded a
     await page.locator("#chatMediaResults [data-mediaRegenerate], #chatMediaResults [data-media-regenerate]").click();
     assert.equal(await page.locator("#mediaTool textarea").first().inputValue(),"My revised image");assert.equal(calls,3);
     await page.locator("#modalOverlay .modal-ok").click();
+    await page.locator("#chatMediaResults [data-media-prepare-edit]").click();
+    await page.locator("#mediaPhotoPreview").waitFor({state:"visible"});
+    await page.locator("#mediaTool textarea").first().fill("Make the sky blue");
+    await page.locator("#mediaRun").click();
+    assert.equal(await page.locator("#mediaEditReady").isVisible(),true);assert.equal(calls,3);
+    await page.locator("#mediaTool textarea").first().fill("Make the sky green");
+    assert.equal(await page.locator("#mediaEditReady").isVisible(),false);
+    await page.locator("#mediaRun").click();
+    assert.equal(await page.locator("#mediaEditReady").isVisible(),true);
+    await page.locator("#mediaClearFile").click();assert.equal(await page.locator("#mediaEditReady").isVisible(),false);
+    await page.locator("#modalOverlay .modal-ok").click();
+    assert.equal(await page.locator("#chatMediaResults .chat-media-card").count(),1);
     await page.locator("#chatMediaResults [data-media-analyze]").click();
     await page.locator("#mediaPhotoPreview").waitFor({state:"visible"});
     assert.match(await page.locator("#mediaSourceInfo").textContent(),/PNG/);assert.equal(calls,3);

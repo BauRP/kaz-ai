@@ -10,6 +10,29 @@ const json=(data,status=200)=>new Response(JSON.stringify(data),{
 });
 const codeError=(code,message,status)=>json({code,message},status);
 const MAX_CHAT_BYTES=50000;
+// Google OAuth preparation only: no active routes, cookies, provider requests
+// or storage until the owner approves the production configuration.
+const oauthBase64url=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
+export async function createGoogleAuthorizationAttempt(){
+  const random=()=>oauthBase64url(crypto.getRandomValues(new Uint8Array(32)));
+  const state=random(),nonce=random(),verifier=random();
+  const challenge=oauthBase64url(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier))));
+  return {state,nonce,verifier,challenge};
+}
+export function googleAuthorizationURL(clientId,redirectURI,attempt){
+  if(typeof clientId!=="string"||!/^[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId)||clientId.length>256)throw Error("Invalid Google client ID");
+  const redirect=new URL(redirectURI);
+  if(redirect.protocol!=="https:"||redirect.username||redirect.password||redirect.search||redirect.hash)throw Error("Invalid Google redirect URI");
+  if(!attempt||!["state","nonce","challenge"].every(key=>typeof attempt[key]==="string"&&/^[A-Za-z0-9_-]{43}$/.test(attempt[key])))throw Error("Invalid Google authorization attempt");
+  const url=new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  url.search=new URLSearchParams({client_id:clientId,redirect_uri:redirect.href,response_type:"code",scope:"openid email profile",state:attempt.state,nonce:attempt.nonce,code_challenge:attempt.challenge,code_challenge_method:"S256"}).toString();
+  return url.href;
+}
+export function matchesGoogleAuthorizationState(expected,received){
+  if(typeof expected!=="string"||typeof received!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(expected)||!/^[A-Za-z0-9_-]{43}$/.test(received))return false;
+  let mismatch=0;for(let n=0;n<43;n++)mismatch|=expected.charCodeAt(n)^received.charCodeAt(n);
+  return mismatch===0;
+}
 // Only an explicit normal stop is a successful provider finish reason.
 const isAbnormalFinish=reason=>reason!=null&&reason!=="stop";
 const MAX_REVIEW_CHARS=85000;

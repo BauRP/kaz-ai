@@ -6124,10 +6124,19 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           if(!valid())return;
           try{
             const source=entry.image,bytes=Uint8Array.from(atob(source.data),c=>c.charCodeAt(0));
-            if(bytes.length>2*1024*1024||mediaImageMime(bytes)!==source.mime){notify(uiText("Выберите JPEG или PNG до 2 МБ."));return}
-            openMediaTool("photo",{file:new File([bytes],"kaz-ai-image."+(source.mime==="image/png"?"png":"jpg"),{type:source.mime})});
+            if(bytes.length>4*1024*1024||mediaImageMime(bytes)!==source.mime){notify(uiText("Не удалось открыть изображение."));return}
+            openMediaTool("photo",{file:new File([bytes],"kaz-ai-image."+(source.mime==="image/png"?"png":"jpg"),{type:source.mime}),resizeSaved:true});
           }catch{notify(uiText("Не удалось открыть изображение."))}
         });controls.append(analyze);
+        const prepareEdit=make("button","session-button","Подготовить редактирование");prepareEdit.type="button";prepareEdit.dataset.mediaPrepareEdit="true";
+        prepareEdit.addEventListener("click",()=>{
+          if(!valid())return;
+          try{
+            const source=entry.image,bytes=Uint8Array.from(atob(source.data),c=>c.charCodeAt(0));
+            if(bytes.length>4*1024*1024||mediaImageMime(bytes)!==source.mime)throw Error("Invalid source");
+            openMediaTool("edit",{file:new File([bytes],"kaz-ai-image."+(source.mime==="image/png"?"png":"jpg"),{type:source.mime})});
+          }catch{notify(uiText("Не удалось открыть изображение."))}
+        });controls.append(prepareEdit);
         if(entry.prompt&&entry.prompt.length<=2048){
           const regenerate=make("button","session-button","Использовать описание снова");regenerate.type="button";regenerate.dataset.mediaRegenerate="true";
           regenerate.addEventListener("click",()=>{if(valid())openMediaTool("image",{prompt:entry.prompt})});
@@ -6263,12 +6272,13 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
 
   function openMediaTool(kind,initial=null){
     if(mediaCleanup){const clean=mediaCleanup;mediaCleanup=null;clean()}
-    const local=kind==="file",videoMode=kind==="video",voiceMode=kind==="voice",audio=kind==="audio"||kind==="mic"||voiceMode,dictation=kind==="mic"||voiceMode;
-    const titles={file:"Прикрепить файл",photo:"Прикрепить фотографию",image:"Создать изображение",audio:"Аудиозапись",mic:"Голосовой ввод",voice:"Живой голосовой разговор",video:"Анализ видео"};
+    const local=kind==="file",editMode=kind==="edit",photoMode=kind==="photo"||editMode,videoMode=kind==="video",voiceMode=kind==="voice",audio=kind==="audio"||kind==="mic"||voiceMode,dictation=kind==="mic"||voiceMode;
+    const titles={file:"Прикрепить файл",photo:"Прикрепить фотографию",image:"Создать изображение",edit:"Подготовить редактирование",audio:"Аудиозапись",mic:"Голосовой ввод",voice:"Живой голосовой разговор",video:"Анализ видео"};
     const descriptions={
       file:"TXT, CSV, MD, DOCX и XLSX (до 8 листов) читаются локально. PDF до 2 МБ отправляется в Cloudflare после нажатия «Прочитать файл». Сканы и старый DOC пока не поддерживаются.",
       photo:"Выберите JPEG или PNG и задайте вопрос. После подтверждения фото будет отправлено Gemma 4.",
       image:"Опишите изображение. После подтверждения запрос будет отправлен FLUX.",
+      edit:"Выберите исходник и опишите изменения. Подготовка локальная. Модель редактирования пока не подключена; отправка недоступна.",
       audio:"Выберите или запишите аудио до 60 секунд. После подтверждения запись будет отправлена Whisper.",
       mic:"Запишите до 60 секунд. После распознавания проверьте текст и вставьте его в сообщение вручную.",
       video:"Видео до 25 МБ и 120 секунд: выберите интервал для шести кадров. Звук утверждённого интервала до 60 секунд можно отдельно распознать через Whisper, если видео до 8 МБ. Только подтверждённые кадры или звук отправляются ИИ.",
@@ -6281,10 +6291,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const modal=$("#modalOverlay .feature-modal"),eyebrow=modal.querySelector(".eyebrow");eyebrow.textContent="Kaz AI";
     const panel=make("div","media-tool");panel.id="mediaTool";
     const status=make("p","media-status");status.setAttribute("role","status");
-    const prompt=make("textarea","media-field");prompt.rows=3;prompt.maxLength=kind==="image"?2048:videoMode?1400:2000;prompt.dir="auto";prompt.placeholder=kind==="image"?"Описание изображения":videoMode?"Вопрос по видео":"Вопрос по изображению";prompt.setAttribute("aria-label",prompt.placeholder);
+    const prompt=make("textarea","media-field");prompt.rows=3;prompt.maxLength=kind==="image"||editMode?2048:videoMode?1400:2000;prompt.dir="auto";prompt.placeholder=editMode?"Описание изменений":kind==="image"?"Описание изображения":videoMode?"Вопрос по видео":"Вопрос по изображению";prompt.setAttribute("aria-label",prompt.placeholder);
     const input=make("input","media-field");input.type="file";input.accept=local?".txt,.csv,.md,.docx,.xlsx,.pdf":audio?"audio/*":videoMode?"video/mp4,video/webm,video/quicktime":"image/jpeg,image/png";input.setAttribute("aria-label",titles[kind]);
     const ctrl=(label,id)=>{const b=make("button","session-button",label);b.type="button";if(id)b.id=id;return b};
-    const run=ctrl(local?"Прочитать файл":audio?"Распознать":"Отправить","mediaRun"),cancel=ctrl("Отменить запрос"),record=ctrl("Начать запись","mediaRecord"),stop=ctrl("Остановить запись"),insert=ctrl("Вставить в сообщение","mediaInsert"),save=ctrl("Скачать","mediaDownload");
+    const run=ctrl(editMode?"Подтвердить исходник и описание":local?"Прочитать файл":audio?"Распознать":"Отправить","mediaRun"),cancel=ctrl("Отменить запрос"),record=ctrl("Начать запись","mediaRecord"),stop=ctrl("Остановить запись"),insert=ctrl("Вставить в сообщение","mediaInsert"),save=ctrl("Скачать","mediaDownload");
     const stopRecognize=ctrl("Остановить и распознать","mediaStopRecognize");stopRecognize.hidden=true;
     let recognizeOnStop=false;
     const videoAudio=ctrl("Распознать звук фрагмента","videoAudioRun");videoAudio.hidden=!videoMode;videoAudio.disabled=true;
@@ -6344,7 +6354,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const imageDetails=(mime,width,height,size)=>(mime==="image/png"?"PNG":"JPEG")+" · "+width+" × "+height+" px · "+(size/1024).toFixed(1)+" KiB";
     const promptRestore=ctrl("Вернуть запрос результата","mediaPromptRestore");promptRestore.hidden=true;
     promptRestore.addEventListener("click",()=>{if(!alive||busy||videoPreparation||promptRestore.hidden||!resultEntry?.prompt)return;prompt.value=resultEntry.prompt;promptRejected=false;prompt.dispatchEvent(new Event("input",{bubbles:true}));report("");prompt.focus()});
-    const photoPreview=make("img","media-picture");photoPreview.id="mediaPhotoPreview";photoPreview.alt="Прикреплённая фотография";photoPreview.hidden=true;let previewToken=0,photoData=null,videoPreparation=null;
+    const photoPreview=make("img","media-picture");photoPreview.id="mediaPhotoPreview";photoPreview.alt="Прикреплённая фотография";photoPreview.hidden=true;let previewToken=0,photoData=null,videoPreparation=null,editApproval=null;
+    const editReady=make("p","media-status");editReady.id="mediaEditReady";editReady.hidden=true;editReady.textContent="Исходник и описание подтверждены локально. Отправка недоступна.";
+    const invalidateEdit=()=>{editApproval=null;editReady.hidden=true};
+    if(editMode)prompt.addEventListener("input",invalidateEdit);
     const keep=ctrl("Сохранить в переписке","mediaKeep"),editResult=ctrl("Добавить в редактор","mediaEditor"),exportResult=ctrl("Экспорт документа","mediaExport");
     const discard=ctrl("Удалить запись","mediaDiscard");discard.hidden=true;
     const clearFile=ctrl("Удалить выбранный файл","mediaClearFile");clearFile.hidden=true;
@@ -6399,7 +6412,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const releaseSpeech=()=>{speechQueue.stop();voiceStop.disabled=true;syncVoiceReplay()};
     for(const e of [cancel,stop,insert,save,output,picture,keep,editResult,exportResult,insertSelection])e.hidden=true;
     let alive=true,busy=false,controller=null,recording=null,stream=null,timer=null,recorded=null,image=null,token=0,resultEntry=null,permissionPending=false,promptRejected=false;
-    protectTextPaste(prompt,()=>{promptRejected=true;report("Текст не помещается в сообщение. Сократите результат.")});
+    protectTextPaste(prompt,()=>{promptRejected=true;if(editMode)invalidateEdit();report("Текст не помещается в сообщение. Сократите результат.")});
     prompt.addEventListener("input",()=>{if(!promptRejected)return;promptRejected=false;report("")});
     const restoreRecordControls=()=>{cancel.hidden=true;record.disabled=false;run.disabled=false;input.disabled=false;clearFile.disabled=false;discard.hidden=!recorded;if(audioURL)audioPreview.hidden=false;for(const control of [output,save,keep,insert,editResult,exportResult,audioSave])control.disabled=false;voiceSend.disabled=!voiceMode||output.hidden||!output.value.trim();refreshSelection();refreshVoices()};
     const cancelPermission=()=>{if(!permissionPending)return false;permissionPending=false;token++;cancel.hidden=true;restoreRecordControls();report("Запрос отменён.");return true};
@@ -6407,11 +6420,12 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const release=()=>{clearTimeout(timer);clearInterval(tick);timer=tick=null;stream?.getTracks().forEach(t=>{try{t.stop()}catch{}});stream=null;elapsed.hidden=true;stopRecognize.hidden=true};
     const stopRecord=()=>{try{if(recording?.state==="recording")recording.stop()}finally{release();stop.hidden=true}};
     const reset=()=>{output.value="";output.hidden=true;imageInfo.hidden=true;imageInfo.textContent="";promptRestore.hidden=true;insertCaret.hidden=true;insert.hidden=true;insertSelection.hidden=true;insertSelection.disabled=true;save.hidden=true;keep.hidden=true;editResult.hidden=true;exportResult.hidden=true;picture.hidden=true;picture.removeAttribute("src");image=null;resultEntry=null;voiceSend.disabled=true};
-    mediaCleanup=()=>{alive=false;recognizeOnStop=false;token++;controller?.abort();try{stopRecord()}catch{}releaseSpeech();synth?.removeEventListener?.("voiceschanged",refreshVoices);turns=[];lastSpoken="";voiceHistory.replaceChildren();clearAudioPreview();clearVideoPreview();videoResults=emptyVideoResults();videoResultKind=null;recorded=null;previewToken++;videoPreparation?.abort();videoPreparation=null;photoData=null;photoPreview.removeAttribute("src");reset();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
-    if(kind==="photo"||kind==="image"||videoMode){panel.append(prompt);appendLengthCounter(panel,prompt);if(kind==="photo"||kind==="image")panel.append(promptRestore)}
+    mediaCleanup=()=>{alive=false;recognizeOnStop=false;token++;controller?.abort();try{stopRecord()}catch{}releaseSpeech();synth?.removeEventListener?.("voiceschanged",refreshVoices);turns=[];lastSpoken="";voiceHistory.replaceChildren();clearAudioPreview();clearVideoPreview();videoResults=emptyVideoResults();videoResultKind=null;recorded=null;previewToken++;videoPreparation?.abort();videoPreparation=null;photoData=null;invalidateEdit();photoPreview.removeAttribute("src");reset();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
+    if(photoMode||kind==="image"||videoMode){panel.append(prompt);appendLengthCounter(panel,prompt);if(kind==="photo"||kind==="image")panel.append(promptRestore)}
     if(kind!=="image"&&!dictation)panel.append(input,clearFile);
-    if(kind==="photo"||videoMode)panel.append(make("p","media-status",videoMode?"Перетащите видео сюда.":"Перетащите фотографию сюда или вставьте из буфера обмена."));
-    if(kind==="photo"||videoMode)panel.append(photoPreview);if(kind==="photo")panel.append(sourceInfo);
+    if(photoMode||videoMode)panel.append(make("p","media-status",videoMode?"Перетащите видео сюда.":"Перетащите фотографию сюда или вставьте из буфера обмена."));
+    if(photoMode||videoMode)panel.append(photoPreview);if(photoMode)panel.append(sourceInfo);
+    if(editMode)panel.append(editReady);
     if(videoMode)panel.append(localVideo,videoRange);
     if(voiceMode)panel.append(voiceHistory,voiceSelect,voiceAutoLabel,voiceManual);
     if(audio)panel.append(record,stop,stopRecognize,discard,elapsed,audioPreview,audioSave);
@@ -6456,15 +6470,15 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(!alive||busy||clearFile.disabled||recording?.state==="recording"||(!input.files?.length&&!photoData))return;
       input.value="";input.dispatchEvent(new Event("change",{bubbles:true}));report("Выбранный файл удалён.");
     });
-    const prepareSelectedFile=async file=>{
+    const prepareSelectedFile=async(file,resizeSaved=false)=>{
       if(!alive||busy)return;
-      const visual=kind==="photo"||videoMode;
+      const visual=photoMode||videoMode;
       const clearResults=()=>{recorded=null;discard.hidden=true;videoResults=emptyVideoResults();videoResultKind=null;reset();refreshVideoCombine()};
       if(!visual){clearResults();clearFile.hidden=!file;report("");if(audio)showAudioPreview(file);return}
       videoPreparation?.abort();videoPreparation=null;
       const generation=++previewToken;clearFile.hidden=!file&&!photoData;videoAudio.disabled=true;
       if(!file){
-        photoData=null;photoPreview.hidden=true;photoPreview.removeAttribute("src");sourceInfo.hidden=true;sourceInfo.textContent="";clearVideoPreview();clearResults();syncVideoRange();run.disabled=false;cancel.hidden=true;report("");return;
+        invalidateEdit();photoData=null;photoPreview.hidden=true;photoPreview.removeAttribute("src");sourceInfo.hidden=true;sourceInfo.textContent="";clearVideoPreview();clearResults();syncVideoRange();run.disabled=false;cancel.hidden=true;report("");return;
       }
       run.disabled=true;clearFile.disabled=true;promptRestore.disabled=true;localVideo?.pause();
       const prep=new AbortController();videoPreparation=prep;let preparationTimedOut=false;const preparationTimer=setTimeout(()=>{preparationTimedOut=true;prep.abort()},120000);cancel.hidden=false;syncVideoRange();refreshVideoCombine();
@@ -6476,7 +6490,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           if(!alive||generation!==previewToken||prep.signal.aborted)return;
           clearResults();photoData={file,...sheet};showVideoPreview(file);videoStart.max=videoEnd.max=String(sheet.duration);videoStart.value=String(sheet.start);videoEnd.value=String(sheet.end);photoPreview.src="data:image/jpeg;base64,"+sheet.data;photoPreview.alt=uiText("Кадры видео");photoPreview.hidden=false;report("Кадры готовы. Проверьте их перед отправкой.");return;
         }
-        if(!file.size||file.size>2*1024*1024||!/^image\/(jpeg|png)$/.test(file.type))throw Error("Выберите JPEG или PNG до 2 МБ.");
+        const sourceLimit=editMode||resizeSaved?4*1024*1024:2*1024*1024;
+        if(!file.size||file.size>sourceLimit||!/^image\/(jpeg|png)$/.test(file.type))throw Error(editMode?"Выберите JPEG или PNG до 4 МБ.":"Выберите JPEG или PNG до 2 МБ.");
         const bytes=new Uint8Array(await mediaAwait(file.arrayBuffer(),prep.signal)),encoded=mediaEncode(bytes);
         if(!alive||generation!==previewToken||prep.signal.aborted)return;
         if(mediaImageMime(bytes)!==file.type)throw Error("Не удалось открыть изображение.");
@@ -6484,7 +6499,25 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         await mediaAwait(probe.decode(),prep.signal);
         if(!alive||generation!==previewToken||prep.signal.aborted)return;
         if(!probe.naturalWidth||!probe.naturalHeight||probe.naturalWidth>4096||probe.naturalHeight>4096)throw Error("Максимальный размер фотографии: 4096 × 4096.");
-        clearResults();photoData={file,data:encoded};photoPreview.src=source;photoPreview.hidden=false;sourceInfo.textContent=imageDetails(file.type,probe.naturalWidth,probe.naturalHeight,file.size);sourceInfo.hidden=false;report("");
+        let preparedFile=file,preparedData=encoded,preparedSource=source,width=probe.naturalWidth,height=probe.naturalHeight;
+        if(resizeSaved&&!editMode&&file.size>2*1024*1024){
+          // The original stored image stays untouched. Only this local JPEG
+          // copy is eligible for the existing 2 MiB analysis contract.
+          const canvas=document.createElement("canvas");
+          try{
+            const scale=Math.min(1,1600/Math.max(width,height));canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
+            const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("Не удалось открыть изображение.");
+            ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(probe,0,0,canvas.width,canvas.height);
+            const blob=await mediaAwait(new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.82)),prep.signal);
+            if(!blob?.size||blob.size>2*1024*1024||blob.type!=="image/jpeg")throw Error("Выберите JPEG или PNG до 2 МБ.");
+            const copy=new Uint8Array(await mediaAwait(blob.arrayBuffer(),prep.signal));if(mediaImageMime(copy)!=="image/jpeg")throw Error("Не удалось открыть изображение.");
+            preparedFile=new File([copy],"kaz-ai-analysis.jpg",{type:"image/jpeg"});preparedData=mediaEncode(copy);preparedSource="data:image/jpeg;base64,"+preparedData;width=canvas.width;height=canvas.height;
+          }finally{canvas.width=canvas.height=1}
+        }
+        if(!alive||generation!==previewToken||prep.signal.aborted)return;
+        if(preparedFile!==file){try{const transfer=new DataTransfer();transfer.items.add(preparedFile);input.files=transfer.files}catch{input.value=""}}
+        invalidateEdit();clearResults();photoData={file:preparedFile,data:preparedData};photoPreview.src=preparedSource;photoPreview.hidden=false;sourceInfo.textContent=imageDetails(preparedFile.type,width,height,preparedFile.size);sourceInfo.hidden=false;
+        report(preparedFile!==file?"Подготовлена уменьшенная копия для анализа. Оригинал сохранён.":"");
       }catch(error){
         if(alive&&generation===previewToken){
           if(photoData){
@@ -6497,12 +6530,12 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       }finally{clearTimeout(preparationTimer);if(alive&&generation===previewToken){videoPreparation=null;run.disabled=false;clearFile.disabled=false;promptRestore.disabled=false;clearFile.hidden=!input.files?.length&&!photoData;videoAudio.disabled=true;cancel.hidden=true;for(const control of [output,insert,keep,editResult,exportResult])control.disabled=false;refreshSelection();syncVideoRange();refreshVideoCombine()}}
     };
     input.addEventListener("change",()=>void prepareSelectedFile(input.files?.[0]));
-    const selectVisualFile=file=>{
+    const selectVisualFile=(file,resizeSaved=false)=>{
       if(!alive||busy||videoPreparation||!file)return;
       try{const transfer=new DataTransfer();transfer.items.add(file);input.files=transfer.files}catch{input.value=""}
-      void prepareSelectedFile(file);
+      void prepareSelectedFile(file,resizeSaved);
     };
-    if(kind==="photo"||videoMode){
+    if(photoMode||videoMode){
       const receiveFiles=event=>{
         const transfer=event.clipboardData||event.dataTransfer,files=Array.from(transfer?.files||[]);
         if(!files.length)return;
@@ -6513,7 +6546,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       };
       panel.addEventListener("dragover",event=>{if(Array.from(event.dataTransfer?.types||[]).includes("Files")){event.preventDefault();event.dataTransfer.dropEffect=busy||videoPreparation?"none":"copy"}});
       panel.addEventListener("drop",receiveFiles);
-      if(kind==="photo")panel.addEventListener("paste",receiveFiles);
+      if(photoMode)panel.addEventListener("paste",receiveFiles);
     }
     videoResample.addEventListener("click",async()=>{
       if(!alive||busy||videoPreparation||!videoMode||!photoData)return;
@@ -6543,6 +6576,12 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     });
     const runMedia=async(audioFromVideo=false)=>{
       if(!alive||busy||permissionPending||videoPreparation||recording)return;
+      if(editMode){
+        const instruction=prompt.value.trim();
+        if(!photoData){report("Сначала выберите файл или запишите аудио.");return}
+        if(promptRejected||!hasVisibleName(instruction)||instruction.includes("\0")||instruction.length>prompt.maxLength){report("Введите текст запроса.");return}
+        editApproval={source:photoData,instruction};editReady.hidden=false;report("");return;
+      }
       if(videoMode&&photoData&&videoRangeDirty()){report("Укажите корректный интервал видео.");return}
       if(audioFromVideo&&(!videoMode||videoAudio.disabled))return;
       const file=(kind==="photo"||videoMode)?(photoData?.file||input.files?.[0]):(recorded||input.files?.[0]),question=prompt.value.trim();
@@ -6745,11 +6784,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(!saveMediaResult(entry,owner,privacy,draft))report("Не удалось сохранить результат в этой переписке.");
     });
     if(kind==="image"&&typeof initial?.prompt==="string"&&initial.prompt.length<=prompt.maxLength){prompt.value=initial.prompt;prompt.dispatchEvent(new Event("input",{bubbles:true}));prompt.focus()}
-    if(kind==="photo"&&initial?.file instanceof File)selectVisualFile(initial.file);
+    if(photoMode&&initial?.file instanceof File)selectVisualFile(initial.file,kind==="photo"&&initial.resizeSaved===true);
   }
 
   showFeature=function(key){
-    const mediaKind=({file:"file",photo:"photo","image-create":"image",audio:"audio",mic:"mic","tool-27":"file","tool-28":"photo","tool-29":"image","tool-32":"mic","tool-34":"voice","tool-35":"audio","tool-36":"video"})[key];
+    const mediaKind=({file:"file",photo:"photo","image-create":"image",audio:"audio",mic:"mic","tool-27":"file","tool-28":"photo","tool-29":"image","tool-30":"edit","tool-32":"mic","tool-34":"voice","tool-35":"audio","tool-36":"video"})[key];
     if(key==="tool-31"){openImageDownloads();return}
     if(mediaKind){openMediaTool(mediaKind);return}
     if(key==="tool-37"){openExportTool();return}
@@ -12564,6 +12603,13 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   dictionary["Формат аудио для скачивания не определён."]={"en":"Audio download format could not be identified.","kk":"Жүктелетін аудио пішімі анықталмады."};
   dictionary["Распознать звук видео"]={"en":"Transcribe video audio","kk":"Бейне дыбысын мәтінге айналдыру"};
   dictionary["Вернуть подтверждённый интервал"]={"en":"Restore approved interval","kk":"Расталған аралықты қайтару","pt":"Restaurar intervalo aprovado","es":"Restaurar intervalo aprobado","fr":"Rétablir l’intervalle validé","ar":"استعادة الفاصل المعتمد","zh":"恢复已确认的时间范围","ko":"승인된 구간 복원","ja":"確定済みの区間に戻す","de":"Bestätigten Abschnitt wiederherstellen","it":"Ripristina intervallo confermato","tr":"Onaylanan aralığı geri yükle","pl":"Przywróć zatwierdzony przedział","hi":"स्वीकृत अंतराल बहाल करें","vi":"Khôi phục khoảng đã xác nhận","id":"Pulihkan interval yang disetujui"};
+  dictionary["Подготовить редактирование"]={"en":"Prepare editing","kk":"Өңдеуге дайындау","pt":"Preparar edição","es":"Preparar edición","fr":"Préparer la retouche","ar":"تحضير التعديل","zh":"准备编辑","ko":"편집 준비","ja":"編集を準備","de":"Bearbeitung vorbereiten","it":"Prepara modifica","tr":"Düzenlemeyi hazırla","pl":"Przygotuj edycję","hi":"संपादन तैयार करें","vi":"Chuẩn bị chỉnh sửa","id":"Siapkan pengeditan"};
+  dictionary["Описание изменений"]={"en":"Describe changes","kk":"Өзгерістер сипаттамасы","pt":"Descrição das alterações","es":"Descripción de cambios","fr":"Description des modifications","ar":"وصف التغييرات","zh":"描述更改","ko":"변경 내용 설명","ja":"変更内容の説明","de":"Änderungen beschreiben","it":"Descrizione delle modifiche","tr":"Değişikliklerin açıklaması","pl":"Opis zmian","hi":"बदलावों का विवरण","vi":"Mô tả thay đổi","id":"Deskripsi perubahan"};
+  dictionary["Подтвердить исходник и описание"]={"en":"Confirm source and description","kk":"Түпнұсқа мен сипаттаманы растау","pt":"Confirmar origem e descrição","es":"Confirmar origen y descripción","fr":"Confirmer la source et la description","ar":"تأكيد المصدر والوصف","zh":"确认原图和描述","ko":"원본 및 설명 확인","ja":"元画像と説明を確定","de":"Quelle und Beschreibung bestätigen","it":"Conferma origine e descrizione","tr":"Kaynağı ve açıklamayı onayla","pl":"Potwierdź źródło i opis","hi":"स्रोत और विवरण की पुष्टि करें","vi":"Xác nhận ảnh gốc và mô tả","id":"Konfirmasi sumber dan deskripsi"};
+  dictionary["Исходник и описание подтверждены локально. Отправка недоступна."]={"en":"Source and description confirmed locally. Sending is unavailable.","kk":"Түпнұсқа мен сипаттама жергілікті расталды. Жіберу қолжетімсіз.","pt":"Origem e descrição confirmadas localmente. Envio indisponível.","es":"Origen y descripción confirmados localmente. Envío no disponible.","fr":"Source et description confirmées localement. Envoi indisponible.","ar":"تم تأكيد المصدر والوصف محليًا. الإرسال غير متاح.","zh":"原图和描述已在本地确认。无法发送。","ko":"원본과 설명을 로컬에서 확인했습니다. 전송할 수 없습니다.","ja":"元画像と説明をローカルで確定しました。送信できません。","de":"Quelle und Beschreibung lokal bestätigt. Senden nicht verfügbar.","it":"Origine e descrizione confermate localmente. Invio non disponibile.","tr":"Kaynak ve açıklama yerel olarak onaylandı. Gönderim kullanılamıyor.","pl":"Źródło i opis potwierdzone lokalnie. Wysyłanie niedostępne.","hi":"स्रोत और विवरण की स्थानीय पुष्टि हुई। भेजना उपलब्ध नहीं है।","vi":"Ảnh gốc và mô tả đã được xác nhận cục bộ. Không thể gửi.","id":"Sumber dan deskripsi dikonfirmasi secara lokal. Pengiriman tidak tersedia."};
+  dictionary["Выберите исходник и опишите изменения. Подготовка локальная. Модель редактирования пока не подключена; отправка недоступна."]={"en":"Select a source and describe changes. Preparation is local. The editing model is not connected; sending is unavailable.","kk":"Түпнұсқаны таңдап, өзгерістерді сипаттаңыз. Дайындау жергілікті. Өңдеу моделі қосылмаған; жіберу қолжетімсіз.","pt":"Selecione a origem e descreva as alterações. Preparação local. Modelo de edição não conectado; envio indisponível.","es":"Selecciona el origen y describe los cambios. Preparación local. Modelo de edición no conectado; envío no disponible.","fr":"Choisissez la source et décrivez les modifications. Préparation locale. Modèle de retouche non connecté ; envoi indisponible.","ar":"اختر المصدر وصف التغييرات. التحضير محلي. نموذج التعديل غير متصل؛ الإرسال غير متاح.","zh":"选择原图并描述更改。本地准备。编辑模型尚未连接，无法发送。","ko":"원본을 선택하고 변경 내용을 설명하세요. 로컬 준비입니다. 편집 모델이 연결되지 않아 전송할 수 없습니다.","ja":"元画像を選び変更内容を説明してください。準備はローカルです。編集モデルは未接続で送信できません。","de":"Quelle wählen und Änderungen beschreiben. Lokale Vorbereitung. Bearbeitungsmodell nicht verbunden; Senden nicht verfügbar.","it":"Seleziona l’origine e descrivi le modifiche. Preparazione locale. Modello non collegato; invio non disponibile.","tr":"Kaynağı seçip değişiklikleri açıklayın. Hazırlık yerel. Düzenleme modeli bağlı değil; gönderim yok.","pl":"Wybierz źródło i opisz zmiany. Przygotowanie lokalne. Model edycji niepołączony; wysyłanie niedostępne.","hi":"स्रोत चुनें और बदलाव बताएँ। तैयारी स्थानीय है। संपादन मॉडल जुड़ा नहीं है; भेजना उपलब्ध नहीं है।","vi":"Chọn ảnh gốc và mô tả thay đổi. Chuẩn bị cục bộ. Chưa kết nối mô hình chỉnh sửa; không thể gửi.","id":"Pilih sumber dan jelaskan perubahan. Persiapan lokal. Model pengeditan belum terhubung; pengiriman tidak tersedia."};
+  dictionary["Выберите JPEG или PNG до 4 МБ."]={"en":"Select JPEG or PNG up to 4 MB.","kk":"4 МБ дейінгі JPEG немесе PNG таңдаңыз.","pt":"Selecione JPEG ou PNG até 4 MB.","es":"Selecciona JPEG o PNG de hasta 4 MB.","fr":"Choisissez JPEG ou PNG jusqu’à 4 Mo.","ar":"اختر JPEG أو PNG حتى 4 ميغابايت.","zh":"选择不超过 4 MB 的 JPEG 或 PNG。","ko":"4MB 이하 JPEG 또는 PNG를 선택하세요.","ja":"4 MB 以下の JPEG または PNG を選択してください。","de":"JPEG oder PNG bis 4 MB auswählen.","it":"Seleziona JPEG o PNG fino a 4 MB.","tr":"4 MB'a kadar JPEG veya PNG seçin.","pl":"Wybierz JPEG lub PNG do 4 MB.","hi":"4 MB तक JPEG या PNG चुनें।","vi":"Chọn JPEG hoặc PNG tối đa 4 MB.","id":"Pilih JPEG atau PNG hingga 4 MB."};
+  dictionary["Подготовлена уменьшенная копия для анализа. Оригинал сохранён."]={"en":"A smaller analysis copy is ready. The original is preserved.","kk":"Талдауға кішірейтілген көшірме дайын. Түпнұсқа сақталды.","pt":"Cópia reduzida para análise pronta. Original preservado.","es":"Copia reducida para análisis preparada. Original conservado.","fr":"Copie réduite pour analyse prête. Original préservé.","ar":"نسخة مصغرة للتحليل جاهزة. تم الحفاظ على الأصل.","zh":"已准备较小的分析副本。原图已保留。","ko":"분석용 축소 사본을 준비했습니다. 원본은 유지됩니다.","ja":"分析用の縮小コピーを準備しました。元画像は保持されています。","de":"Verkleinerte Analysekopie bereit. Original bleibt erhalten.","it":"Copia ridotta per analisi pronta. Originale preservato.","tr":"Analiz için küçültülmüş kopya hazır. Orijinal korundu.","pl":"Zmniejszona kopia do analizy gotowa. Oryginał zachowany.","hi":"विश्लेषण के लिए छोटी प्रति तैयार है। मूल सुरक्षित है।","vi":"Bản sao nhỏ hơn để phân tích đã sẵn sàng. Giữ nguyên ảnh gốc.","id":"Salinan lebih kecil untuk analisis siap. Asli dipertahankan."};
   dictionary["Анализировать изображение"]={"en":"Analyze image","kk":"Суретті талдау","pt":"Analisar imagem","es":"Analizar imagen","fr":"Analyser l’image","ar":"تحليل الصورة","zh":"分析图像","ko":"이미지 분석","ja":"画像を分析","de":"Bild analysieren","it":"Analizza immagine","tr":"Görüntüyü analiz et","pl":"Analizuj obraz","hi":"चित्र का विश्लेषण करें","vi":"Phân tích hình ảnh","id":"Analisis gambar"};
   dictionary["Использовать описание снова"]={"en":"Reuse prompt","kk":"Сипаттаманы қайта пайдалану","pt":"Reutilizar descrição","es":"Reutilizar descripción","fr":"Réutiliser la description","ar":"إعادة استخدام الوصف","zh":"重复使用描述","ko":"설명 다시 사용","ja":"説明を再利用","de":"Beschreibung erneut verwenden","it":"Riutilizza descrizione","tr":"Açıklamayı yeniden kullan","pl":"Użyj opisu ponownie","hi":"विवरण फिर से उपयोग करें","vi":"Dùng lại mô tả","id":"Gunakan kembali deskripsi"};
   dictionary["Вернуть реплику"]={"en":"Restore utterance","kk":"Репликаны қайтару","pt":"Restaurar fala","es":"Restaurar intervención","fr":"Rétablir la réplique","ar":"استعادة العبارة","zh":"恢复发言","ko":"발언 복원","ja":"発言を復元","de":"Äußerung wiederherstellen","it":"Ripristina battuta","tr":"Sözü geri yükle","pl":"Przywróć wypowiedź","hi":"कथन वापस लाएँ","vi":"Khôi phục lời nói","id":"Pulihkan ucapan"};

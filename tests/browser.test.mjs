@@ -2169,7 +2169,7 @@ test('tools show accurate localized readiness and accessible labels after langua
     for(const id of [22,23,24])assert.match(await page.locator('#toolGroups [data-feature="tool-'+id+'"]').getAttribute('aria-label'),/, Working$/);
     assert.match(await page.locator('#toolGroups [data-feature="tool-17"]').getAttribute('aria-label'),/Planned$/);
     assert.equal(await page.locator('#toolGroups [data-feature="tool-15"] small').textContent(),'Working');
-    for(const id of [22,23,24,27,31,33,35,37,38])assert.equal(await page.locator('#toolGroups [data-feature="tool-'+id+'"] small').textContent(),'Working');
+    for(const id of [22,23,24,27,28,29,31,32,33,35,36,37,38])assert.equal(await page.locator('#toolGroups [data-feature="tool-'+id+'"] small').textContent(),'Working');
     await page.locator('#languageToggle').click();
     await page.locator('#languageMenu [data-language="kk"]').click();
     assert.equal(await page.locator('#toast').textContent(),'Интерфейс тілі: Қазақша');

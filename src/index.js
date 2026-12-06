@@ -379,6 +379,77 @@ export async function accountMemoryForChat(token,sessions,store,temporary,now){
   const memory=await readAccountMemory(token,sessions,store,now);
   return memory.enabled?memory.items.map(x=>x.text):[];
 }
+// Disabled by default and not wired into the public router. The caller
+// must supply trusted configuration and a durable session-bound transaction.
+export async function handlePreparedAccountData(request,config,stores,now=Math.floor(Date.now()/1000)){
+  const url=new URL(request.url);
+  const error=(code,status)=>accountHTTP({code},status);
+  if(config?.enabled!==true||config.dataEnabled!==true||config.origin!==url.origin||url.protocol!=="https:"||
+    !stores?.sessions||!stores?.data||typeof stores.withActiveSession!=="function"||!Number.isSafeInteger(now))return error("ACCOUNT_UNAVAILABLE",503);
+  const history=url.pathname==="/api/account/history",memory=url.pathname==="/api/account/memory";
+  if(!history&&!memory)return error("NOT_FOUND",404);
+  const method=request.method,write=method!=="GET";
+  if(!(history?["GET","PUT","DELETE"]:["GET","POST"]).includes(method))return error("METHOD_NOT_ALLOWED",405);
+  // The GET response contains private data. Reject cross-site browser requests
+  // even though same-origin cookies and CORS also provide protection.
+  if((write&&request.headers.get("origin")!==url.origin)||
+    (!write&&request.headers.has("origin")&&request.headers.get("origin")!==url.origin)||
+    ["cross-site","same-site"].includes(request.headers.get("sec-fetch-site")))return error("ORIGIN_MISMATCH",403);
+  const token=readAccountCookie(request,accountCookieNames.session);
+  if(!token)return error("AUTH_REQUIRED",401);
+  try{
+    const session=await readAccountSession(token,stores.sessions,now);
+    if(!session)return error("AUTH_REQUIRED",401);
+    let body;
+    if(write){
+      const limit=history&&method==="PUT"?8*1024*1024:16384;
+      if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type")||""))return error("INVALID_REQUEST",415);
+      if(Number(request.headers.get("content-length")||0)>limit)return error("REQUEST_TOO_LARGE",413);
+      try{
+        const parsed=await readLimitedBody(request,limit);
+        if(parsed.tooLarge)return error("REQUEST_TOO_LARGE",413);
+        body=JSON.parse(parsed.raw);
+      }catch{return error("INVALID_REQUEST",400)}
+      if(!body||typeof body!=="object"||Array.isArray(body)||!Number.isSafeInteger(body.revision)||body.revision<0||
+        body.revision>=Number.MAX_SAFE_INTEGER||body.confirmed!==true)return error("INVALID_REQUEST",400);
+      const allowed=history?(method==="PUT"?["revision","confirmed","data"]:["revision","confirmed"]):["revision","confirmed","action"];
+      if(Object.keys(body).some(key=>!allowed.includes(key)))return error("INVALID_REQUEST",400);
+      if(history&&method==="PUT"){
+        try{
+          // Reject rather than accept private material on the wire. The
+          // client must filter it before making a request.
+          if(!Array.isArray(body.data?.chats)||body.data.chats.some(chat=>chat?.temporary!==false))return error("INVALID_REQUEST",400);
+          body.data=normalizeAccountHistory(body.data);
+        }catch{return error("INVALID_REQUEST",400)}
+      }
+      if(memory){
+        const action=body.action;
+        if(!action||typeof action!=="object"||Array.isArray(action)||!["enable","disable","add","edit","remove","clear"].includes(action.type)||
+          Object.keys(action).some(k=>!["type","confirmed","temporary","text","id"].includes(k)))return error("INVALID_REQUEST",400);
+        if(["add","edit"].includes(action.type)&&action.temporary!==false)return error("INVALID_REQUEST",400);
+        if(action.temporary===true)return error("INVALID_REQUEST",400);
+      }
+    }
+    // The adapter must lock/validate this session and hold the authorization
+    // through the operation, including revocation races. No fallback to a
+    // non-atomic store is allowed. Return null when authorization is lost.
+    const result=await stores.withActiveSession(token,now,async(tx)=>{
+      if(!tx?.sessions||!tx?.data)throw Error("Account transaction unavailable");
+      const current=await readAccountSession(token,tx.sessions,now);
+      if(!current||current.account!==session.account)return null;
+      if(!write)return history?readAccountHistory(token,tx.sessions,tx.data,now):readAccountMemory(token,tx.sessions,tx.data,now);
+      if(history)return method==="PUT"?writeAccountHistory(token,tx.sessions,tx.data,body.revision,body.data,now):deleteAccountHistory(token,tx.sessions,tx.data,body.revision,now);
+      return changeAccountMemory(token,tx.sessions,tx.data,body.revision,{...body.action,confirmed:true},now);
+    });
+    return result==null?error("AUTH_REQUIRED",401):accountHTTP(result);
+  }catch(e){
+    const message=String(e?.message||"");
+    if(message==="History revision conflict"||message==="Memory revision conflict")return error("REVISION_CONFLICT",409);
+    if(message==="Account session required")return error("AUTH_REQUIRED",401);
+    if(["Explicit memory consent required","Memory write not permitted","Memory not found","Invalid memory action","Invalid account data","Invalid account data ID","Memory preparation limit"].includes(message))return error("INVALID_REQUEST",400);
+    return error("ACCOUNT_UNAVAILABLE",503);
+  }
+}
 // The caller supplies a previously approved server-side adapter and a
 // confirmed query plan. Nothing is registered as a public route yet.
 export async function runRetrievedSearch(queries,adapter,signal){

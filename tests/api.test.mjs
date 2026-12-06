@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import worker,{handlePreparedAccountAuth,synthesizeRetrievedResearch,selectTaskModel,createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence,createAccountSession,readAccountSession,revokeAccountSession,readAccountHistory,writeAccountHistory,deleteAccountHistory,changeAccountMemory,readAccountMemory,accountMemoryForChat} from '../src/index.js';
+import worker,{handlePreparedAccountData,handlePreparedAccountAuth,synthesizeRetrievedResearch,selectTaskModel,createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence,createAccountSession,readAccountSession,revokeAccountSession,readAccountHistory,writeAccountHistory,deleteAccountHistory,changeAccountMemory,readAccountMemory,accountMemoryForChat} from '../src/index.js';
 import {readFileSync} from 'node:fs';
 
 test('Google authorization preparation uses independent secure state, nonce and S256 PKCE without exposing verifier',async()=>{
@@ -178,6 +178,38 @@ test('research synthesis resolves real sources and refuses invented citation IDs
   await assert.rejects(synthesizeRetrievedResearch("topic",result,async()=>({claims:[{kind:"agreement",text:"Fake",sourceIds:["S1","S1"]}]})),/two sources/);
   const empty=await runRetrievedSearch(["topic"],async()=>[]);
   assert.deepEqual(await synthesizeRetrievedResearch("topic",empty,async()=>{throw Error("must not call")}),{status:"empty",claims:[],sources:[]});
+});
+test('prepared private data endpoints require session, same origin and consent, reject temporary history and stale revisions',async()=>{
+  const origin="https://private.example",now=1800000000,config={enabled:true,dataEnabled:true,origin};
+  const sessions=accountStoreFixture(),data=accountStoreFixture();
+  const alice=(await createAccountSession({issuer:"https://accounts.google.com",subject:"alice"},sessions,600,now)).token;
+  const bob=(await createAccountSession({issuer:"https://accounts.google.com",subject:"bob"},sessions,600,now)).token;
+  // Test-only transaction adapter; a real adapter must also synchronize revocation.
+  const stores={sessions,data,withActiveSession:async(token,time,operation)=>await readAccountSession(token,sessions,time)?operation({sessions,data}):null};
+  const call=(path,method="GET",body,token=alice,overrides={})=>handlePreparedAccountData(new Request(origin+"/api/account/"+path,{
+    method,headers:{origin,"content-type":"application/json",cookie:"__Host-kaz-session="+token,...overrides},...(body===undefined?{}:{body:JSON.stringify(body)})}),config,stores,now);
+  const chat={id:"c",title:"A",temporary:false,pinned:false,projectId:null,messages:[{id:"m",role:"user",content:"private A"}]};
+  const history={version:1,projects:[],chats:[chat]};
+  assert.equal((await call("history","GET",undefined,"invalid")).status,401);
+  assert.equal((await call("history","GET",undefined,alice,{origin:"https://other.example"})).status,403);
+  assert.equal((await call("history","PUT",{revision:0,data:history})).status,400);
+  assert.equal((await call("history","PUT",{revision:0,confirmed:true,data:{...history,chats:[{...chat,temporary:true}]}})).status,400);
+  assert.equal(data.rows.size,0);
+  assert.deepEqual(await (await call("history","PUT",{revision:0,confirmed:true,data:history})).json(),{revision:1});
+  assert.deepEqual((await (await call("history")).json()).data.chats,[chat]);
+  assert.deepEqual((await (await call("history","GET",undefined,bob)).json()).data.chats,[]);
+  assert.equal((await call("history","PUT",{revision:0,confirmed:true,data:history})).status,409);
+  assert.equal((await call("history","DELETE",{revision:1,confirmed:true})).status,200);
+  assert.deepEqual((await (await call("history")).json()).data.chats,[]);
+  assert.equal((await call("memory","POST",{revision:0,confirmed:true,action:{type:"enable"}})).status,200);
+  assert.equal((await call("memory","POST",{revision:1,confirmed:true,action:{type:"add",temporary:true,text:"secret"}})).status,400);
+  assert.equal((await call("memory","POST",{revision:1,confirmed:true,action:{type:"add",temporary:false,text:"preference"}})).status,200);
+  assert.equal((await (await call("memory")).json()).items[0].text,"preference");
+  assert.deepEqual((await (await call("memory","GET",undefined,bob)).json()).items,[]);
+  assert.equal((await call("memory","POST",{revision:2,confirmed:true,action:{type:"disable"}})).status,200);
+  assert.equal((await (await call("memory")).json()).enabled,false);
+  await revokeAccountSession(alice,sessions);
+  assert.equal((await call("history")).status,401);
 });
 const TOKEN='safe-example-token-only-for-automated-tests-1234';
 function envWithAI(impl=async () => ({

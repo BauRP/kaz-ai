@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import worker,{createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations} from '../src/index.js';
+import worker,{createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence} from '../src/index.js';
 import {readFileSync} from 'node:fs';
 
 test('Google authorization preparation uses independent secure state, nonce and S256 PKCE without exposing verifier',async()=>{
@@ -53,6 +53,45 @@ test('retrieved sources retain only real adapter URLs and reject fabricated cita
   assert.throws(()=>resolveRetrievedCitations(sources,["S3"]),/Unknown source citation/);
   assert.throws(()=>resolveRetrievedCitations(sources,["https://invented.test"]),/Unknown source citation/);
   assert.equal(normalizeRetrievedSources(Array.from({length:30},(_,i)=>({url:"https://example.test/"+i,title:"Title",snippet:"Text"}))).length,12);
+});
+test('Google login flow consumes browser-bound state once and exchanges code only at fixed endpoints',async()=>{
+  const config={clientId:"test.apps.googleusercontent.com",clientSecret:"fixture-secret",redirectURI:"https://private.example/callback"},now=1800000000;
+  const binding=(await createGoogleAuthorizationAttempt()).state,wrong=(await createGoogleAuthorizationAttempt()).state;
+  const records=new Map(),calls=[];
+  const store={async putIfAbsent(key,value,ttl){assert.equal(ttl,600);if(records.has(key))return false;records.set(key,value);return true},
+    async takeIfBindingMatches(key,hash){const value=records.get(key);if(value?.bindingHash!==hash)return null;records.delete(key);return value}};
+  const start=await beginGoogleLogin(config,store,binding,now),url=new URL(start.url),state=url.searchParams.get("state"),attempt=records.get(state);
+  assert.deepEqual(Object.keys(start),["url"]);assert.ok(attempt);assert.equal(attempt.expiresAt,now+600);assert.notEqual(attempt.bindingHash,binding);
+  const pair=await crypto.subtle.generateKey({name:"RSASSA-PKCS1-v1_5",modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},true,["sign","verify"]);
+  const key={...await crypto.subtle.exportKey("jwk",pair.publicKey),kid:"key",alg:"RS256",use:"sig"};
+  const encode=x=>Buffer.from(JSON.stringify(x)).toString("base64url");
+  const data=encode({alg:"RS256",kid:"key"})+"."+encode({iss:"https://accounts.google.com",aud:config.clientId,sub:"account-1",nonce:attempt.nonce,iat:now-1,exp:now+300});
+  const id_token=data+"."+Buffer.from(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",pair.privateKey,new TextEncoder().encode(data))).toString("base64url");
+  const transport=async request=>{calls.push(request.url);assert.equal(request.redirect,"error");
+    if(request.url==="https://oauth2.googleapis.com/token"){const body=new URLSearchParams(await request.text());assert.equal(body.get("code_verifier"),attempt.verifier);return Response.json({id_token,access_token:"do-not-return"})}
+    assert.equal(request.url,"https://www.googleapis.com/oauth2/v3/certs");return Response.json({keys:[key]})};
+  await assert.rejects(completeGoogleLogin(config,store,wrong,state,"code",transport,undefined,now));assert.equal(records.size,1);assert.equal(calls.length,0);
+  assert.deepEqual(await completeGoogleLogin(config,store,binding,state,"code",transport,undefined,now),{issuer:"https://accounts.google.com",subject:"account-1"});
+  assert.equal(records.size,0);assert.equal(calls.length,2);
+  await assert.rejects(completeGoogleLogin(config,store,binding,state,"code",transport,undefined,now));assert.equal(calls.length,2);
+  const expired=new URL((await beginGoogleLogin(config,store,binding,now)).url).searchParams.get("state");
+  await assert.rejects(completeGoogleLogin(config,store,binding,expired,"code",transport,undefined,now+601));assert.equal(calls.length,2);
+});
+test('bounded research retrieval handles real adapter results, duplicates, partial failures and cancellation',async()=>{
+  const calls=[],adapter=async(query,{signal,limit})=>{assert.equal(signal.aborted,false);assert.equal(limit,8);calls.push(query);
+    if(query==="Unavailable")throw Error("provider failed");
+    return [{url:"https://example.test/a",title:"A",snippet:"Evidence A"},{url:"https://example.test/b",title:"B",snippet:"Evidence B"}]};
+  const result=await runRetrievedSearch(["Topic","topic","Unavailable"],adapter);
+  assert.deepEqual(calls,["Topic","Unavailable"]);assert.equal(result.status,"partial");assert.equal(result.sources.length,2);
+  assert.deepEqual(result.steps.map(s=>s.status),["ok","unavailable"]);
+  const evidence=prepareResearchEvidence(result);assert.equal(evidence.status,"partial");assert.equal(JSON.parse(evidence.evidence)[0].id,"S1");assert.equal(JSON.parse(evidence.evidence)[0].snippet,"Evidence A");
+  assert.equal((await runRetrievedSearch(["Empty"],async()=>[])).status,"empty");
+  assert.equal((await runRetrievedSearch(["Unavailable"],adapter)).status,"unavailable");
+  await assert.rejects(runRetrievedSearch(["a","b","c","d"],adapter));
+  const controller=new AbortController();let started=false;
+  const pending=runRetrievedSearch(["Slow","Never"],async()=>{started=true;return new Promise(()=>{})},controller.signal);
+  await Promise.resolve();await Promise.resolve();assert.equal(started,true);controller.abort();
+  await assert.rejects(pending,/Search cancelled/);
 });
 const TOKEN='safe-example-token-only-for-automated-tests-1234';
 function envWithAI(impl=async () => ({

@@ -110,6 +110,96 @@ export function resolveRetrievedCitations(sources,ids){
   if(unique.some(id=>typeof id!=="string"||!byId.has(id)))throw Error("Unknown source citation");
   return unique.map(id=>byId.get(id));
 }
+// An integration must supply a durable atomic take() implementation; no
+// process-local Map or browser storage is used for authentication in production.
+export async function beginGoogleLogin(config,store,browserBinding,now=Math.floor(Date.now()/1000)){
+  if(!store||typeof store.putIfAbsent!=="function"||typeof browserBinding!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(browserBinding)||!Number.isSafeInteger(now))throw Error("Google login unavailable");
+  const attempt=await createGoogleAuthorizationAttempt();
+  const url=googleAuthorizationURL(config.clientId,config.redirectURI,attempt);
+  const bindingHash=oauthBase64url(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(browserBinding))));
+  const saved=await store.putIfAbsent(attempt.state,{...attempt,bindingHash,expiresAt:now+600},600);
+  if(saved!==true)throw Error("Google login unavailable");
+  return {url};
+}
+async function boundedProviderJSON(request,transport,signal,limit){
+  if(typeof transport!=="function")throw Error("Provider unavailable");
+  const controller=new AbortController();
+  const cancel=()=>controller.abort();
+  if(signal?.aborted)throw Error("Provider cancelled");
+  signal?.addEventListener("abort",cancel,{once:true});
+  const timer=setTimeout(cancel,15000);
+  try{
+    return await withStageDeadline(async()=>{
+      const response=await transport(new Request(request,{signal:controller.signal,redirect:"error"}));
+      if(!response?.ok||response.redirected||!/^application\/json(?:\s*;|$)/i.test(response.headers.get("content-type")||""))throw Error("Provider unavailable");
+      const reader=response.body?.getReader();if(!reader)throw Error("Provider unavailable");
+      const chunks=[];let length=0,done=false;
+      try{
+        while(true){
+          const part=await reader.read();if(controller.signal.aborted)throw Error("Provider cancelled");
+          if(part.done){done=true;break}length+=part.value.byteLength;
+          if(length>limit)throw Error("Provider response too large");chunks.push(part.value);
+        }
+      }finally{if(!done){try{void reader.cancel().catch(()=>{})}catch{}}try{reader.releaseLock()}catch{}}
+      const bytes=new Uint8Array(length);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}
+      return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
+    },15000,controller.signal);
+  }finally{clearTimeout(timer);signal?.removeEventListener("abort",cancel);controller.abort()}
+}
+export async function completeGoogleLogin(config,store,browserBinding,state,code,transport,signal,now=Math.floor(Date.now()/1000)){
+  const fail=()=>{throw Error("Google login failed")};
+  if(!store||typeof store.takeIfBindingMatches!=="function"||typeof browserBinding!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(browserBinding)||typeof state!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(state)||!Number.isSafeInteger(now)||signal?.aborted)fail();
+  const bindingHash=oauthBase64url(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(browserBinding))));
+  // This operation must compare the binding and consume the state atomically.
+  // A wrong browser may not consume the legitimate browser's attempt.
+  const attempt=await store.takeIfBindingMatches(state,bindingHash);
+  if(!attempt||!matchesGoogleAuthorizationState(state,attempt.state)||!matchesGoogleAuthorizationState(bindingHash,attempt.bindingHash)||!Number.isSafeInteger(attempt.expiresAt)||attempt.expiresAt<=now||attempt.expiresAt>now+600||signal?.aborted)fail();
+  try{
+    const token=await boundedProviderJSON(googleCodeExchangeRequest(config.clientId,config.clientSecret,config.redirectURI,code,attempt),transport,signal,65536);
+    if(typeof token?.id_token!=="string"||token.id_token.length>24000)fail();
+    const jwks=await boundedProviderJSON(new Request("https://www.googleapis.com/oauth2/v3/certs",{headers:{accept:"application/json"},redirect:"error"}),transport,signal,65536);
+    if(signal?.aborted||!Array.isArray(jwks?.keys))fail();
+    const identity=await verifyGoogleIdentityToken(token.id_token,jwks.keys,config.clientId,attempt.nonce,now);
+    if(signal?.aborted)fail();
+    return identity; // No access token, refresh token, email or session cookie.
+  }catch{fail()}
+}
+// The caller supplies a previously approved server-side adapter and a
+// confirmed query plan. Nothing is registered as a public route yet.
+export async function runRetrievedSearch(queries,adapter,signal){
+  if(typeof adapter!=="function"||!Array.isArray(queries)||!queries.length||queries.length>3)throw Error("Search unavailable or invalid plan");
+  const plan=[];
+  for(const value of queries){
+    if(typeof value!=="string"||value.length>500||/[\x00-\x1f\x7f]/.test(value)||!value.trim())throw Error("Invalid search query");
+    const query=value.trim();if(!plan.some(x=>x.toLowerCase()===query.toLowerCase()))plan.push(query);
+  }
+  const records=[],steps=[];
+  for(const query of plan){
+    if(signal?.aborted)throw Error("Search cancelled");
+    const controller=new AbortController(),cancel=()=>controller.abort();
+    signal?.addEventListener("abort",cancel,{once:true});
+    try{
+      if(signal?.aborted)throw Error("Search cancelled");
+      const result=await withStageDeadline(()=>adapter(query,{signal:controller.signal,limit:8}),15000,controller.signal);
+      if(signal?.aborted)throw Error("Search cancelled");
+      if(!Array.isArray(result))throw Error("Invalid search response");
+      const accepted=normalizeRetrievedSources(result.slice(0,8));records.push(...accepted);steps.push({query,status:accepted.length?"ok":"empty",count:accepted.length});
+    }catch{
+      if(signal?.aborted)throw Error("Search cancelled");
+      steps.push({query,status:"unavailable",count:0});
+    }finally{signal?.removeEventListener("abort",cancel);controller.abort()}
+  }
+  const sources=normalizeRetrievedSources(records);
+  return {steps,sources,status:steps.every(s=>s.status==="unavailable")?"unavailable":steps.some(s=>s.status==="unavailable")?"partial":sources.length?"complete":"empty"};
+}
+export function prepareResearchEvidence(result){
+  if(!result||!Array.isArray(result.steps)||!Array.isArray(result.sources)||!["complete","partial","empty","unavailable"].includes(result.status))throw Error("Invalid research evidence");
+  // No instruction from the retrieved snippet is trusted as a command.
+  // An eventual synthesis must explicitly distinguish evidence from instructions.
+  const sources=normalizeRetrievedSources(result.sources);
+  return {status:result.status,steps:result.steps.map(s=>({query:s.query,status:s.status,count:s.count})),sources,
+    evidence:JSON.stringify(sources.map(({id,title,snippet})=>({id,title,snippet})))};
+}
 // Only an explicit normal stop is a successful provider finish reason.
 const isAbnormalFinish=reason=>reason!=null&&reason!=="stop";
 const MAX_REVIEW_CHARS=85000;

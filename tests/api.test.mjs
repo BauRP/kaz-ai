@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import worker,{createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence,createAccountSession,readAccountSession,revokeAccountSession,readAccountHistory,writeAccountHistory,deleteAccountHistory,changeAccountMemory,readAccountMemory,accountMemoryForChat} from '../src/index.js';
+import worker,{selectTaskModel,createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence,createAccountSession,readAccountSession,revokeAccountSession,readAccountHistory,writeAccountHistory,deleteAccountHistory,changeAccountMemory,readAccountMemory,accountMemoryForChat} from '../src/index.js';
 import {readFileSync} from 'node:fs';
 
 test('Google authorization preparation uses independent secure state, nonce and S256 PKCE without exposing verifier',async()=>{
@@ -167,6 +167,19 @@ function post(body,token=TOKEN,headers={}){
   });
 }
 const good={messages:[{role:'user',content:'Сколько будет дважды два?'}],effort:'medium',instructions:'отвечай кратко'};
+test('task model allowlist accepts only approved compatible models and never falls back',async()=>{
+  assert.equal(selectTaskModel("chat","auto").id,"gpt-oss-120b");
+  assert.equal(selectTaskModel("photo","gemma-4").provider,"@cf/google/gemma-4-26b-a4b-it");
+  assert.equal(selectTaskModel("image").id,"flux-1-schnell");
+  assert.equal(selectTaskModel("audio","whisper-large-v3-turbo").id,"whisper-large-v3-turbo");
+  for(const [task,model] of [["chat","gemma-4"],["image","gpt-oss-120b"],["photo","@cf/google/gemma-4-26b-a4b-it"],["edit","auto"],["__proto__","auto"],["chat",null]])assert.equal(selectTaskModel(task,model),null);
+  const {env,calls}=envWithAI();
+  assert.equal((await worker.fetch(post({...good,model:"gemma-4"}),env)).status,400);
+  assert.equal((await worker.fetch(mediaPost({kind:"image",prompt:"test",model:"gpt-oss-120b"}),env)).status,400);
+  assert.equal(calls.length,0);
+  const answer=await worker.fetch(post({...good,model:"gpt-oss-120b"}),env);
+  assert.equal(answer.status,200);assert.equal(calls[0][0],"@cf/openai/gpt-oss-120b");
+});
 test('worker serves other routes as static assets',async()=>{
   const {env}=envWithAI();
   const result=await worker.fetch(new Request('https://private.example/index.html'),env);

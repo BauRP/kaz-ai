@@ -4436,7 +4436,38 @@
     if(photoMode&&initial?.file instanceof File)selectVisualFile(initial.file,kind==="photo"&&initial.resizeSaved===true);
   }
 
+  function openModelChooser(automatic){
+    if(mediaCleanup){const clean=mediaCleanup;mediaCleanup=null;clean()}
+    featureModal(automatic?"Автоматический выбор ИИ":"Выбор модели ИИ",automatic?
+      "Выберите тип задачи. Подходящая модель назначается автоматически; запрос отправляется только после вашего подтверждения.":
+      "Выберите одну из уже подключённых моделей для подходящей задачи. Для обычного чата доступна одна текстовая модель.");
+    const modal=$("#modalOverlay .feature-modal"),eyebrow=modal.querySelector(".eyebrow");eyebrow.textContent="Kaz AI";
+    const panel=make("div","media-tool");panel.id="modelChooser";
+    let alive=true;
+    const models=[
+      ["chat","GPT-OSS 120B","Обычный чат с GPT-OSS",null],
+      ["photo","Gemma 4","Прикрепить фотографию","photo"],
+      ["image","FLUX.1 schnell","Создать изображение","image"],
+      ["audio","Whisper large-v3 turbo","Аудиозапись","audio"]
+    ];
+    for(const [task,name,label,kind] of models){
+      const button=make("button","session-button");button.type="button";button.dataset.modelTask=task;
+      const first=make("strong","",automatic?label:name);const second=make("span","",automatic?name:label);
+      button.append(first,document.createTextNode(" · "),second);
+      button.addEventListener("click",()=>{
+        if(!alive||!button.isConnected)return;
+        closeModal();
+        if(kind){openMediaTool(kind);return}
+        showScreen(selected()?"chat":"welcome");$("#messageInput").focus();
+      });
+      panel.append(button);
+    }
+    modal.insertBefore(panel,modal.querySelector(".modal-ok"));
+    mediaCleanup=()=>{alive=false;panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
+    window.KazI18n?.translateRoot?.(panel);
+  }
   showFeature=function(key){
+    if(key==="tool-20"||key==="tool-21"){openModelChooser(key==="tool-21");return}
     const mediaKind=({file:"file",photo:"photo","image-create":"image",audio:"audio",mic:"mic","tool-27":"file","tool-28":"photo","tool-29":"image","tool-30":"edit","tool-32":"mic","tool-34":"voice","tool-35":"audio","tool-36":"video"})[key];
     if(key==="tool-31"){openImageDownloads();return}
     if(mediaKind){openMediaTool(mediaKind);return}

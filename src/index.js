@@ -10,6 +10,19 @@ const json=(data,status=200)=>new Response(JSON.stringify(data),{
 });
 const codeError=(code,message,status)=>json({code,message},status);
 const MAX_CHAT_BYTES=50000;
+// Only currently approved task-specific providers. No fallback to another
+// model and no implicit extra inference request. Public IDs are not provider IDs.
+const TASK_MODELS=Object.freeze({
+  chat:Object.freeze({id:"gpt-oss-120b",provider:"@cf/openai/gpt-oss-120b"}),
+  photo:Object.freeze({id:"gemma-4",provider:"@cf/google/gemma-4-26b-a4b-it"}),
+  image:Object.freeze({id:"flux-1-schnell",provider:"@cf/black-forest-labs/flux-1-schnell"}),
+  audio:Object.freeze({id:"whisper-large-v3-turbo",provider:"@cf/openai/whisper-large-v3-turbo"})
+});
+export function selectTaskModel(task,requested){
+  if(typeof task!=="string"||!Object.hasOwn(TASK_MODELS,task))return null;
+  const model=TASK_MODELS[task];
+  return requested===undefined||requested==="auto"||requested===model.id?model:null;
+}
 // Google OAuth preparation only: no active routes, cookies, provider requests
 // or storage until the owner approves the production configuration.
 const oauthBase64url=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
@@ -549,7 +562,7 @@ function validatedInput(payload){
     messages.push({role:m.role,content:m.content});
   }
   if(messages.at(-1).role!=="user")return null;
-  if(!["low","medium","high"].includes(payload.effort))return null;
+  if(!["low","medium","high"].includes(payload.effort)||!selectTaskModel("chat",payload.model))return null;
   if(payload.instructions!==undefined&&(typeof payload.instructions!=="string"||payload.instructions.length>2000))return null;
   // Never modify user-authored personal instructions. Whitespace may carry
   // deliberate formatting, indentation or a quoted code example.
@@ -959,7 +972,7 @@ async function independentProofReview(env,question,answer,effort,allowCorrection
       ?"Для задачи 25 лошадей учитывай транзитивность сравнений: нельзя доказывать минимум только сравнением 66 и 60. После пяти групповых забегов исключаются четвёртая и пятая лошади каждой группы. Нижняя граница требует универсального аргумента о непобеждённых лошадях. "
       :"")+
     "Верни ТОЛЬКО JSON: {\"verdict\":\"pass|revise|uncertain\",\"checks\":{\"assumptions\":true,\"eliminations\":true,\"lower_bound\":true},\"issues\":[\"конкретные проблемы\"],\"corrected_answer\":\"полный исправленный ответ\"}. При pass все checks=true, issues=[], corrected_answer пустой. При revise перечисли точные ошибки и только если можешь, напиши ПОЛНЫЙ исправленный ответ, сохраняющий все требуемые доказательства, вычисления и код. При uncertain честно перечисли сомнения и не выдумывай ответ.";
-  const result=await withStageDeadline(()=>isCancelled()?null:env.AI.run("@cf/openai/gpt-oss-120b",gptOssParams([
+  const result=await withStageDeadline(()=>isCancelled()?null:env.AI.run(TASK_MODELS.chat.provider,gptOssParams([
       {role:"system",content:system},
       {role:"user",content:"ЗАДАЧА:\n"+question+
         (horseProofReference(question)?"\n\nПРОВЕРЕННЫЕ КОНТРОЛЬНЫЕ ФАКТЫ:\n"+horseProofReference(question):"")+
@@ -974,7 +987,7 @@ async function independentEngineeringReview(env,question,answer,effort,repair=fa
   const instructions=repair
     ?"Проведи независимый технический аудит и при необходимости исправь весь ответ. Проверь КАЖДОЕ требование пользователя, соответствие заявленных свойств протоколам и реальному коду, согласованность, порядок, отказы, ошибки параллельного выполнения, переполнение чисел, повторную доставку, сохранность и реалистичность измерений. Для распределённых систем: два большинства одного Raft-кластера не могут быть непересекающимися; committed log нельзя пересортировывать по HLC; HLC не заменяет консенсус; RGA не равен сортировке ID; vector clock сравнивают по компонентам; eventual ordering при CRDT не равно строгой неизменной доставке; учти FIFO по отправителю и недоступные регионы. Битовые поля (64-bit HLC, 16-bit SiteID, 32-bit Seq) требуют 112 бит и непересекающихся сдвигов 48 и 32, если packed. Не утверждай '100% uptime', exact-once, отсутствие потерь и RTT без доказательств. Если требование физически несовместимо с другим, укажи компромисс, не выдавай его за исполнение. Верни ТОЛЬКО JSON: {\"verdict\":\"pass|revise|uncertain\",\"checks\":{\"requirements\":true,\"ordering\":true,\"partitions\":true,\"code\":true,\"claims\":true},\"issues\":[],\"corrected_answer\":\"\"}. При отсутствии ошибок pass, все checks=true и issues=[]. При ошибках revise, перечисли проблемы и предоставь ПОЛНОСТЬЮ ИСПРАВЛЕННЫЙ ответ в corrected_answer. Если нельзя исправить надёжно, uncertain без ложных гарантий."
     :"Повторно независимо проверь уже исправленный технический ответ. Особое внимание: не перепутаны FIFO и глобальный порядок; при partition не обещана одновременно локальная финальная доставка и строгая линейная согласованность; Raft quorums/committed log верны; RGA/HLC/VC верны; packed ID не перекрывается; sender-seq и retries учтены; точные задержки не придуманы; требования пользователя соблюдены; код и алгоритмы непротиворечивы. Если что-то важное недоказано или ошибочно, ответ не может получить pass. Верни ТОЛЬКО JSON: {\"verdict\":\"pass|revise|uncertain\",\"checks\":{\"requirements\":true,\"ordering\":true,\"partitions\":true,\"code\":true,\"claims\":true},\"issues\":[],\"corrected_answer\":\"\"}. При pass все checks=true и issues=[]. Исправленный ответ не создавай в этой повторной проверке.";
-  const result=await withStageDeadline(()=>isCancelled()?null:env.AI.run("@cf/openai/gpt-oss-120b",gptOssParams([
+  const result=await withStageDeadline(()=>isCancelled()?null:env.AI.run(TASK_MODELS.chat.provider,gptOssParams([
       {role:"system",content:instructions},
       {role:"user",content:"ЗАДАЧА:\n"+question+"\n\nПРАВИЛА:\n"+engineeringGuide(question)+
         "\n\nПРОБЛЕМЫ, ОПРЕДЕЛЁННЫЕ ПРОГРАММОЙ:\n"+(engineeringIssues(question,answer).join("\n")||"нет очевидных совпадений")+
@@ -1154,7 +1167,7 @@ function streamedAIResponse(env,messages,effort,auditMode=null,incidentId=newInc
             // The documented GPT-OSS Responses format accepts reasoning.effort,
             // but is non-streaming. The user already sees progress rather than
             // the unverified draft during mathematical verification.
-            const result=await withStageDeadline(()=>closed?null:env.AI.run("@cf/openai/gpt-oss-120b",gptOssParams(messages,effort)),DRAFT_DEADLINE_MS,stageAbort.signal);
+            const result=await withStageDeadline(()=>closed?null:env.AI.run(TASK_MODELS.chat.provider,gptOssParams(messages,effort)),DRAFT_DEADLINE_MS,stageAbort.signal);
             phase="model_read";diagnostic("model_connected");
             if(closed)return;
             collected=answerText(result);
@@ -1183,7 +1196,7 @@ function streamedAIResponse(env,messages,effort,auditMode=null,incidentId=newInc
             try{
               upstream=await withStageDeadline(async()=>{
                 if(closed)return null;
-                const stream=await env.AI.run("@cf/openai/gpt-oss-120b",opts);
+                const stream=await env.AI.run(TASK_MODELS.chat.provider,opts);
                 if(connectionExpired||closed){
                   void stream?.cancel?.("request no longer active")?.catch(()=>{});
                   return null;
@@ -1387,7 +1400,7 @@ function streamedAIResponse(env,messages,effort,auditMode=null,incidentId=newInc
 }
 
 
-const MEDIA_MODELS=Object.freeze({photo:"@cf/google/gemma-4-26b-a4b-it",image:"@cf/black-forest-labs/flux-1-schnell",audio:"@cf/openai/whisper-large-v3-turbo"});
+const MEDIA_MODELS=Object.freeze(Object.fromEntries(["photo","image","audio"].map(task=>[task,TASK_MODELS[task].provider])));
 const MAX_MEDIA_BODY=3*1024*1024;
 function mediaBytes(value,max){
   if(typeof value!=="string"||!value.length||value.length>Math.ceil(max/3)*4||value.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))return null;
@@ -1447,13 +1460,14 @@ async function handleMedia(request,env,url){
   catch{return codeError("INVALID_REQUEST","Некорректный запрос.",400)}
   const kind=p?.kind;
   if(!p||typeof p!=="object"||Array.isArray(p)||typeof kind!=="string"||!(kind==="pdf"||Object.hasOwn(MEDIA_MODELS,kind)))return codeError("INVALID_REQUEST","Неподдерживаемый инструмент.",400);
+  if(kind==="pdf"?p.model!==undefined:!selectTaskModel(kind,p.model))return codeError("INVALID_REQUEST","Неподдерживаемая модель для задачи.",400);
   const prompt=typeof p.prompt==="string"?p.prompt.trim():"";
   let opts;
   if(kind==="image"){
-    if(Object.keys(p).some(k=>!["kind","prompt"].includes(k))||!prompt||prompt.includes("\0")||prompt.length>2048)return codeError("INVALID_REQUEST","Введите описание изображения (до 2048 символов).",400);
+    if(Object.keys(p).some(k=>!["kind","prompt","model"].includes(k))||!prompt||prompt.includes("\0")||prompt.length>2048)return codeError("INVALID_REQUEST","Введите описание изображения (до 2048 символов).",400);
     opts={prompt,steps:4};
   }else{
-    if(Object.keys(p).some(k=>!["kind","prompt","data"].includes(k)))return codeError("INVALID_REQUEST","Некорректное вложение.",400);
+    if(Object.keys(p).some(k=>!["kind","prompt","data","model"].includes(k)))return codeError("INVALID_REQUEST","Некорректное вложение.",400);
     const bytes=mediaBytes(p.data,2*1024*1024);
     if(kind==="pdf"){
       // A PDF goes only to the existing Cloudflare document converter.
@@ -1611,7 +1625,7 @@ export default {
     try{
       // Preserve selected level in the documented non-streaming format.
       if(cancelled())return aborted();
-      const result=await withStageDeadline(()=>cancelled()?null:env.AI.run("@cf/openai/gpt-oss-120b",
+      const result=await withStageDeadline(()=>cancelled()?null:env.AI.run(TASK_MODELS.chat.provider,
         gptOssParams(messages,input.effort)),DRAFT_DEADLINE_MS,request.signal);
       if(cancelled())return aborted();
       const text=answerText(result);

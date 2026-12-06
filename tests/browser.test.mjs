@@ -4431,6 +4431,22 @@ test("voice conversation uses explicit Whisper and GPT-OSS turns, local speech a
 });
 
 
+test("manual model and automatic task chooser open existing tools without sending or clearing the chat draft",async()=>{
+  await withDesignPreview(async page=>{
+    await page.locator("#messageInput").fill("Keep this draft");
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-20"]').click();
+    assert.equal(await page.locator("#modelChooser [data-model-task]").count(),4);
+    await page.locator('#modelChooser [data-model-task="chat"]').click();
+    assert.equal(await page.locator("#messageInput").inputValue(),"Keep this draft");
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-21"]').click();
+    await page.locator('#modelChooser [data-model-task="image"]').click();
+    assert.equal(await page.locator("#mediaTool").isVisible(),true);
+    assert.equal(await page.locator("#mediaTool textarea").first().inputValue(),"");
+    await page.locator("#modalOverlay .modal-ok").click();
+    assert.equal(await page.evaluate(()=>window.KazSession.usageSnapshot().requestsAttempted),0);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
+  });
+});
 test("download tool lists existing saved images and never generates a new one",async()=>{
   await withDesignPreview(async page=>{
     const html=readFileSync(resolve("public/preview.html"),"utf8"),png=readFileSync(resolve("public/favicon.png"));let calls=0;

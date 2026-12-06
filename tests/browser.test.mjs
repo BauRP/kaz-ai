@@ -4409,6 +4409,14 @@ test("voice conversation uses explicit Whisper and GPT-OSS turns, local speech a
     await page.locator("#voiceSend").click();await page.waitForFunction(()=>document.querySelectorAll("#voiceHistory .voice-turn").length===6);
     assert.equal(chats[2].messages.at(-1).content,"Typed question");
     assert.equal(mediaCalls,2);assert.equal(await page.evaluate(()=>window.voiceFixture.spoken.length),3);
+    await page.locator("#voiceManual").click();await page.locator("#mediaResult").fill("Keep typed words");
+    await page.locator("#mediaRecord").click();await page.locator("#mediaElapsed").waitFor({state:"visible"});
+    await page.locator("#mediaStopRecognize").click();
+    await page.waitForFunction(()=>!document.querySelector("#voiceSend").disabled&&document.querySelector("#mediaResult").value.includes("Voice question 3"));
+    assert.equal(await page.locator("#mediaResult").inputValue(),"Keep typed words\nVoice question 3");
+    assert.equal(chats.length,3);assert.equal(mediaCalls,3);
+    await page.locator("#mediaDiscard").click();
+    assert.equal(await page.locator("#mediaResult").inputValue(),"Keep typed words\nVoice question 3");
     await page.evaluate(()=>{
       const originalFetch=window.fetch.bind(window),originalTimeout=window.setTimeout.bind(window);
       window.fetch=(url,...args)=>{if(url==="/api/chat"){window.pendingVoiceCalls=(window.pendingVoiceCalls||0)+1;return new Promise(()=>{})}return originalFetch(url,...args)};

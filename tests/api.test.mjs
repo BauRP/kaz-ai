@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import worker,{selectTaskModel,createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence,createAccountSession,readAccountSession,revokeAccountSession,readAccountHistory,writeAccountHistory,deleteAccountHistory,changeAccountMemory,readAccountMemory,accountMemoryForChat} from '../src/index.js';
+import worker,{handlePreparedAccountAuth,synthesizeRetrievedResearch,selectTaskModel,createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence,createAccountSession,readAccountSession,revokeAccountSession,readAccountHistory,writeAccountHistory,deleteAccountHistory,changeAccountMemory,readAccountMemory,accountMemoryForChat} from '../src/index.js';
 import {readFileSync} from 'node:fs';
 
 test('Google authorization preparation uses independent secure state, nonce and S256 PKCE without exposing verifier',async()=>{
@@ -142,6 +142,42 @@ test('account memory is opt-in, explicit, editable, removable and never used in 
   const disabled=await change(5,{type:"disable",confirmed:true});
   assert.deepEqual(disabled,{revision:6,enabled:false,items:[]});
   assert.deepEqual(await accountMemoryForChat(a,sessions,store,false,now),[]);
+});
+test('prepared Google HTTP entry points fail closed, bind cookies, enforce origin and revoke sessions',async()=>{
+  const origin="https://private.example",now=1800000000,config={enabled:true,origin,redirectURI:origin+"/api/account/google/callback",clientId:"test.apps.googleusercontent.com",clientSecret:"fixture-secret",sessionTTL:600};
+  const sessions=accountStoreFixture(),attempts=accountStoreFixture(),stores={sessions,attempts};
+  const request=(path,method="GET",headers={})=>new Request(origin+"/api/account/"+path,{method,headers});
+  const handler=(req,c=config)=>handlePreparedAccountAuth(req,c,stores,()=>{throw Error("unexpected provider call")},now);
+  assert.equal((await handler(request("google/start","POST",{origin}),{...config,enabled:false})).status,503);
+  assert.equal((await handler(request("google/start","POST",{origin:"https://other.example"}))).status,403);
+  assert.equal((await handler(request("google/start"))).status,405);
+  const started=await handler(request("google/start","POST",{origin}));
+  assert.equal(started.status,200);assert.equal(new URL((await started.json()).url).origin,"https://accounts.google.com");
+  const cookie=started.headers.get("set-cookie");assert.match(cookie,/^__Host-kaz-login=[A-Za-z0-9_-]{43}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=600$/);
+  assert.equal(started.headers.get("cache-control"),"no-store");
+  const callback=await handler(request("google/callback?state=x&state=y&code=z","GET",{cookie:cookie.split(";")[0]}));
+  assert.equal(callback.status,400);assert.match(callback.headers.get("set-cookie"),/Max-Age=0/);
+  const session=await createAccountSession({issuer:"https://accounts.google.com",subject:"fixture"},sessions,600,now);
+  const sessionCookie="__Host-kaz-session="+session.token;
+  assert.deepEqual(await (await handler(request("session","GET",{cookie:sessionCookie}))).json(),{authenticated:true,expiresAt:now+600});
+  assert.deepEqual(await (await handler(request("session","GET",{cookie:sessionCookie+"; "+sessionCookie}))).json(),{authenticated:false});
+  assert.equal((await handler(request("logout","POST",{cookie:sessionCookie}))).status,403);
+  const logout=await handler(request("logout","POST",{cookie:sessionCookie,origin}));assert.equal(logout.status,200);
+  assert.match(logout.headers.get("set-cookie"),/Max-Age=0/);assert.equal(await readAccountSession(session.token,sessions,now),null);
+});
+test('research synthesis resolves real sources and refuses invented citation IDs or unsupported comparisons',async()=>{
+  const result=await runRetrievedSearch(["topic"],async()=>[{url:"https://example.test/a",title:"A",snippet:"Evidence A"},{url:"https://example.test/b",title:"B",snippet:"Evidence B"}]);
+  let calls=0;
+  const report=await synthesizeRetrievedResearch("Compare the evidence",result,async input=>{
+    calls++;assert.equal(JSON.parse(input.evidence).length,2);
+    return {claims:[{kind:"disagreement",text:"Sources differ",sourceIds:["S1","S2"],url:"https://invented.test"}]};
+  });
+  assert.equal(calls,1);assert.deepEqual(report.sources.map(s=>s.url),["https://example.test/a","https://example.test/b"]);
+  assert.equal(Object.hasOwn(report.claims[0],"url"),false);
+  await assert.rejects(synthesizeRetrievedResearch("topic",result,async()=>({claims:[{kind:"finding",text:"Fake",sourceIds:["S9"]}]})),/Unknown source/);
+  await assert.rejects(synthesizeRetrievedResearch("topic",result,async()=>({claims:[{kind:"agreement",text:"Fake",sourceIds:["S1","S1"]}]})),/two sources/);
+  const empty=await runRetrievedSearch(["topic"],async()=>[]);
+  assert.deepEqual(await synthesizeRetrievedResearch("topic",empty,async()=>{throw Error("must not call")}),{status:"empty",claims:[],sources:[]});
 });
 const TOKEN='safe-example-token-only-for-automated-tests-1234';
 function envWithAI(impl=async () => ({

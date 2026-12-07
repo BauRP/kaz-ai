@@ -3029,7 +3029,7 @@
     });
     composer.addEventListener("compositionstart",()=>{composerComposing=true;resizeInput()});
     composer.addEventListener("compositionend",()=>{composerComposing=false;resizeInput()});
-    composer.addEventListener("input",()=>{rejectedComposerDrafts.delete(current);refreshComposerValidation()});
+    composer.addEventListener("input",()=>{rejectedComposerDrafts.delete(current);if(!dictationJob&&dictationStatus)reportComposerDictation("");refreshComposerValidation()});
     document.addEventListener("keydown",event=>{
       // Shortcuts must not interrupt conversion in a language input method.
       if(event.isComposing||event.keyCode===229)return;
@@ -3946,13 +3946,57 @@
     const translated=uiText(dictationStatus);if(label.textContent!==translated)label.textContent=translated;
     row.hidden=phase==="idle"&&!dictationStatus;row.dataset.phase=phase;
     cancel.hidden=phase==="idle";cancel.title=uiText("Отменить");cancel.setAttribute("aria-label",uiText("Отменить"));
+    $("#dictationWave").hidden=phase!=="recording"||!dictationJob?.meter;
     clock.hidden=phase!=="recording";
     const seconds=phase==="recording"?Math.min(60,Math.floor((Date.now()-dictationJob.started)/1000)):0;
     clock.textContent=phase==="recording"?Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0")+" / 1:00":"";
   }
   function reportComposerDictation(text){dictationStatus=text;renderComposerDictation()}
+  // Meter observes the SAME stream locally. It never connects to speakers,
+  // stores samples, opens another microphone or sends sound separately.
+  function startDictationMeter(job){
+    let context,source,analyser;
+    try{
+      const Audio=window.AudioContext||window.webkitAudioContext;
+      if(!Audio)return;
+      context=new Audio();
+      source=context.createMediaStreamSource(job.stream);
+      analyser=context.createAnalyser();analyser.fftSize=256;
+      source.connect(analyser);
+      const wave=$("#dictationWave"),bars=Array.from(wave.children);
+      const samples=new Uint8Array(analyser.fftSize);
+      const meter={context,source,analyser,frame:null};job.meter=meter;
+      const draw=()=>{
+        if(!ownsDictation(job)||job.phase!=="recording"||job.meter!==meter)return;
+        analyser.getByteTimeDomainData(samples);
+        for(let i=0;i<bars.length;i++){
+          const start=Math.floor(i*samples.length/bars.length),end=Math.floor((i+1)*samples.length/bars.length);
+          let peak=0;for(let k=start;k<end;k++)peak=Math.max(peak,Math.abs(samples[k]-128)/128);
+          bars[i].style.transform="scaleY("+Math.min(1,.12+peak*2.8)+")";
+        }
+        meter.frame=requestAnimationFrame(draw);
+      };
+      // A restricted WebAudio implementation must not break recording.
+      if(context.state==="suspended")Promise.resolve(context.resume()).catch(()=>{if(job.meter===meter){stopDictationMeter(job);renderComposerDictation()}});
+      meter.frame=requestAnimationFrame(draw);
+    }catch{
+      try{source?.disconnect()}catch{}try{analyser?.disconnect()}catch{}
+      try{context?.close()?.catch(()=>{})}catch{}job.meter=null;
+    }
+  }
+  function stopDictationMeter(job){
+    const meter=job.meter;job.meter=null;if(!meter)return;
+    if(meter.frame!==null)cancelAnimationFrame(meter.frame);
+    try{meter.source.disconnect()}catch{}try{meter.analyser.disconnect()}catch{}
+    try{meter.context.close().catch(()=>{})}catch{}
+    for(const bar of $("#dictationWave").children)bar.style.removeProperty("transform");
+    $("#dictationWave").hidden=true;
+  }
   function releaseDictationTracks(job){
     clearTimeout(job.recordTimer);clearInterval(job.tick);job.recordTimer=job.tick=null;
+    stopDictationMeter(job);
+    for(const track of job.tracks||[])track.removeEventListener?.("ended",job.onTrackEnded);
+    job.tracks=[];
     const stream=job.stream;job.stream=null;
     if(stream)for(const track of stream.getTracks())try{track.stop()}catch{}
   }
@@ -3961,7 +4005,7 @@
   }
   function finishComposerDictation(job,message,focus=false){
     if(dictationJob!==job)return;
-    dictationJob=null;job.controller.abort();clearTimeout(job.requestTimer);clearTimeout(job.stopTimer);
+    dictationJob=null;job.controller.abort();clearTimeout(job.requestTimer);clearTimeout(job.stopTimer);clearTimeout(job.permissionTimer);
     const recorder=job.recorder;job.recorder=null;
     if(recorder){recorder.ondataavailable=null;recorder.onstop=null;recorder.onerror=null;try{if(recorder.state==="recording")recorder.stop()}catch{}}
     releaseDictationTracks(job);job.chunks.length=0;
@@ -4004,11 +4048,13 @@
   }
   function stopComposerDictation(job){
     if(!ownsDictation(job)||job.phase!=="recording")return;
-    job.phase="processing";reportComposerDictation("Распознавание речи...");
+    job.phase="processing";job.approved=true;stopDictationMeter(job);reportComposerDictation("Распознавание речи...");
     try{
       if(job.recorder?.state!=="recording")throw Error("Recorder unavailable");
       job.stopTimer=setTimeout(()=>finishComposerDictation(job,"Не удалось записать аудио.",true),5000);
-      job.recorder.stop();releaseDictationTracks(job);
+      // Keep tracks alive until the recorder has emitted its final data chunk.
+      // The stop watchdog guarantees release even if the browser never calls onstop.
+      job.recorder.stop();
     }catch{finishComposerDictation(job,"Не удалось записать аудио.",true)}
   }
   async function toggleComposerDictation(){
@@ -4020,10 +4066,15 @@
     const input=$("#messageInput");
     const job={owner:current,screen:state.screen,privacy:Boolean($("#sessionTemporary")?.checked),draft:input.value,caret:input.selectionEnd??input.value.length,wasReadOnly:input.readOnly,phase:"permission",controller:new AbortController(),stream:null,recorder:null,chunks:[],bytes:0};
     dictationJob=job;input.readOnly=true;closePopovers();reportComposerDictation("Ожидается разрешение на использование микрофона.");resizeInput();
+    job.permissionTimer=setTimeout(()=>finishComposerDictation(job,"Истекло время ожидания разрешения микрофона.",true),30000);
     try{
       const stream=await navigator.mediaDevices.getUserMedia({audio:true});
       if(!ownsDictation(job)){for(const track of stream.getTracks())try{track.stop()}catch{};return}
-      job.stream=stream;
+      clearTimeout(job.permissionTimer);job.permissionTimer=null;
+      job.stream=stream;job.tracks=stream.getTracks();
+      if(!job.tracks.length||job.tracks.every(track=>track.readyState==="ended"))throw Error("No live microphone");
+      job.onTrackEnded=()=>{if(ownsDictation(job)&&job.phase==="recording")finishComposerDictation(job,"Микрофон отключён. Запись не отправлена.",true)};
+      for(const track of job.tracks)track.addEventListener?.("ended",job.onTrackEnded);
       const recorder=new MediaRecorder(stream);job.recorder=recorder;
       recorder.ondataavailable=event=>{
         if(!ownsDictation(job)||!event.data?.size)return;
@@ -4032,8 +4083,12 @@
         job.chunks.push(event.data);
       };
       recorder.onerror=()=>{if(ownsDictation(job))finishComposerDictation(job,"Не удалось записать аудио.",true)};
-      recorder.onstop=()=>{if(ownsDictation(job)&&!job.transcribing){job.transcribing=true;void transcribeComposerDictation(job)}};
-      recorder.start(1000);job.phase="recording";job.started=Date.now();
+      recorder.onstop=()=>{
+        if(!ownsDictation(job)||job.transcribing)return;
+        if(!job.approved){finishComposerDictation(job,"Микрофон отключён. Запись не отправлена.",true);return}
+        job.transcribing=true;void transcribeComposerDictation(job);
+      };
+      recorder.start(1000);job.phase="recording";job.started=Date.now();startDictationMeter(job);
       job.tick=setInterval(()=>{if(ownsDictation(job))renderComposerDictation()},250);
       job.recordTimer=setTimeout(()=>stopComposerDictation(job),59000);
       reportComposerDictation("Идёт запись...");

@@ -1114,3 +1114,7 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .mic-button[data-dictation-phase="recording"]{color:#fff;background:#087c91;border-color:#5ce4f4}
 @keyframes kaz-dictation-pulse{50%{opacity:.35;transform:scale(.8)}}
 @media(prefers-reduced-motion:reduce){.dictation-inline .dictation-indicator{animation:none!important}}
+
+.dictation-wave{display:flex;align-items:center;justify-content:center;gap:2px;height:24px;flex:1 1 84px;max-width:144px;min-width:60px;color:var(--accent)}
+.dictation-wave i{height:22px;flex:1;max-width:4px;background:currentColor;border-radius:3px;transform:scaleY(.12)}
+@media(max-width:390px){.dictation-wave{max-width:90px;gap:1px;min-width:45px}}

@@ -4347,6 +4347,68 @@ test("composer dictation automatically stops at its time limit and opens directl
     assert.equal(requests,1);assert.equal(await page.evaluate(()=>window.voiceFixture.stops),1);
   });
 });
+test("inline dictation uses real sample levels, releases its meter and never sends a disconnected recording",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8");let requests=0;
+    await page.route("https://kaz-ai.test/**",async route=>{
+      if(new URL(route.request().url()).pathname==="/api/media"){requests++;return route.fulfill({json:{kind:"audio",text:"Unexpected"}})}
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");await installVoiceFixture(page);
+    await page.evaluate(()=>{
+      window.meterFixture={level:128,closes:0,disconnects:0};
+      const m=window.meterFixture;
+      window.AudioContext=class{
+        constructor(){this.state="running"}
+        createMediaStreamSource(){return {connect(){},disconnect(){m.disconnects++}}}
+        createAnalyser(){return {fftSize:256,getByteTimeDomainData(out){out.fill(m.level)},disconnect(){m.disconnects++}}}
+        close(){m.closes++;return Promise.resolve()}
+      };
+      const track=new EventTarget();track.readyState="live";track.stop=()=>window.voiceFixture.stops++;
+      window.dictationTrack=track;navigator.mediaDevices.getUserMedia=async()=>({getTracks:()=>[track]});
+    });
+    const mic=page.locator(".mic-button"),input=page.locator("#messageInput");
+    await input.fill("Draft");await mic.click();
+    await page.locator("#dictationWave").waitFor({state:"visible"});
+    await page.waitForFunction(()=>document.querySelector("#dictationWave i").style.transform==="scaleY(0.12)");
+    await page.evaluate(()=>window.meterFixture.level=220);
+    await page.waitForFunction(()=>document.querySelector("#dictationWave i").style.transform==="scaleY(1)");
+    await page.evaluate(()=>window.dictationTrack.dispatchEvent(new Event("ended")));
+    await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="idle");
+    assert.equal(await page.locator("#dictationWave").isVisible(),false);assert.equal(requests,0);
+    assert.equal(await page.evaluate(()=>window.meterFixture.closes),1);
+    assert.equal(await page.evaluate(()=>window.meterFixture.disconnects),2);
+    assert.equal(await page.evaluate(()=>window.voiceFixture.stops),1);
+    assert.equal(await input.inputValue(),"Draft");assert.equal(await input.evaluate(el=>el.readOnly),false);
+  });
+});
+test("inline dictation permission deadline releases a late microphone and restores the composer",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8");let requests=0;
+    await page.route("https://kaz-ai.test/**",async route=>{
+      if(new URL(route.request().url()).pathname==="/api/media"){requests++;return route.fulfill({json:{kind:"audio",text:"Unexpected"}})}
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");await installVoiceFixture(page);
+    await page.evaluate(()=>{
+      navigator.mediaDevices.getUserMedia=()=>new Promise(resolve=>{window.lateDictationPermission=resolve});
+      const original=window.setTimeout;
+      window.setTimeout=(fn,ms,...args)=>ms===30000?(window.permissionDeadline=fn,original(()=>{},60000)):original(fn,ms,...args);
+    });
+    const input=page.locator("#messageInput");await input.fill("Keep");
+    await page.locator(".mic-button").click();
+    await page.waitForFunction(()=>typeof window.permissionDeadline==="function"&&typeof window.lateDictationPermission==="function");
+    await page.evaluate(()=>window.permissionDeadline());
+    await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="idle");
+    await page.evaluate(()=>window.lateDictationPermission({getTracks:()=>[{stop:()=>window.voiceFixture.stops++}]}));
+    await page.waitForFunction(()=>window.voiceFixture.stops===1);
+    assert.equal(requests,0);assert.equal(await input.inputValue(),"Keep");
+    assert.equal(await input.evaluate(el=>el.readOnly),false);
+    assert.equal(await page.locator("#sendButton").isEnabled(),true);
+    assert.equal(await page.locator("#modalOverlay").isVisible(),false);
+  });
+});
+
 test("local speech splits long replies and stopping invalidates late utterance callbacks",async()=>{
   await withDesignPreview(async page=>{
     await installVoiceFixture(page);

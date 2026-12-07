@@ -1739,6 +1739,31 @@ function streamedAIResponse(env,messages,effort,auditMode=null,incidentId=newInc
 
 const MEDIA_MODELS=Object.freeze(Object.fromEntries(["photo","image","audio"].map(task=>[task,TASK_MODELS[task].provider])));
 const MAX_MEDIA_BODY=3*1024*1024;
+const MAX_DICTATION_WAV=44+1920000;
+// The binary path is bounded independently of the untrusted Content-Length.
+async function readDictationWav(request){
+  if(!request.body)return {bytes:new Uint8Array(0)};
+  const reader=request.body.getReader();let size=0;const chunks=[];
+  try{
+    while(true){
+      request.signal.throwIfAborted();
+      const {done,value}=await reader.read();if(done)break;
+      if(!value.byteLength)continue;
+      size+=value.byteLength;
+      if(size>MAX_DICTATION_WAV){void reader.cancel("dictation size limit").catch(()=>{});return {tooLarge:true}}
+      chunks.push(value);
+    }
+    if(chunks.length===1)return {bytes:chunks[0]};
+    const bytes=new Uint8Array(size);let offset=0;
+    for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}
+    return {bytes};
+  }catch(error){void reader.cancel("invalid dictation").catch(()=>{});throw error}
+  finally{reader.releaseLock()}
+}
+function encodeMediaBytes(bytes){
+  if(typeof bytes.toBase64==="function")return bytes.toBase64();
+  let raw="";for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(raw);
+}
 function mediaBytes(value,max){
   if(typeof value!=="string"||!value.length||value.length>Math.ceil(max/3)*4||value.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))return null;
   try{const raw=atob(value);return raw.length&&raw.length<=max&&btoa(raw)===value?Uint8Array.from(raw,c=>c.charCodeAt(0)):null}catch{return null}
@@ -1790,11 +1815,21 @@ function mediaWav(b){
 async function handleMedia(request,env,url){
   if(request.method!=="POST")return codeError("METHOD_NOT_ALLOWED","Используйте POST.",405);
   if(request.headers.get("origin")!==url.origin)return codeError("ORIGIN_MISMATCH","Недопустимый источник запроса.",403);
-  if(!/^application\/json(?:;|$)/i.test(request.headers.get("content-type")||""))return codeError("INVALID_REQUEST","Требуется JSON.",415);
-  if(Number(request.headers.get("content-length")||0)>MAX_MEDIA_BODY)return codeError("INVALID_REQUEST","Слишком большой файл.",413);
-  let p;
-  try{const body=await readLimitedBody(request,MAX_MEDIA_BODY);if(body.tooLarge)return codeError("INVALID_REQUEST","Слишком большой файл.",413);p=JSON.parse(body.raw)}
-  catch{return codeError("INVALID_REQUEST","Некорректный запрос.",400)}
+  const type=request.headers.get("content-type")||"";
+  const binary=/^audio\/wav(?:;|$)/i.test(type);
+  if(!binary&&!/^application\/json(?:;|$)/i.test(type))return codeError("INVALID_REQUEST","Требуется JSON или WAV.",415);
+  if(Number(request.headers.get("content-length")||0)>(binary?MAX_DICTATION_WAV:MAX_MEDIA_BODY))return codeError("INVALID_REQUEST","Слишком большой файл.",413);
+  let p,binaryBytes;
+  try{
+    if(binary){
+      const language=request.headers.get("x-kaz-ai-dictation-language");
+      if(language!==null&&!["kk","ru","en"].includes(language))return codeError("INVALID_REQUEST","Неподдерживаемый язык распознавания.",400);
+      const body=await readDictationWav(request);if(body.tooLarge)return codeError("INVALID_REQUEST","Слишком большой файл.",413);
+      binaryBytes=body.bytes;p={kind:"audio",dictation:true,...(language!==null?{language}:{})};
+    }else{
+      const body=await readLimitedBody(request,MAX_MEDIA_BODY);if(body.tooLarge)return codeError("INVALID_REQUEST","Слишком большой файл.",413);p=JSON.parse(body.raw);
+    }
+  }catch{return request.signal.aborted?codeError("AI_PROVIDER_ABORTED","Запрос отменён.",499):codeError("INVALID_REQUEST","Некорректный запрос.",400)}
   const kind=p?.kind;
   if(!p||typeof p!=="object"||Array.isArray(p)||typeof kind!=="string"||!(kind==="pdf"||Object.hasOwn(MEDIA_MODELS,kind)))return codeError("INVALID_REQUEST","Неподдерживаемый инструмент.",400);
   if(kind==="pdf"?p.model!==undefined:!selectTaskModel(kind,p.model))return codeError("INVALID_REQUEST","Неподдерживаемая модель для задачи.",400);
@@ -1805,7 +1840,7 @@ async function handleMedia(request,env,url){
     opts={prompt,steps:4};
   }else{
     if(Object.keys(p).some(k=>!["kind","prompt","data","model",...(kind==="audio"?["language","dictation"]:[])].includes(k)))return codeError("INVALID_REQUEST","Некорректное вложение.",400);
-    const bytes=mediaBytes(p.data,2*1024*1024);
+    const bytes=binaryBytes??mediaBytes(p.data,2*1024*1024);
     if(kind==="pdf"){
       // A PDF goes only to the existing Cloudflare document converter.
       // Never follow user URLs or infer text from binary bytes.
@@ -1823,7 +1858,7 @@ async function handleMedia(request,env,url){
       if(p.language!==undefined&&!["kk","ru","en"].includes(p.language))return codeError("INVALID_REQUEST","Неподдерживаемый язык распознавания.",400);
       if(p.dictation!==undefined&&p.dictation!==true)return codeError("INVALID_REQUEST","Некорректный режим диктовки.",400);
       // Voice activity filtering is opt-in for inline dictation only. Keep file/video/voice tools unchanged.
-      opts={audio:p.data,task:"transcribe",...(p.language!==undefined?{language:p.language}:{}),...(p.dictation===true?{vad_filter:true,beam_size:3}:{})};
+      opts={audio:binary?encodeMediaBytes(bytes):p.data,task:"transcribe",...(p.language!==undefined?{language:p.language}:{}),...(p.dictation===true?{vad_filter:true,beam_size:3}:{})};
     }
   }
   if(typeof env.KAZ_AI_ACCESS_KEY!=="string"||env.KAZ_AI_ACCESS_KEY.length<24||env.KAZ_AI_ACCESS_KEY.length>1000||(kind==="pdf"?typeof env.AI?.toMarkdown!=="function":typeof env.AI?.run!=="function")||typeof env.CHAT_IP_LIMITER?.limit!=="function"||typeof env.CHAT_GLOBAL_LIMITER?.limit!=="function")
@@ -1848,7 +1883,9 @@ async function handleMedia(request,env,url){
       if(converted.data.length>8000)return codeError("INVALID_REQUEST","Текст PDF длиннее 8000 символов. Разделите документ.",413);
       return json({kind,text:converted.data});
     }
+    const providerStarted=performance.now();
     const result=await withStageDeadline(()=>env.AI.run(MEDIA_MODELS[kind],opts),90000,request.signal);
+    const providerMs=Math.max(0,Math.round(performance.now()-providerStarted));
     if(request.signal.aborted)return aborted();
     rejectProviderFailure(result);
     if(completionState(result)!=="completed")throw Error("Incomplete media output");
@@ -1859,7 +1896,9 @@ async function handleMedia(request,env,url){
     }
     const text=kind==="audio"?result?.text:answerText(result);
     if(typeof text!=="string"||text.includes("\0")||text.length>24000||(!text.trim()&&kind!=="audio"))throw Error("Invalid text response");
-    return json({kind,text});
+    const response=json({kind,text});
+    if(kind==="audio"&&p.dictation===true)response.headers.set("server-timing","whisper;dur="+providerMs);
+    return response;
   }catch(error){
     if(request.signal.aborted)return aborted();
     const safe=safeAIError(error);

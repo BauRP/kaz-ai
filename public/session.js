@@ -17,7 +17,7 @@
   const threads=[];
   // Explicit text model selection is a tab-only preference, never a provider override.
   let selectedTextModel;
-  let dictationJob=null,dictationStatus="";
+  let dictationJob=null,dictationStatus="",lastDictationTiming=null;
   const editorDrafts=new WeakMap();
   let welcomeEditor=null,editorOpen=null;
   const mediaResults=new WeakMap(); // Only explicitly saved results, scoped to one in-memory chat.
@@ -3136,7 +3136,7 @@
     // Read first: an already valid 16 kHz mono WAV needs no audio engine.
     const raw=await mediaAwait(file.arrayBuffer(),signal);
     signal?.throwIfAborted();
-    if(fastDictation&&!range&&canonicalDictationWav(raw))return mediaEncode(new Uint8Array(raw));
+    if(fastDictation&&!range&&canonicalDictationWav(raw))return new Uint8Array(raw);
     if(!Audio||(!Offline&&!fastDictation))throw Error("Обработка аудио не поддерживается.");
     let ctx;
     try{
@@ -3150,12 +3150,13 @@
       if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||end-start>60||start>=original.duration)throw Error("Укажите корректный интервал видео.");
       // The audio track can end slightly before the video track. Never send
       // samples outside the approved interval, and do not pad missing speech.
-      const n=Math.floor((Math.min(end,original.duration)-start)*16000);if(!n)throw Error("Аудиозапись пуста.");
+      const directMono=fastDictation&&!range&&original.sampleRate===16000&&original.numberOfChannels===1&&Number.isInteger(original.length)&&original.length>0&&original.length<=960000;
+      const n=directMono?original.length:Math.floor((Math.min(end,original.duration)-start)*16000);if(!n)throw Error("Аудиозапись пуста.");
       let samples;
       try{
         // decodeAudioData resamples to the context's rate. A mono 16 kHz
         // result is already in Whisper's format, so avoid a second render.
-        if(fastDictation&&!range&&original.sampleRate===16000&&original.numberOfChannels===1&&original.length===n){
+        if(directMono){
           samples=original.getChannelData(0);
         }else{
           const offline=new Offline(1,n,16000),source=offline.createBufferSource();source.buffer=original;source.connect(offline.destination);source.start(0,start,n/16000);
@@ -3169,7 +3170,7 @@
       label(0,"RIFF");v.setUint32(4,bytes.length-8,true);label(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);
       v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);label(36,"data");v.setUint32(40,n*2,true);
       for(let i=0;i<n;i++){if(!Number.isFinite(samples[i]))throw Error("Не удалось подготовить аудио для распознавания.");const s=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,s<0?s*32768:s*32767,true)}
-      return mediaEncode(bytes);
+      return fastDictation?bytes:mediaEncode(bytes);
     }finally{try{const closing=ctx.close();if(fastDictation||signal?.aborted)void closing.catch(()=>{});else await mediaAwait(closing,signal)}catch{}}
   }
   async function mediaResponse(response,signal){
@@ -4056,8 +4057,11 @@
     try{
       const audio=await mediaAudio(blob,signal,null,true);
       if(!ownsDictation(job))return;
-      const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"content-type":"application/json",accept:"application/json"},credentials:"same-origin",cache:"no-store",redirect:"error",body:JSON.stringify({kind:"audio",data:audio,dictation:true,...(job.language?{language:job.language}:{})}),signal}),signal);
+      // The same-origin Worker validates raw WAV; avoid client Base64 and JSON overhead.
+      const sentAt=performance.now();
+      const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"content-type":"audio/wav",accept:"application/json",...(job.language?{"x-kaz-ai-dictation-language":job.language}:{})},credentials:"same-origin",cache:"no-store",redirect:"error",body:audio,signal}),signal);
       const result=await mediaResponse(response,signal);
+      const receivedAt=performance.now();
       if(!ownsDictation(job))return;
       if(!response.ok){finishComposerDictation(job,response.status===429?"Лимит распознавания исчерпан. Попробуйте позже.":"Не удалось распознать речь.",true);return}
       if(result?.kind!=="audio"||typeof result.text!=="string"||result.text.length>24000||result.text.includes("\0"))throw Error("Invalid transcript");
@@ -4071,6 +4075,9 @@
       const caret=left.length+inserted.length;
       finishComposerDictation(job,"",true);input.value=next;input.setSelectionRange(caret,caret);
       input.dispatchEvent(new Event("input",{bubbles:true}));resizeInput();
+      // A single tab-local diagnostic record; no audio, transcript, identifiers or network telemetry.
+      const metric=/(?:^|,\s*)whisper;dur=(\d+(?:\.\d+)?)(?:,|$)/.exec(response.headers.get("server-timing")||"");
+      lastDictationTiming={preparationMs:Math.max(0,Math.round(sentAt-job.stoppedAt)),responseMs:Math.max(0,Math.round(receivedAt-sentAt)),providerMs:metric?Number(metric[1]):null,totalMs:Math.max(0,Math.round(performance.now()-job.stoppedAt))};
     }catch{if(ownsDictation(job))finishComposerDictation(job,"Не удалось распознать речь.",true)}
   }
   function stopComposerDictation(job){
@@ -4078,6 +4085,7 @@
     // Language is independent of UI locale; freeze choice at stop.
     const choice=$("#dictationLanguage").value;
     job.language=["kk","ru","en"].includes(choice)?choice:null;
+    job.stoppedAt=performance.now();
     job.phase="processing";job.approved=true;stopDictationMeter(job);reportComposerDictation("Распознавание речи...");
     try{
       if(job.recorder?.state!=="recording")throw Error("Recorder unavailable");
@@ -4095,7 +4103,7 @@
     if(!navigator.mediaDevices?.getUserMedia||typeof window.MediaRecorder!=="function"){reportComposerDictation("Микрофон недоступен.");return}
     const input=$("#messageInput");
     const job={owner:current,screen:state.screen,privacy:Boolean($("#sessionTemporary")?.checked),draft:input.value,caret:input.selectionEnd??input.value.length,wasReadOnly:input.readOnly,phase:"permission",controller:new AbortController(),stream:null,recorder:null,chunks:[],bytes:0};
-    $("#dictationLanguage").value="auto";
+    $("#dictationLanguage").value="auto";lastDictationTiming=null;
     dictationJob=job;input.readOnly=true;closePopovers();reportComposerDictation("Ожидается разрешение на использование микрофона.");resizeInput();
     job.permissionTimer=setTimeout(()=>finishComposerDictation(job,"Истекло время ожидания разрешения микрофона.",true),30000);
     try{
@@ -5100,7 +5108,7 @@
   submitMessage=sendMessage;
   renderHistory();renderChat();renderTools();
   setup();renderComposerDictation();
-  window.KazSession={usageSnapshot:()=>({requestsAttempted,requestsSucceeded,requestsFailed,requestsStopped}),snapshot:()=>({
+  window.KazSession={dictationTiming:()=>lastDictationTiming?{...lastDictationTiming}:null,usageSnapshot:()=>({requestsAttempted,requestsSucceeded,requestsFailed,requestsStopped}),snapshot:()=>({
     threads:threads.map(c=>({id:c.id,title:c.title,messages:c.messages.length,pinned:c.pinned,temporary:c.temporary,projectId:c.projectId})),
     projects:projects.map(p=>({id:p.id,name:p.name})),active:current,draftCount:drafts.size
   }),compute,sendMessage,captureTextLayout,refreshTextLayout,preserveSidebarReading,refreshRequestBudget:()=>{refreshSessionDialog();refreshRetryControls()},refreshLocale:()=>{

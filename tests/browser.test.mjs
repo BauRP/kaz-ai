@@ -4273,8 +4273,8 @@ test("composer microphone starts directly, transcribes on stop, preserves the dr
     const html=readFileSync(resolve("public/preview.html"),"utf8");let requests=0;
     await page.route("https://kaz-ai.test/**",async route=>{
       if(new URL(route.request().url()).pathname==="/api/media"){
-        requests++;const body=route.request().postDataJSON();assert.equal(body.kind,"audio");assert.equal(Buffer.from(body.data,"base64").subarray(0,4).toString(),"RIFF");
-        return route.fulfill({json:{kind:"audio",text:"Dictated"}});
+        requests++;assert.equal(route.request().headers()["content-type"],"audio/wav");assert.equal(route.request().postDataBuffer().subarray(0,4).toString(),"RIFF");
+        return route.fulfill({headers:{"server-timing":"whisper;dur=25"},json:{kind:"audio",text:"Dictated"}});
       }
       return route.fulfill({contentType:"text/html",body:html});
     });
@@ -4291,11 +4291,12 @@ test("composer microphone starts directly, transcribes on stop, preserves the dr
     assert.equal(requests,1);assert.equal(await page.evaluate(()=>window.voiceFixture.stops),1);
     assert.equal(await input.evaluate(el=>el.readOnly),false);
     assert.equal(await page.locator("#dictationInline").isVisible(),false);
+    const timing=await page.evaluate(()=>window.KazSession.dictationTiming());assert.equal(timing.providerMs,25);assert.ok(timing.preparationMs>=0&&timing.responseMs>=0&&timing.totalMs>=timing.preparationMs);
     assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
     await page.evaluate(()=>{window.voiceFixture.empty=true});
     await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");await mic.click();
     await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="idle");
-    assert.equal(requests,1);assert.equal(await input.inputValue(),"Before Dictated after");
+    assert.equal(requests,1);assert.equal(await input.inputValue(),"Before Dictated after");assert.equal(await page.evaluate(()=>window.KazSession.dictationTiming()),null);
     await page.evaluate(()=>{window.voiceFixture.empty=false});
     await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");
     await page.locator("#dictationCancel").click();assert.equal(requests,1);
@@ -4308,9 +4309,9 @@ test("inline microphone supports optional Kazakh Russian English hints and auto 
     await page.route("https://kaz-ai.test/**",async route=>{
       const path=new URL(route.request().url()).pathname;
       if(path==="/api/media"){
-        const body=route.request().postDataJSON();requests.push(body);
-        assert.equal(body.kind,"audio");assert.equal(body.dictation,true);assert.equal(Buffer.from(body.data,"base64").subarray(0,4).toString(),"RIFF");
-        return route.fulfill({json:{kind:"audio",text:samples[body.language]||samples.kk}});
+        const headers=route.request().headers(),language=headers["x-kaz-ai-dictation-language"];requests.push({language});
+        assert.equal(headers["content-type"],"audio/wav");assert.equal(route.request().postDataBuffer().subarray(0,4).toString(),"RIFF");
+        return route.fulfill({json:{kind:"audio",text:samples[language]||samples.kk}});
       }
       assert.notEqual(path,"/api/chat");
       return route.fulfill({contentType:"text/html",body:html});
@@ -4341,7 +4342,7 @@ test("inline dictation avoids redundant WAV decoding and offline resampling",asy
     const html=readFileSync(resolve("public/preview.html"),"utf8"),requests=[];
     await page.route("https://kaz-ai.test/**",async route=>{
       if(new URL(route.request().url()).pathname==="/api/media"){
-        const body=route.request().postDataJSON();requests.push(Buffer.from(body.data,"base64"));
+        assert.equal(route.request().headers()["content-type"],"audio/wav");requests.push(route.request().postDataBuffer());
         return route.fulfill({json:{kind:"audio",text:"Сәлем"}});
       }
       return route.fulfill({contentType:"text/html",body:html});

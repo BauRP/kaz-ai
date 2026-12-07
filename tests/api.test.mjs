@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import worker,{handlePreparedAccountData,handlePreparedAccountAuth,synthesizeRetrievedResearch,selectTaskModel,createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence,createAccountSession,readAccountSession,revokeAccountSession,readAccountHistory,writeAccountHistory,deleteAccountHistory,changeAccountMemory,readAccountMemory,accountMemoryForChat} from '../src/index.js';
+import worker,{handlePreparedResearch,handlePreparedImageEdit,handlePreparedAccountData,handlePreparedAccountAuth,synthesizeRetrievedResearch,selectTaskModel,createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence,createAccountSession,readAccountSession,revokeAccountSession,readAccountHistory,writeAccountHistory,deleteAccountHistory,changeAccountMemory,readAccountMemory,accountMemoryForChat} from '../src/index.js';
 import {readFileSync} from 'node:fs';
 
 test('Google authorization preparation uses independent secure state, nonce and S256 PKCE without exposing verifier',async()=>{
@@ -211,6 +211,48 @@ test('prepared private data endpoints require session, same origin and consent, 
   await revokeAccountSession(alice,sessions);
   assert.equal((await call("history")).status,401);
 });
+
+test('prepared research endpoint admits only confirmed valid same-origin requests, retains evidence on synthesis failure',async()=>{
+  const origin="https://private.example",config={enabled:true,researchEnabled:true,origin};
+  let admitted=0,searched=0,synthesized=0;
+  const adapters={authorize:async()=>{admitted++;return true},search:async()=>{searched++;return [{url:"https://example.test/a",title:"A",snippet:"Evidence"}]},synthesize:async()=>{synthesized++;return {claims:[{kind:"finding",text:"Finding",sourceIds:["S1"]}]}}};
+  const body={confirmed:true,mode:"research",question:"Question",queries:["topic"]};
+  const call=(p=body,c=config,a=adapters,headers={})=>handlePreparedResearch(new Request(origin+"/api/research",{method:"POST",headers:{origin,"content-type":"application/json",...headers},body:JSON.stringify(p)}),c,a);
+  assert.equal((await call(body,{...config,researchEnabled:false})).status,503);
+  assert.equal((await call(body,config,adapters,{origin:"https://other.example"})).status,403);
+  assert.equal((await call({...body,confirmed:false})).status,400);
+  assert.equal((await call({...body,queries:[""]})).status,400);
+  assert.equal(admitted,0);assert.equal(searched,0);
+  assert.equal((await call(body,config,{...adapters,authorize:async()=>false})).status,403);
+  assert.equal(searched,0);
+  const found=await (await call({...body,mode:"search"})).json();
+  assert.equal(found.sources[0].url,"https://example.test/a");assert.equal(synthesized,0);
+  const report=await (await call()).json();assert.equal(report.claims[0].sourceIds[0],"S1");assert.equal(report.steps.length,1);
+  const broken=await call(body,config,{...adapters,synthesize:async()=>({claims:[{kind:"finding",text:"fake",sourceIds:["S9"]}]})});
+  assert.equal(broken.status,502);const partial=await broken.json();assert.equal(partial.status,"partial");assert.equal(partial.sources.length,1);assert.deepEqual(partial.claims,[]);
+  const unavailable=await call(body,config,{...adapters,search:async()=>{throw Error("provider unavailable")}});
+  assert.equal(unavailable.status,503);
+  assert.equal(synthesized,1);
+});
+test('prepared image edit requires explicit approval, validates input and result, never substitutes generation',async()=>{
+  const origin="https://private.example",config={enabled:true,imageEditEnabled:true,origin};
+  // Two valid 1x1 PNG images, representing different output from a test-only adapter.
+  const input="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1sAAAAASUVORK5CYII=";
+  const output="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  let calls=0,admissions=0;
+  const adapters={authorize:async()=>{admissions++;return true},edit:async(p)=>{calls++;assert.equal(p.data,input);assert.equal(p.mime,"image/png");return {data:output,mime:"image/png"}}};
+  const body={confirmed:true,prompt:"Change color",data:input};
+  const call=(p=body,c=config,a=adapters)=>handlePreparedImageEdit(new Request(origin+"/api/image/edit",{method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify(p)}),c,a);
+  assert.equal((await call(body,{...config,imageEditEnabled:false})).status,503);
+  assert.equal((await call({...body,confirmed:false})).status,400);
+  assert.equal((await call({...body,data:"AAAA"})).status,400);
+  assert.equal((await call({...body,model:"flux"})).status,400);
+  assert.equal(calls,0);assert.equal(admissions,0);
+  const ok=await call();assert.equal(ok.status,200);assert.deepEqual(await ok.json(),{data:output,mime:"image/png"});
+  assert.equal((await call(body,config,{...adapters,edit:async()=>({data:input,mime:"image/png"})})).status,502);
+  assert.equal((await call(body,config,{...adapters,edit:async()=>({data:output,mime:"image/jpeg"})})).status,502);
+});
+
 const TOKEN='safe-example-token-only-for-automated-tests-1234';
 function envWithAI(impl=async () => ({
   output:[{type:'message',content:[{type:'output_text',text:'Ответ модели'}]}]

@@ -515,6 +515,86 @@ export async function synthesizeRetrievedResearch(question,result,synthesize,sig
     return {status:prepared.status,claims,sources:resolveRetrievedCitations(prepared.sources,claims.flatMap(c=>c.sourceIds))};
   }finally{signal?.removeEventListener("abort",cancel);controller.abort()}
 }
+// Prepared endpoints: explicit server approval and admission are mandatory.
+// These handlers are not registered in the public Worker. The admission
+// adapter must enforce the agreed quota/access policy before external work.
+async function preparedToolInput(request,config,authorize,path,limit){
+  const url=new URL(request.url);
+  const fail=(code,status)=>({response:json({code},status)});
+  if(config?.enabled!==true||config.origin!==url.origin||url.protocol!=="https:"||typeof authorize!=="function")return fail("TOOL_UNAVAILABLE",503);
+  if(url.pathname!==path||url.search)return fail("NOT_FOUND",404);
+  if(request.method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  if(request.headers.get("origin")!==url.origin||["cross-site","same-site"].includes(request.headers.get("sec-fetch-site")))return fail("ORIGIN_MISMATCH",403);
+  if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type")||""))return fail("INVALID_REQUEST",415);
+  if(Number(request.headers.get("content-length")||0)>limit)return fail("REQUEST_TOO_LARGE",413);
+  if(request.signal.aborted)return fail("CANCELLED",499);
+  try{
+    const parsed=await readLimitedBody(request,limit);
+    if(parsed.tooLarge)return fail("REQUEST_TOO_LARGE",413);
+    const body=JSON.parse(parsed.raw);
+    if(!body||typeof body!=="object"||Array.isArray(body)||body.confirmed!==true)return fail("INVALID_REQUEST",400);
+    return {body};
+  }catch{return fail("INVALID_REQUEST",400)}
+}
+async function preparedToolAdmission(request,authorize){
+  if(request.signal.aborted)return json({code:"CANCELLED"},499);
+  try{
+    const allowed=await withStageDeadline(()=>authorize(request),5000,request.signal);
+    if(request.signal.aborted)return json({code:"CANCELLED"},499);
+    return allowed===true?null:json({code:"ACCESS_DENIED"},403);
+  }catch{return json({code:request.signal.aborted?"CANCELLED":"TOOL_UNAVAILABLE"},request.signal.aborted?499:503)}
+}
+export async function handlePreparedResearch(request,config,adapters){
+  if(config?.researchEnabled!==true||typeof adapters?.search!=="function")return json({code:"TOOL_UNAVAILABLE"},503);
+  const parsed=await preparedToolInput(request,config,adapters.authorize,"/api/research",16384);
+  if(parsed.response)return parsed.response;
+  const p=parsed.body;
+  if(Object.keys(p).some(k=>!["confirmed","mode","question","queries"].includes(k))||
+    !["search","research"].includes(p.mode)||typeof p.question!=="string"||!p.question.trim()||p.question.length>2000||p.question.includes("\0")||
+    !Array.isArray(p.queries)||!p.queries.length||p.queries.length>3||p.queries.some(q=>typeof q!=="string"||!q.trim()||q.length>500||/[\x00-\x1f\x7f]/.test(q)))return json({code:"INVALID_REQUEST"},400);
+  if(p.mode==="research"&&typeof adapters.synthesize!=="function")return json({code:"TOOL_UNAVAILABLE"},503);
+  const rejected=await preparedToolAdmission(request,adapters.authorize);
+  if(rejected)return rejected;
+  try{
+    const result=await runRetrievedSearch(p.queries,adapters.search,request.signal);
+    if(p.mode==="search")return json(result,result.status==="unavailable"?503:200);
+    // Retain the retrieved evidence even if synthesis is unavailable. Do not
+    // pretend the incomplete report is a successful research result.
+    try{
+      const report=await synthesizeRetrievedResearch(p.question,result,adapters.synthesize,request.signal);
+      return json({...report,steps:result.steps},report.status==="unavailable"?503:200);
+    }catch{
+      if(request.signal.aborted)return json({code:"CANCELLED"},499);
+      return json({code:"SYNTHESIS_UNAVAILABLE",status:"partial",claims:[],sources:result.sources,steps:result.steps},502);
+    }
+  }catch{return json({code:request.signal.aborted?"CANCELLED":"TOOL_UNAVAILABLE"},request.signal.aborted?499:503)}
+}
+// Editing must use a separately approved image-to-image adapter. Generation
+// alone is not editing; never fall back to the text-to-image model.
+export async function handlePreparedImageEdit(request,config,adapters){
+  if(config?.imageEditEnabled!==true||typeof adapters?.edit!=="function")return json({code:"TOOL_UNAVAILABLE"},503);
+  const max=4*1024*1024;
+  const parsed=await preparedToolInput(request,config,adapters.authorize,"/api/image/edit",Math.ceil(max/3)*4+16384);
+  if(parsed.response)return parsed.response;
+  const p=parsed.body;
+  if(Object.keys(p).some(k=>!["confirmed","prompt","data"].includes(k))||typeof p.prompt!=="string"||!p.prompt.trim()||p.prompt.length>2048||p.prompt.includes("\0"))return json({code:"INVALID_REQUEST"},400);
+  const bytes=mediaBytes(p.data,max),mime=mediaImageType(bytes);
+  if(!mime)return json({code:"INVALID_IMAGE"},400);
+  const rejected=await preparedToolAdmission(request,adapters.authorize);
+  if(rejected)return rejected;
+  const controller=new AbortController(),cancel=()=>controller.abort();
+  request.signal.addEventListener("abort",cancel,{once:true});
+  try{
+    if(request.signal.aborted)return json({code:"CANCELLED"},499);
+    const edited=await withStageDeadline(()=>adapters.edit({data:p.data,mime,prompt:p.prompt.trim()},{signal:controller.signal}),120000,controller.signal);
+    if(request.signal.aborted)return json({code:"CANCELLED"},499);
+    const resultMime=mediaImageType(mediaBytes(edited?.data,max));
+    if(!resultMime||edited.mime!==resultMime||edited.data===p.data)return json({code:"INVALID_EDIT_RESULT"},502);
+    return json({data:edited.data,mime:resultMime});
+  }catch{return json({code:request.signal.aborted?"CANCELLED":"EDIT_UNAVAILABLE"},request.signal.aborted?499:502)}
+  finally{request.signal.removeEventListener("abort",cancel);controller.abort()}
+}
+
 // Only an explicit normal stop is a successful provider finish reason.
 const isAbnormalFinish=reason=>reason!=null&&reason!=="stop";
 const MAX_REVIEW_CHARS=85000;

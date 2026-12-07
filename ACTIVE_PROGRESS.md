@@ -4,11 +4,11 @@
 
 ## Общая готовность 48 направлений
 
-**82,67% → 83,27%**, прирост 🟩 +0,60 п.п.. Инженерная оценка согласованного объёма.
+**83,27% → 83,94%**, прирост 🟩 +0,67 п.п.. Инженерная оценка согласованного объёма.
 
 ## Активная очередь: 12 незавершённых направлений
 
-**48,00% → 33,08%**, изменение -14,92 п.п.. Среднее снизилось из-за закрытия четырёх направлений.
+**33,08% → 35,75%**, изменение 🟩 +2,67 п.п..
 
 ## Все 48 направлений: 12 в работе и 36 завершено
 
@@ -31,13 +31,13 @@
 | 24 | ![Подготовка документов](progress/completed-24-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 25 | ![Простой калькулятор](progress/completed-calculator-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 27 | ![Прикрепление файлов PDF, Word и других документов](progress/completed-27-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
-| 28 | ![Прикрепление и анализ фотографий через Gemma 4](progress/completed-28-name.svg) | 98,00% | ![100%](progress/completed-calculator-100.svg) | 🟩 +2,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
-| 29 | ![Генерация изображений через FLUX](progress/completed-29-name.svg) | 97,00% | ![100%](progress/completed-calculator-100.svg) | 🟩 +3,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 28 | ![Прикрепление и анализ фотографий через Gemma 4](progress/completed-28-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 29 | ![Генерация изображений через FLUX](progress/completed-29-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 31 | ![Скачивание созданных изображений](progress/completed-31-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
-| 32 | ![Голосовой ввод через Whisper](progress/completed-32-name.svg) | 98,00% | ![100%](progress/completed-calculator-100.svg) | 🟩 +2,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 32 | ![Голосовой ввод через Whisper](progress/completed-32-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 33 | ![Озвучивание ответов](progress/completed-33-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 35 | ![Запись, загрузка и расшифровка аудио через Whisper](progress/completed-35-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
-| 36 | ![Анализ видео](progress/completed-36-name.svg) | 98,00% | ![100%](progress/completed-calculator-100.svg) | 🟩 +2,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 36 | ![Анализ видео](progress/completed-36-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 37 | ![Создание файлов PDF, Word, Excel и других](progress/completed-37-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 38 | ![Редактор рядом с чатом](progress/completed-38-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 40 | ![Личные инструкции](progress/completed-40-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
@@ -53,13 +53,13 @@
 | 34 | Живой голосовой разговор | 97,00% | 97,00% | 0,00 п.п. |
 | 51 | Авторизация через Google | 80,00% | 80,00% | 0,00 п.п. |
 | 20 | Ручной выбор модели ИИ | 35,00% | 35,00% | 0,00 п.п. |
-| 39 | Память ИИ | 25,00% | 35,00% | 🟩 +10,00 п.п. |
-| 52 | Постоянное хранение переписок | 20,00% | 30,00% | 🟩 +10,00 п.п. |
-| 18 | Источники информации | 25,00% | 25,00% | 0,00 п.п. |
-| 19 | Глубокое исследование | 25,00% | 25,00% | 0,00 п.п. |
+| 39 | Память ИИ | 35,00% | 35,00% | 0,00 п.п. |
+| 52 | Постоянное хранение переписок | 30,00% | 30,00% | 0,00 п.п. |
+| 18 | Источники информации | 25,00% | 32,00% | 🟩 +7,00 п.п. |
+| 19 | Глубокое исследование | 25,00% | 33,00% | 🟩 +8,00 п.п. |
 | 21 | Автоматический выбор модели ИИ | 25,00% | 25,00% | 0,00 п.п. |
-| 30 | Редактирование изображений | 25,00% | 25,00% | 0,00 п.п. |
-| 17 | Поиск в интернете | 20,00% | 20,00% | 0,00 п.п. |
+| 30 | Редактирование изображений | 25,00% | 35,00% | 🟩 +10,00 п.п. |
+| 17 | Поиск в интернете | 20,00% | 27,00% | 🟩 +7,00 п.п. |
 | 46 | Подключение других сервисов | 0,00% | 0,00% | 0,00 п.п. |
 | 53 | Четвёртый углублённый уровень рассуждения | 0,00% | 0,00% | 0,00 п.п. |
 
@@ -68,12 +68,12 @@
 | Группа | В работе (до → после) | Было | Сейчас | Изменение |
 |---|---:|---:|---:|---:|
 | Чаты | 0 → 0 | 0,00% | 0,00% | 0,00 п.п. |
-| Интеллект | 7 → 7 | 18,57% | 18,57% | 0,00 п.п. |
+| Интеллект | 7 → 7 | 18,57% | 21,71% | 🟩 +3,14 п.п. |
 | Настройки | 0 → 0 | 0,00% | 0,00% | 0,00 п.п. |
 | Экран | 0 → 0 | 0,00% | 0,00% | 0,00 п.п. |
 | Стабилизация | 0 → 0 | 0,00% | 0,00% | 0,00 п.п. |
-| Мультимедиа | 6 → 2 | 85,50% | 61,00% | -24,50 п.п. |
-| Аккаунты и данные | 3 → 3 | 41,67% | 48,33% | 🟩 +6,67 п.п. |
+| Мультимедиа | 2 → 2 | 61,00% | 66,00% | 🟩 +5,00 п.п. |
+| Аккаунты и данные | 3 → 3 | 48,33% | 48,33% | 0,00 п.п. |
 
 ## Завершено (отдельно от рабочих направлений)
 
@@ -115,6 +115,10 @@
 | 48 | ![Расширение экрана](progress/completed-48-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
 | 49 | ![Интеграция GPT-OSS 120B](progress/completed-49-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
 | 50 | ![Полная проверка репозитория, ошибки и стабилизация](progress/completed-50-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+
+## 7 декабря 2026: защищённые контракты поиска и редактирования
+
+**07.12.2026 — защищённые HTTP-контракты поиска/исследования и редактирования изображений.** База `ff35d3d8cc2530e5c9016e38c054a771e321b09c`. CI №1129 успешен, №1134 в очереди при начале. №17/18/19: отключённый `/api/research` с явным подтверждением, ограничением тела/плана, проверкой Origin, обязательным доверенным допуском до внешнего вызова, режимами поиска и исследования; при отказе синтеза сохраняются реальные источники и шаги без неподтверждённых утверждений. №30: отключённый `/api/image/edit`, JPEG/PNG до 4 МиБ, инструкция до 2048 символов, обязательный допуск, отмена/дедлайн, проверка результата и отказ от идентичного файла; никакой подмены генерацией. Добавлены два целевых unit-сценария. Реальные маршруты, модели, секреты, тарифы, хранилище и публикация не изменены. Требуются согласованные провайдеры, серверная регистрация маршрутов, UI и политика квот. №34 остаётся 97% до подтверждения соответствующего CI. Общая готовность 83,27% → 83,94% (🟩 +0,67 п.п.), 36 завершено, 12 в работе. Следующее: закрыть №34 после подтверждения, продолжить интеграцию согласованных сервисов и подготовку интерфейсов. Ручные устройства не являются программным блокером. синтаксис изменённых JS-файлов проверен доступным JS-движком; полный Node/Chrome CI не запускался локально, ожидается GitHub Actions.
 
 ## 7 декабря 2026: подтверждённое закрытие четырёх направлений и данные аккаунта
 

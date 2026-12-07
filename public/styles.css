@@ -1101,3 +1101,16 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .image-download-list{display:grid;gap:10px;max-height:42vh;overflow:auto;overscroll-behavior:contain}
 .image-download-card{display:grid;gap:8px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:10px}
 .image-download-card img{max-height:150px}.image-download-card strong,.image-download-card p{overflow-wrap:anywhere;margin:0}
+
+/* Inline composer dictation; no modal overlay. */
+.dictation-inline{display:flex;align-items:center;gap:8px;padding:2px 12px 4px;color:var(--muted);font-size:12px;min-width:0;flex-wrap:wrap}
+.dictation-inline[hidden],.dictation-inline [hidden]{display:none!important}
+.dictation-inline #dictationStatus{flex:1;min-width:100px;overflow-wrap:anywhere}
+.dictation-inline #dictationElapsed{font-variant-numeric:tabular-nums;white-space:nowrap}
+.dictation-inline #dictationCancel{flex:none;width:30px;height:30px}
+.dictation-indicator{width:8px;height:8px;flex:none;border-radius:50%;background:var(--accent);display:none}
+.dictation-inline[data-phase="recording"] .dictation-indicator{display:block;background:#ef4444;animation:kaz-dictation-pulse 1.2s ease-in-out infinite}
+.dictation-inline[data-phase="processing"] .dictation-indicator{display:block;animation:kaz-dictation-pulse 1s ease-in-out infinite}
+.mic-button[data-dictation-phase="recording"]{color:#fff;background:#087c91;border-color:#5ce4f4}
+@keyframes kaz-dictation-pulse{50%{opacity:.35;transform:scale(.8)}}
+@media(prefers-reduced-motion:reduce){.dictation-inline .dictation-indicator{animation:none!important}}

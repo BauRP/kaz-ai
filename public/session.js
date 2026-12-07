@@ -17,6 +17,7 @@
   const threads=[];
   // Explicit text model selection is a tab-only preference, never a provider override.
   let selectedTextModel;
+  let dictationJob=null,dictationStatus="";
   const editorDrafts=new WeakMap();
   let welcomeEditor=null,editorOpen=null;
   const mediaResults=new WeakMap(); // Only explicitly saved results, scoped to one in-memory chat.
@@ -171,6 +172,7 @@
     const next=c?.id||null;
     const input=$("#messageInput");
     if(current!==next){
+      cancelComposerDictation();
       if(mediaCleanup)closeModal();
       closeSideEditor();
       if(input){
@@ -277,7 +279,7 @@
   function refreshComposerValidation(){
     const rejected=rejectedComposerDrafts.has(current),input=$("#messageInput");
     if(rejected)input.setAttribute("aria-invalid","true");else input.removeAttribute("aria-invalid");
-    if(abort||composerComposing||rejected||emptyToolRevision(input.value)||(allowRemote()&&!hasVisibleName(input.value)))$("#sendButton").disabled=true;
+    if(abort||dictationJob||composerComposing||rejected||emptyToolRevision(input.value)||(allowRemote()&&!hasVisibleName(input.value)))$("#sendButton").disabled=true;
   }
   resizeInput=function(){baseResizeInput();refreshComposerValidation();refreshRetryControls()};
   const baseRenderChat=renderChat;
@@ -423,6 +425,7 @@
     if(position)refreshTextLayout(position,false);
   }
   function openDialog(title,paragraph="",build,kind=""){
+    cancelComposerDictation();
     modalReturn=document.activeElement;
     const overlay=$("#sessionOverlay");const titleEl=$("#sessionTitle"),body=$("#sessionBody");
     refreshSessionDialog=()=>{};saveDialogPosition=()=>{};
@@ -481,6 +484,7 @@
     target.append(actions);
   };
   function sessionNewChat(temporary=false,allowDiscard=false,privacyChanged=false){
+    cancelComposerDictation();
     // An accidental New Chat click must not destroy an unsent welcome or
     // temporary conversation draft. Saved-chat drafts are kept separately.
     const input=$("#messageInput");
@@ -1607,6 +1611,7 @@
     return messages.filter(m=>(m.role==="user"||m.role==="assistant")&&!m.localGreeting&&!(m.role==="user"&&isMotherName(m.content))&&m.id!==replaceId);
   }
   async function runAI(chat,replaceId=null,preparedHistory=null){
+    cancelComposerDictation();
     // Never submit an old conversation when the user is now in another chat.
     if(!threads.includes(chat)||current!==chat.id)return;
     const last=chat.messages.at(-1);
@@ -1890,7 +1895,7 @@
     value.normalize("NFKC").trim().replace(/\s+/gu," ").toLocaleLowerCase("ru"));
   const motherGreeting="Здравствуйте, мама создателя. ❤️\n\nДля вас все ограничения платных систем выключены.";
   function sendMessage(){
-    const text=composeText();if(abort||composerComposing)return;
+    const text=composeText();if(abort||dictationJob||composerComposing)return;
     if(rejectedComposerDrafts.has(current)){
       notify(uiText("Сообщение длиннее 8000 символов. Сократите его перед отправкой."));
       $("#messageInput").focus({preventScroll:true});return;
@@ -2406,6 +2411,7 @@
       return;
     }
     if(action==="temp-toggle"){
+    cancelComposerDictation();
       const checkbox=$("#sessionTemporary"),requested=Boolean(checkbox.checked);
       if(composerComposing){
         checkbox.checked=!requested;
@@ -3050,7 +3056,12 @@
         e.preventDefault();first.focus();
       }
     },true);
-    window.addEventListener("beforeunload",()=>{abort?.abort();mediaCleanup?.()});
+    $("#dictationCancel").addEventListener("click",()=>cancelComposerDictation("Запрос отменён.",true));
+    document.addEventListener("keydown",event=>{
+      if(event.key==="Escape"&&dictationJob&&!event.isComposing&&event.keyCode!==229){event.preventDefault();event.stopImmediatePropagation();cancelComposerDictation("Запрос отменён.",true)}
+    },true);
+    window.addEventListener("pagehide",()=>cancelComposerDictation());
+    window.addEventListener("beforeunload",()=>{cancelComposerDictation();abort?.abort();mediaCleanup?.()});
     renderHistory();renderSessionProjects();
   }
   renderHistory=renderSessionHistory;
@@ -3662,6 +3673,7 @@
     input.value=next;input.dispatchEvent(new Event("input",{bubbles:true}));input.focus();return true;
   }
   function openSideEditor(source,appendText){
+    cancelComposerDictation();
     const chat=selected(),privacy=Boolean($("#sessionTemporary")?.checked);
     if(!["chat","welcome"].includes(state.screen))showScreen(chat?"chat":"welcome");
     let record=editorDraft(chat,privacy);
@@ -3921,7 +3933,115 @@
     }
   }
 
+  // Inline dictation owns its recorder, stream, timers and original draft.
+  // Whisper transcribes a complete bounded recording, not live partial words.
+  function renderComposerDictation(){
+    const button=$(".mic-button"),row=$("#dictationInline"),label=$("#dictationStatus"),clock=$("#dictationElapsed"),cancel=$("#dictationCancel");
+    if(!button||!row)return;
+    const phase=dictationJob?.phase||"idle";
+    const key=phase==="recording"?"Остановить и распознать":phase==="permission"?"Ожидается разрешение на использование микрофона.":phase==="processing"?"Распознавание речи...":"Голосовой ввод";
+    button.title=uiText(key);button.setAttribute("aria-label",uiText(key));button.setAttribute("aria-pressed",String(phase==="recording"));
+    button.dataset.dictationPhase=phase;button.disabled=phase==="processing"||phase==="permission";
+    button.querySelector("use").setAttribute("href",phase==="recording"?"#ic-check":"#ic-mic");
+    const translated=uiText(dictationStatus);if(label.textContent!==translated)label.textContent=translated;
+    row.hidden=phase==="idle"&&!dictationStatus;row.dataset.phase=phase;
+    cancel.hidden=phase==="idle";cancel.title=uiText("Отменить");cancel.setAttribute("aria-label",uiText("Отменить"));
+    clock.hidden=phase!=="recording";
+    const seconds=phase==="recording"?Math.min(60,Math.floor((Date.now()-dictationJob.started)/1000)):0;
+    clock.textContent=phase==="recording"?Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0")+" / 1:00":"";
+  }
+  function reportComposerDictation(text){dictationStatus=text;renderComposerDictation()}
+  function releaseDictationTracks(job){
+    clearTimeout(job.recordTimer);clearInterval(job.tick);job.recordTimer=job.tick=null;
+    const stream=job.stream;job.stream=null;
+    if(stream)for(const track of stream.getTracks())try{track.stop()}catch{}
+  }
+  function ownsDictation(job){
+    return dictationJob===job&&!job.controller.signal.aborted&&current===job.owner&&state.screen===job.screen&&Boolean($("#sessionTemporary")?.checked)===job.privacy;
+  }
+  function finishComposerDictation(job,message,focus=false){
+    if(dictationJob!==job)return;
+    dictationJob=null;job.controller.abort();clearTimeout(job.requestTimer);clearTimeout(job.stopTimer);
+    const recorder=job.recorder;job.recorder=null;
+    if(recorder){recorder.ondataavailable=null;recorder.onstop=null;recorder.onerror=null;try{if(recorder.state==="recording")recorder.stop()}catch{}}
+    releaseDictationTracks(job);job.chunks.length=0;
+    const input=$("#messageInput");input.readOnly=job.wasReadOnly;
+    reportComposerDictation(message);resizeInput();
+    if(focus&&["chat","welcome"].includes(state.screen))input.focus({preventScroll:true});
+  }
+  function cancelComposerDictation(message="",focus=false){
+    if(dictationJob)finishComposerDictation(dictationJob,message,focus);
+    else if(!message&&dictationStatus)reportComposerDictation("");
+  }
+  async function transcribeComposerDictation(job){
+    if(!ownsDictation(job))return;
+    clearTimeout(job.stopTimer);releaseDictationTracks(job);
+    job.phase="processing";reportComposerDictation("Распознавание речи...");
+    const blob=job.bytes>0&&job.bytes<=8*1024*1024?new Blob(job.chunks,{type:job.recorder?.mimeType||"audio/webm"}):null;
+    job.chunks.length=0;
+    if(!blob){finishComposerDictation(job,"Запись пуста или слишком большая.",true);return}
+    const signal=job.controller.signal;
+    job.requestTimer=setTimeout(()=>finishComposerDictation(job,"Превышено время ожидания запроса.",true),120000);
+    try{
+      const audio=await mediaAudio(blob,signal);
+      if(!ownsDictation(job))return;
+      const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"content-type":"application/json",accept:"application/json"},credentials:"same-origin",cache:"no-store",redirect:"error",body:JSON.stringify({kind:"audio",data:audio}),signal}),signal);
+      const result=await mediaResponse(response,signal);
+      if(!ownsDictation(job))return;
+      if(!response.ok){finishComposerDictation(job,response.status===429?"Лимит распознавания исчерпан. Попробуйте позже.":"Не удалось распознать речь.",true);return}
+      if(result?.kind!=="audio"||typeof result.text!=="string"||result.text.length>24000||result.text.includes("\0"))throw Error("Invalid transcript");
+      const text=result.text.trim(),input=$("#messageInput");
+      if(!text){finishComposerDictation(job,"Речь не распознана.",true);return}
+      if(input.value!==job.draft||composerComposing){finishComposerDictation(job,"Черновик изменился. Запись не вставлена.",true);return}
+      const left=job.draft.slice(0,job.caret),right=job.draft.slice(job.caret);
+      const inserted=(left&&!/\s$/u.test(left)?" ":"")+text+(right&&!/^\s/u.test(right)?" ":"");
+      const next=left+inserted+right;
+      if(next.length>input.maxLength||!latestFits(next)){finishComposerDictation(job,"Текст не помещается в сообщение. Сократите результат.",true);return}
+      const caret=left.length+inserted.length;
+      finishComposerDictation(job,"",true);input.value=next;input.setSelectionRange(caret,caret);
+      input.dispatchEvent(new Event("input",{bubbles:true}));resizeInput();
+    }catch{if(ownsDictation(job))finishComposerDictation(job,"Не удалось распознать речь.",true)}
+  }
+  function stopComposerDictation(job){
+    if(!ownsDictation(job)||job.phase!=="recording")return;
+    job.phase="processing";reportComposerDictation("Распознавание речи...");
+    try{
+      if(job.recorder?.state!=="recording")throw Error("Recorder unavailable");
+      job.stopTimer=setTimeout(()=>finishComposerDictation(job,"Не удалось записать аудио.",true),5000);
+      job.recorder.stop();releaseDictationTracks(job);
+    }catch{finishComposerDictation(job,"Не удалось записать аудио.",true)}
+  }
+  async function toggleComposerDictation(){
+    if(dictationJob){if(dictationJob.phase==="recording")stopComposerDictation(dictationJob);return}
+    if(!["chat","welcome"].includes(state.screen))showScreen(selected()?"chat":"welcome");
+    if(abort||composerComposing){reportComposerDictation("Дождитесь завершения текущего запроса.");return}
+    if(!allowRemote()){reportComposerDictation("В автономном предпросмотре ИИ недоступен.");return}
+    if(!navigator.mediaDevices?.getUserMedia||typeof window.MediaRecorder!=="function"){reportComposerDictation("Микрофон недоступен.");return}
+    const input=$("#messageInput");
+    const job={owner:current,screen:state.screen,privacy:Boolean($("#sessionTemporary")?.checked),draft:input.value,caret:input.selectionEnd??input.value.length,wasReadOnly:input.readOnly,phase:"permission",controller:new AbortController(),stream:null,recorder:null,chunks:[],bytes:0};
+    dictationJob=job;input.readOnly=true;closePopovers();reportComposerDictation("Ожидается разрешение на использование микрофона.");resizeInput();
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      if(!ownsDictation(job)){for(const track of stream.getTracks())try{track.stop()}catch{};return}
+      job.stream=stream;
+      const recorder=new MediaRecorder(stream);job.recorder=recorder;
+      recorder.ondataavailable=event=>{
+        if(!ownsDictation(job)||!event.data?.size)return;
+        job.bytes+=event.data.size;
+        if(job.bytes>8*1024*1024){finishComposerDictation(job,"Запись пуста или слишком большая.",true);return}
+        job.chunks.push(event.data);
+      };
+      recorder.onerror=()=>{if(ownsDictation(job))finishComposerDictation(job,"Не удалось записать аудио.",true)};
+      recorder.onstop=()=>{if(ownsDictation(job)&&!job.transcribing){job.transcribing=true;void transcribeComposerDictation(job)}};
+      recorder.start(1000);job.phase="recording";job.started=Date.now();
+      job.tick=setInterval(()=>{if(ownsDictation(job))renderComposerDictation()},250);
+      job.recordTimer=setTimeout(()=>stopComposerDictation(job),59000);
+      reportComposerDictation("Идёт запись...");
+    }catch{if(ownsDictation(job))finishComposerDictation(job,"Нет доступа к микрофону.",true)}
+  }
+
   function openMediaTool(kind,initial=null){
+    cancelComposerDictation();
     if(mediaCleanup){const clean=mediaCleanup;mediaCleanup=null;clean()}
     const local=kind==="file",editMode=kind==="edit",photoMode=kind==="photo"||editMode,videoMode=kind==="video",voiceMode=kind==="voice",audio=kind==="audio"||kind==="mic"||voiceMode,dictation=kind==="mic"||voiceMode;
     const titles={file:"Прикрепить файл",photo:"Прикрепить фотографию",image:"Создать изображение",edit:"Подготовить редактирование",audio:"Аудиозапись",mic:"Голосовой ввод",voice:"Живой голосовой разговор",video:"Анализ видео"};
@@ -4759,10 +4879,12 @@
     window.KazI18n?.translateRoot?.(panel);
   }
   showFeature=function(key){
+    if(key==="mic"||key==="tool-32"){void toggleComposerDictation();return}
+    cancelComposerDictation();
     if(["memory","tool-39","tool-51","tool-52"].includes(key)){openAccountTool(key==="tool-52"?"history":key==="tool-51"?"account":"memory");return}
     if(["tool-17","tool-18","tool-19"].includes(key)){openResearchTool(key==="tool-19"?"research":key==="tool-18"?"sources":"search");return}
     if(key==="tool-20"||key==="tool-21"){openModelChooser(key==="tool-21");return}
-    const mediaKind=({file:"file",photo:"photo","image-create":"image",audio:"audio",mic:"mic","tool-27":"file","tool-28":"photo","tool-29":"image","tool-30":"edit","tool-32":"mic","tool-34":"voice","tool-35":"audio","tool-36":"video"})[key];
+    const mediaKind=({file:"file",photo:"photo","image-create":"image",audio:"audio","tool-27":"file","tool-28":"photo","tool-29":"image","tool-30":"edit","tool-34":"voice","tool-35":"audio","tool-36":"video"})[key];
     if(key==="tool-31"){openImageDownloads();return}
     if(mediaKind){openMediaTool(mediaKind);return}
     if(key==="tool-37"){openExportTool();return}
@@ -4860,6 +4982,7 @@
     baseShowFeature(key);
   };
   showScreen=function(name){
+    if(name!==state.screen)cancelComposerDictation();
     if(name!=="chat")rememberReadingPosition();
     const viewport=$("#mainContent");
     if(state.screen==="history"||state.screen==="projects")listPositions.set(state.screen,viewport.scrollTop);
@@ -4882,17 +5005,19 @@
   };
   const previousAccountAction=handleAction;
   handleAction=function(action,trigger){
+    if(action==="open-profile"||action==="google-demo")cancelComposerDictation();
     if(action==="google-demo"&&allowRemote()){closeGoogle();openAccountTool("account");return}
     return previousAccountAction(action,trigger);
   };
   newChat=function(){sessionNewChat(false)};
   submitMessage=sendMessage;
   renderHistory();renderChat();renderTools();
-  setup();
+  setup();renderComposerDictation();
   window.KazSession={usageSnapshot:()=>({requestsAttempted,requestsSucceeded,requestsFailed,requestsStopped}),snapshot:()=>({
     threads:threads.map(c=>({id:c.id,title:c.title,messages:c.messages.length,pinned:c.pinned,temporary:c.temporary,projectId:c.projectId})),
     projects:projects.map(p=>({id:p.id,name:p.name})),active:current,draftCount:drafts.size
   }),compute,sendMessage,captureTextLayout,refreshTextLayout,preserveSidebarReading,refreshRequestBudget:()=>{refreshSessionDialog();refreshRetryControls()},refreshLocale:()=>{
+    renderComposerDictation();
     renderHistory();
     renderSessionProjects();
     // The Stop/Retry and temporary-chat controls are created after the

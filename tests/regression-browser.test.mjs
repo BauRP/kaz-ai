@@ -5323,7 +5323,7 @@ test('static tooltips and settings region names follow every supported language 
         const t=window.KazI18n.translate;
         return [
           ['[data-action="toggle-theme"]','title','Переключить тему'],
-          ['.mic-button','title','Голосовой ввод — позже'],
+          ['.mic-button','title','Голосовой ввод'],
           ['#settingsNavigation','aria-label','Разделы настроек'],
           ['#internalSettingsRoot','aria-label','Разделы настроек']
         ].map(([selector,attr,key])=>[document.querySelector(selector).getAttribute(attr),t(key),key]);

@@ -234,6 +234,12 @@
       <div class="composer" id="composer">
         <label class="sr-only" for="messageInput">Ваше сообщение Kaz AI</label>
         <textarea id="messageInput" rows="1" maxlength="8000" dir="auto" placeholder="Напишите сообщение..." aria-describedby="composerNote"></textarea>
+        <div id="dictationInline" class="dictation-inline" hidden>
+          <span class="dictation-indicator" aria-hidden="true"></span>
+          <span id="dictationStatus" role="status" aria-live="polite"></span>
+          <span id="dictationElapsed" dir="ltr" hidden></span>
+          <button type="button" id="dictationCancel" class="composer-icon" aria-label="Отменить" title="Отменить" hidden><svg class="icon"><use href="#ic-close"/></svg></button>
+        </div>
         <div class="composer-toolbar">
           <div class="composer-left">
             <div class="popover-anchor">
@@ -258,7 +264,7 @@
                 <button type="button" class="reason-option is-locked" data-feature="deep-reason"><span><b>Углублённый <em>Скоро</em></b><small>Максимально глубокий анализ</small></span><svg class="icon"><use href="#ic-lock"/></svg></button>
               </div>
             </div>
-            <button type="button" class="composer-icon mic-button" data-feature="mic" title="Голосовой ввод — позже" aria-label="Голосовой ввод — позже"><svg class="icon"><use href="#ic-mic"/></svg></button>
+            <button type="button" class="composer-icon mic-button" data-feature="mic" title="Голосовой ввод" aria-label="Голосовой ввод" aria-pressed="false"><svg class="icon"><use href="#ic-mic"/></svg></button>
             <button type="button" class="send-button" id="sendButton" aria-label="Отправить сообщение" disabled><svg class="icon"><use href="#ic-arrow"/></svg></button>
           </div>
         </div>

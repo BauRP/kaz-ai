@@ -1,11 +1,11 @@
 {
   "scope": "48 owner-approved directions: 26 completed text-stage and 22 newly approved incomplete",
-  "basis": "07.12.2026: интерфейсы аккаунта, памяти и истории с контекстом сессии; CI №1137 ожидается, последний подтверждённый №1129.",
+  "basis": "07.12.2026: новый обязательный критерий №32, прежние 100% относились к диалогу; переоценка 98% до нового CI. Только №32 активен по распоряжению владельца; прочие направления на паузе.",
   "branch": "main",
   "date": "2026-12-07",
-  "previous": 40.583333333333336,
-  "now": 42.833333333333336,
-  "delta": 2.25,
+  "previous": 47.07692307692308,
+  "now": 47.07692307692308,
+  "delta": 0,
   "groups": [
     {
       "name": "Чаты",
@@ -49,18 +49,18 @@
     },
     {
       "name": "Мультимедиа",
-      "count": 2,
-      "previous": 66,
-      "now": 66,
+      "count": 3,
+      "previous": 76.66666666666667,
+      "now": 76.66666666666667,
       "delta": 0,
-      "previous_count": 2
+      "previous_count": 3
     },
     {
       "name": "Аккаунты и данные",
       "count": 3,
-      "previous": 55,
+      "previous": 64,
       "now": 64,
-      "delta": 9,
+      "delta": 0,
       "previous_count": 3
     }
   ],
@@ -126,6 +126,21 @@
       "status": "in_progress"
     },
     {
+      "id": 32,
+      "name": "Голосовой ввод через Whisper",
+      "group": "Мультимедиа",
+      "previous": 98,
+      "now": 98,
+      "delta": 0,
+      "summary": "Новый критерий владельца: прямая запись и автоматическая расшифровка при остановке/лимите внутри composer без меню. Реализовано; актуальный браузерный CI не подтверждён, публичный сайт не обновлён.",
+      "status": "in_progress",
+      "prior_completion_evidence": {
+        "commit": "f0023152dbe7e9259acee74a818e58f180049292",
+        "run_id": 47707029110,
+        "scope": "microphone permissions, recording, cancellation, Whisper transcription, explicit draft insertion and cleanup"
+      }
+    },
+    {
       "id": 34,
       "name": "Живой голосовой разговор",
       "group": "Мультимедиа",
@@ -139,9 +154,9 @@
       "id": 39,
       "name": "Память ИИ",
       "group": "Аккаунты и данные",
-      "previous": 40,
+      "previous": 52,
       "now": 52,
-      "delta": 12,
+      "delta": 0,
       "summary": "Интерфейс добровольной памяти: вход, получение записей, явное включение, добавление, изменение, удаление, очистка и защита контекстом сессии. Реальная база, маршруты и использование памяти в модели не подключены.",
       "status": "in_progress"
     },
@@ -159,9 +174,9 @@
       "id": 51,
       "name": "Авторизация через Google",
       "group": "Аккаунты и данные",
-      "previous": 85,
+      "previous": 90,
       "now": 90,
-      "delta": 5,
+      "delta": 0,
       "summary": "Клиентская проверка статуса сессии, переход только на фиксированный Google OAuth URL, подтверждённый выход и связанный контекст сессии. Реальные OAuth-настройки и маршруты не подключены.",
       "status": "in_progress"
     },
@@ -169,9 +184,9 @@
       "id": 52,
       "name": "Постоянное хранение переписок",
       "group": "Аккаунты и данные",
-      "previous": 40,
+      "previous": 50,
       "now": 50,
-      "delta": 10,
+      "delta": 0,
       "summary": "Интерфейс проверки облачной истории, просмотра названий, явного сохранения текстового снимка и удаления; ревизия, контекст сессии, исключение временных чатов и черновиков. Восстановление в чат, реальная база и маршруты не подключены.",
       "status": "in_progress"
     },
@@ -221,11 +236,10 @@
     50,
     28,
     29,
-    32,
     36
   ],
-  "completed_count": 36,
-  "incomplete_count": 12,
+  "completed_count": 35,
+  "incomplete_count": 13,
   "completed_items": [
     {
       "id": 1,
@@ -739,21 +753,6 @@
       }
     },
     {
-      "id": 32,
-      "name": "Голосовой ввод через Whisper",
-      "group": "Мультимедиа",
-      "previous": 100,
-      "now": 100,
-      "delta": 0,
-      "summary": "Явная вставка расшифровки в исходную позицию курсора без удаления текста, сохранены добавление в конец и защита черновика; 98% до успешного актуального CI. Согласованный программный объём подтверждён CI №1129. Доступность реальных провайдеров отдельно; последующие изменения ожидают собственного CI.",
-      "status": "completed",
-      "completion_evidence": {
-        "commit": "f0023152dbe7e9259acee74a818e58f180049292",
-        "run_id": 47707029110,
-        "scope": "microphone permissions, recording, cancellation, Whisper transcription, explicit draft insertion and cleanup"
-      }
-    },
-    {
       "id": 36,
       "name": "Анализ видео",
       "group": "Мультимедиа",
@@ -769,10 +768,10 @@
       }
     }
   ],
-  "overall_previous": 85.14583333333333,
-  "overall_now": 85.70833333333333,
-  "overall_delta": 0.5625,
-  "previous_incomplete_count": 12,
+  "overall_previous": 85.66666666666667,
+  "overall_now": 85.66666666666667,
+  "overall_delta": 0,
+  "previous_incomplete_count": 13,
   "previous_scope_overall": 74.4375,
   "total_count": 48,
   "added_ids": []

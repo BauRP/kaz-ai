@@ -5758,6 +5758,11 @@
   dictionary["Результат"]={"en":"Result","kk":"Нәтиже"};
   dictionary["Описание изображения"]={"en":"Image description","kk":"Сурет сипаттамасы"};
   dictionary["Вопрос по изображению"]={"en":"Question about image","kk":"Сурет туралы сұрақ"};
+  dictionary["Распознавание речи..."]={"en":"Transcribing speech...","kk":"Сөйлеуді мәтінге айналдыру..."};
+  dictionary["Лимит распознавания исчерпан. Попробуйте позже."]={"en":"Transcription limit reached. Try again later.","kk":"Сөйлеуді тану лимиті таусылды. Кейінірек қайталаңыз."};
+  dictionary["Не удалось распознать речь."]={"en":"Could not transcribe speech.","kk":"Сөйлеуді тану мүмкін болмады."};
+  dictionary["Черновик изменился. Запись не вставлена."]={"en":"Draft changed. Recording was not inserted.","kk":"Нобай өзгерді. Жазба енгізілмеді."};
+  dictionary["Микрофон недоступен."]={"en":"Microphone unavailable.","kk":"Микрофон қолжетімсіз."};
   dictionary["Начать запись"]={"en":"Start recording","kk":"Жазуды бастау"};
   dictionary["Остановить запись"]={"en":"Stop recording","kk":"Жазуды тоқтату"};
   dictionary["Распознать"]={"en":"Transcribe","kk":"Мәтінге айналдыру"};
@@ -5941,8 +5946,7 @@
     }
     // These authored tooltips are static, unlike user chat/project names and
     // request-specific titles which are updated by their own modules.
-    for(const [selector,original] of [['[data-action="toggle-theme"]',"Переключить тему"],
-      ['.mic-button',"Голосовой ввод — позже"]]){
+    for(const [selector,original] of [['[data-action="toggle-theme"]',"Переключить тему"]]){
       const control=document.querySelector(selector);
       if(control){const title=translateFor(language,original);if(control.title!==title)control.title=title}
     }

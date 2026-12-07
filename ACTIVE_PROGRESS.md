@@ -1,16 +1,16 @@
 # Kaz AI: готовность 48 согласованных направлений
 
-**36 направлений завершено на 100%, 12 незавершённых.** Основной Cloudflare Worker опубликован ранее; новая версия не опубликована. Ручное тестирование на чужих устройствах не является программным блокером. CI №1129 полностью успешен; последующие CI ожидают подтверждения.
+**35 направлений завершено на 100%, 13 незавершённых.** Работать только над №32; все остальные на паузе. Прежние 100% №32 относились к старому модальному сценарию; новый критерий переоценён на 98% до CI. Основной Cloudflare Worker опубликован ранее; новая версия не опубликована. Ручное тестирование на чужих устройствах не является программным блокером. CI №1129 полностью успешен; последующие CI ожидают подтверждения.
 
 ## Общая готовность 48 направлений
 
-**85,15% → 85,71%**, прирост 🟩 +0,56 п.п.. Инженерная оценка согласованного объёма.
+**85,67% → 85,67%**, прирост 0,00 п.п. Инженерная оценка согласованного объёма.
 
-## Активная очередь: 12 незавершённых направлений
+## Активная очередь: 13 незавершённых направлений
 
-**40,58% → 42,83%**, изменение 🟩 +2,25 п.п..
+**47,08% → 47,08%**, изменение 0,00 п.п.
 
-## Все 48 направлений: 12 в работе и 36 завершено
+## Все 48 направлений: 13 незавершённых и 35 завершено
 
 | № | Направление | Было | Сейчас | Прирост |
 |---:|---|---:|---:|---:|
@@ -34,7 +34,7 @@
 | 28 | ![Прикрепление и анализ фотографий через Gemma 4](progress/completed-28-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 29 | ![Генерация изображений через FLUX](progress/completed-29-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 31 | ![Скачивание созданных изображений](progress/completed-31-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
-| 32 | ![Голосовой ввод через Whisper](progress/completed-32-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 32 | Голосовой ввод через Whisper | 98,00% | 98,00% | 0,00 п.п. |
 | 33 | ![Озвучивание ответов](progress/completed-33-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 35 | ![Запись, загрузка и расшифровка аудио через Whisper](progress/completed-35-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 36 | ![Анализ видео](progress/completed-36-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
@@ -51,10 +51,10 @@
 | 49 | ![Интеграция GPT-OSS 120B](progress/completed-49-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 50 | ![Полная проверка репозитория, ошибки и стабилизация](progress/completed-50-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 34 | Живой голосовой разговор | 97,00% | 97,00% | 0,00 п.п. |
-| 51 | Авторизация через Google | 85,00% | 90,00% | 🟩 +5,00 п.п. |
+| 51 | Авторизация через Google | 90,00% | 90,00% | 0,00 п.п. |
 | 20 | Ручной выбор модели ИИ | 40,00% | 40,00% | 0,00 п.п. |
-| 39 | Память ИИ | 40,00% | 52,00% | 🟩 +12,00 п.п. |
-| 52 | Постоянное хранение переписок | 40,00% | 50,00% | 🟩 +10,00 п.п. |
+| 39 | Память ИИ | 52,00% | 52,00% | 0,00 п.п. |
+| 52 | Постоянное хранение переписок | 50,00% | 50,00% | 0,00 п.п. |
 | 18 | Источники информации | 42,00% | 42,00% | 0,00 п.п. |
 | 19 | Глубокое исследование | 43,00% | 43,00% | 0,00 п.п. |
 | 21 | Автоматический выбор модели ИИ | 30,00% | 30,00% | 0,00 п.п. |
@@ -72,8 +72,8 @@
 | Настройки | 0 → 0 | 0,00% | 0,00% | 0,00 п.п. |
 | Экран | 0 → 0 | 0,00% | 0,00% | 0,00 п.п. |
 | Стабилизация | 0 → 0 | 0,00% | 0,00% | 0,00 п.п. |
-| Мультимедиа | 2 → 2 | 66,00% | 66,00% | 0,00 п.п. |
-| Аккаунты и данные | 3 → 3 | 55,00% | 64,00% | 🟩 +9,00 п.п. |
+| Мультимедиа | 3 → 3 | 76,67% | 76,67% | 0,00 п.п. |
+| Аккаунты и данные | 3 → 3 | 64,00% | 64,00% | 0,00 п.п. |
 
 ## Завершено (отдельно от рабочих направлений)
 
@@ -99,7 +99,6 @@
 | 28 | ![Прикрепление и анализ фотографий через Gemma 4](progress/completed-28-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
 | 29 | ![Генерация изображений через FLUX](progress/completed-29-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
 | 31 | ![Скачивание созданных изображений](progress/completed-31-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
-| 32 | ![Голосовой ввод через Whisper](progress/completed-32-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
 | 33 | ![Озвучивание ответов](progress/completed-33-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
 | 35 | ![Запись, загрузка и расшифровка аудио через Whisper](progress/completed-35-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
 | 36 | ![Анализ видео](progress/completed-36-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
@@ -115,6 +114,10 @@
 | 48 | ![Расширение экрана](progress/completed-48-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
 | 49 | ![Интеграция GPT-OSS 120B](progress/completed-49-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
 | 50 | ![Полная проверка репозитория, ошибки и стабилизация](progress/completed-50-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+
+## 7 декабря 2026: срочное исправление голосового ввода
+
+**07.12.2026 — только №32: прямой голосовой ввод без меню.** База `60b8666c2b5cbc5376ac05f6aac463fb4bb12349`. CI №1138 в очереди при начале, последний подтверждённый №1129. По скриншоту владельца кнопка mic открывала общий медиа-диалог вместо записи. Теперь mic и карточка №32 запускают MediaRecorder непосредственно в composer, второй клик (галочка) или 59-секундный лимит запускает Whisper автоматически, результат вставляется у исходного курсора без автоотправки и без потери набранного текста; статус/таймер/X внутри поля, отказ в разрешении, пустая запись, квота, ошибки, отмена и смена чата безопасно разблокируют ввод. Разрешение браузера не обходится. Текущий Whisper принимает готовый аудиофрагмент, а не поток промежуточного текста. №34/35 и остальные направления не изменены; все прочие на паузе. Обновлены три целевых браузерных сценария, проверка локализации, preview. Синтаксис проверен доступным JS-движком; полный новый CI не подтверждён. №32 переоткрыт по изменённому критерию: прежние 100% старого объёма сохранены в архивном evidence, новая оценка 98% до CI. Общая готовность 85,67% (пересчёт объёма, не потеря других функций), 35 завершено, 13 незавершённых. Сайт не опубликован: существующий deploy workflow требует 0 незавершённых и актуальный успешный CI. Не обходить ограничение и не возобновлять остальные задачи до распоряжения владельца. Следующее: подтвердить целевой/общий CI, устранить реальные ошибки №32 и согласовать отдельный безопасный выпуск исправления при необходимости.
 
 ## 7 декабря 2026: интерфейсы аккаунта, памяти и истории
 

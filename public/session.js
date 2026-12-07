@@ -4449,6 +4449,113 @@
     if(photoMode&&initial?.file instanceof File)selectVisualFile(initial.file,kind==="photo"&&initial.resizeSaved===true);
   }
 
+  // Local preparation and a future same-origin research transport.
+  // A positive capability response is required before any question leaves
+  // the tab. The current Worker has no research route, so it remains disabled.
+  function openResearchTool(mode){
+    if(mediaCleanup){const clean=mediaCleanup;mediaCleanup=null;clean()}
+    const title=mode==="research"?"Глубокое исследование":mode==="sources"?"Источники информации":"Поиск в интернете";
+    const wireMode=mode==="research"?"research":"search";
+    featureModal(title,"Подготовьте вопрос и до трёх поисковых запросов. Отправка только после подтверждения и доступности сервиса.");
+    const modal=$("#modalOverlay .feature-modal"),eyebrow=modal.querySelector(".eyebrow");eyebrow.textContent="Kaz AI";
+    const panel=make("div","media-tool");panel.id="researchTool";
+    const field=(id,label,max)=>{
+      const el=make("textarea","media-field");el.id=id;el.rows=2;el.maxLength=max;el.dir="auto";el.placeholder=label;el.setAttribute("aria-label",label);return el;
+    };
+    const question=field("researchQuestion","Вопрос для исследования",2000);
+    const queryFields=Array.from({length:3},(_,i)=>field("researchQuery"+(i+1),"Поисковый запрос "+(i+1),500));
+    const control=(id,label)=>{const el=make("button","session-button",label);el.id=id;el.type="button";return el};
+    const prepare=control("researchPrepare","Подтвердить план поиска"),send=control("researchSend","Выполнить поиск"),cancel=control("researchCancel","Отменить");
+    const review=make("div","media-status");review.id="researchReview";review.hidden=true;
+    const status=make("p","media-status");status.id="researchStatus";status.setAttribute("role","status");
+    const results=make("div","media-tool");results.id="researchResults";
+    send.disabled=true;cancel.hidden=true;
+    panel.append(question,...queryFields,prepare,review,send,cancel,status,results);
+    modal.insertBefore(panel,modal.querySelector(".modal-ok"));
+    let alive=true,approval=null,controller=null;
+    const report=text=>{if(alive)status.textContent=uiText(text)};
+    const reset=()=>{approval=null;review.hidden=true;review.replaceChildren();send.disabled=true;report("")};
+    for(const el of [question,...queryFields])el.addEventListener("input",reset);
+    function readPlan(){
+      const q=question.value.trim();
+      if(!q||q.length>2000||q.includes("\0"))return null;
+      const queries=[],seen=new Set();
+      for(const field of queryFields){
+        const value=field.value.trim();if(!value)continue;
+        if(value.length>500||/[\x00-\x1f\x7f]/.test(value))return null;
+        const key=value.toLowerCase();if(!seen.has(key)){seen.add(key);queries.push(value)}
+      }
+      return queries.length?{mode:wireMode,question:q,queries,confirmed:true}:null;
+    }
+    function setBusy(busy){
+      for(const el of [question,...queryFields,prepare])el.disabled=busy;
+      send.disabled=busy||!approval;cancel.hidden=!busy;
+    }
+    // Render only validated source links and plain text, never provider HTML.
+    function renderResult(data){
+      if(!data||!["complete","partial","empty","unavailable"].includes(data.status)||!Array.isArray(data.sources)||data.sources.length>12)throw Error("Invalid research result");
+      if(wireMode==="research"&&!Array.isArray(data.claims))throw Error("Invalid research result");
+      const sources=new Map(),fragment=document.createDocumentFragment();
+      for(const item of data.sources){
+        if(!item||typeof item.id!=="string"||!/^S(?:[1-9]|1[0-2])$/.test(item.id)||sources.has(item.id)||typeof item.title!=="string"||!item.title.trim()||item.title.length>300||typeof item.snippet!=="string"||item.snippet.length>2000||typeof item.url!=="string"||item.url.length>2048)throw Error("Invalid source");
+        let url;try{url=new URL(item.url)}catch{throw Error("Invalid source")}
+        if(!["https:","http:"].includes(url.protocol)||url.username||url.password)throw Error("Invalid source");
+        sources.set(item.id,{...item,url:url.href});
+      }
+      const claims=data.claims??[];
+      if(!Array.isArray(claims)||claims.length>30)throw Error("Invalid research claims");
+      if((data.status==="empty"||data.status==="unavailable")&&(sources.size||claims.length))throw Error("Invalid research status");
+      for(const claim of claims){
+        if(!claim||typeof claim.text!=="string"||!claim.text.trim()||claim.text.length>2000||!["finding","agreement","disagreement","uncertainty"].includes(claim.kind)||!Array.isArray(claim.sourceIds)||!claim.sourceIds.length||claim.sourceIds.length>12||claim.sourceIds.some(id=>!sources.has(id)))throw Error("Invalid research claim");
+        const unique=[...new Set(claim.sourceIds)];
+        if(["agreement","disagreement"].includes(claim.kind)&&unique.length<2)throw Error("Invalid comparison");
+        const row=make("div","media-status");
+        row.append(make("p","",claim.text),make("span","",unique.map(id=>"["+id+"]").join(" ")));fragment.append(row);
+      }
+      for(const [id,source] of sources){
+        const row=make("div","media-status"),link=make("a","", "["+id+"] "+source.title);
+        link.href=source.url;link.target="_blank";link.rel="noopener noreferrer";link.referrerPolicy="no-referrer";
+        row.append(link,make("p","",source.snippet));fragment.append(row);
+      }
+      results.replaceChildren(fragment);
+      report(data.status==="complete"?"Поиск завершён.":data.status==="partial"?"Получен частичный результат.":data.status==="empty"?"Источники не найдены.":"Поиск пока недоступен.");
+    }
+    prepare.addEventListener("click",()=>{
+      if(!alive||controller)return;
+      approval=readPlan();
+      if(!approval){reset();report("Введите вопрос и хотя бы один поисковый запрос.");return}
+      review.replaceChildren(make("p","",approval.question),...approval.queries.map(q=>make("p","",q)));
+      review.hidden=false;send.disabled=false;
+      report("План подтверждён. Данные пока не отправлены.");
+    });
+    cancel.addEventListener("click",()=>controller?.abort());
+    send.addEventListener("click",async()=>{
+      if(!alive||controller||!approval)return;
+      const plan=readPlan();if(!plan||JSON.stringify(plan)!==JSON.stringify(approval)){reset();return}
+      if(!allowRemote()){report("В автономном предпросмотре ИИ недоступен.");return}
+      const attempt=new AbortController();controller=attempt;setBusy(true);report("Обработка...");
+      let timer=setTimeout(()=>attempt.abort(),150000);
+      try{
+        // GET sends no user content. A missing route, HTML, or a negative
+        // capability response must never result in a POST with private text.
+        const capabilities=await mediaAwait(fetch("/api/research",{method:"GET",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{accept:"application/json"},signal:attempt.signal}),attempt.signal);
+        if(!capabilities.ok||!/^application\/json(?:\s*;|$)/i.test(capabilities.headers.get("content-type")||"")){report("Поиск пока недоступен.");return}
+        const enabled=await mediaResponse(capabilities,attempt.signal);
+        if(enabled?.enabled!==true||!Array.isArray(enabled.modes)||!enabled.modes.includes(wireMode)){report("Поиск пока недоступен.");return}
+        if(!alive||attempt.signal.aborted||controller!==attempt)return;
+        const response=await mediaAwait(fetch("/api/research",{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{"content-type":"application/json",accept:"application/json"},body:JSON.stringify(plan),signal:attempt.signal}),attempt.signal);
+        if(!/^application\/json(?:\s*;|$)/i.test(response.headers.get("content-type")||""))throw Error("Invalid response");
+        const data=await mediaResponse(response,attempt.signal);
+        if(!alive||attempt.signal.aborted||controller!==attempt)return;
+        if(!response.ok&&!(response.status===502&&data?.code==="SYNTHESIS_UNAVAILABLE"&&data.status==="partial")&&!(response.status===503&&data?.status==="unavailable"))throw Error("Research unavailable");
+        renderResult(data);
+      }catch{if(alive)report(attempt.signal.aborted?"Запрос отменён.":"Поиск пока недоступен.")}
+      finally{clearTimeout(timer);if(controller===attempt){controller=null;if(alive)setBusy(false)}}
+    });
+    mediaCleanup=()=>{alive=false;controller?.abort();approval=null;question.value="";for(const el of queryFields)el.value="";results.replaceChildren();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
+    window.KazI18n?.translateRoot?.(panel);
+  }
+
   function openModelChooser(automatic){
     if(mediaCleanup){const clean=mediaCleanup;mediaCleanup=null;clean()}
     featureModal(automatic?"Автоматический выбор ИИ":"Выбор модели ИИ",automatic?
@@ -4482,6 +4589,7 @@
     window.KazI18n?.translateRoot?.(panel);
   }
   showFeature=function(key){
+    if(["tool-17","tool-18","tool-19"].includes(key)){openResearchTool(key==="tool-19"?"research":key==="tool-18"?"sources":"search");return}
     if(key==="tool-20"||key==="tool-21"){openModelChooser(key==="tool-21");return}
     const mediaKind=({file:"file",photo:"photo","image-create":"image",audio:"audio",mic:"mic","tool-27":"file","tool-28":"photo","tool-29":"image","tool-30":"edit","tool-32":"mic","tool-34":"voice","tool-35":"audio","tool-36":"video"})[key];
     if(key==="tool-31"){openImageDownloads();return}

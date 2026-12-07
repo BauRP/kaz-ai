@@ -4439,6 +4439,40 @@ test("voice conversation uses explicit Whisper and GPT-OSS turns, local speech a
 });
 
 
+
+test("research plan requires confirmation, never sends to an unavailable service and renders only validated source links",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),posts=[];let enabled=false,invalid=false;
+    await page.route("https://kaz-ai.test/**",async route=>{
+      const req=route.request();
+      if(new URL(req.url()).pathname==="/api/research"){
+        if(req.method()==="GET")return route.fulfill({json:{enabled,modes:["search","research"]}});
+        posts.push(req.postDataJSON());
+        return route.fulfill({json:{status:"complete",sources:[{id:"S1",title:"<b>Source</b>",snippet:"<img src=x onerror=alert(1)>",url:invalid?"javascript:alert(1)":"https://example.test/source"}],claims:[{kind:"finding",text:"<b>Finding</b>",sourceIds:["S1"]}]}});
+      }
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-19"]').click();
+    await page.locator("#researchQuestion").fill("Question");await page.locator("#researchQuery1").fill("topic");await page.locator("#researchQuery2").fill("TOPIC");
+    assert.equal(await page.locator("#researchSend").isDisabled(),true);
+    await page.locator("#researchPrepare").click();assert.equal(await page.locator("#researchSend").isEnabled(),true);
+    await page.locator("#researchQuery3").fill("other");assert.equal(await page.locator("#researchSend").isDisabled(),true);
+    await page.locator("#researchPrepare").click();await page.locator("#researchSend").click();
+    await page.waitForFunction(()=>document.querySelector("#researchStatus").textContent.includes("недоступен")||document.querySelector("#researchStatus").textContent.includes("unavailable"));
+    assert.equal(posts.length,0);
+    enabled=true;await page.locator("#researchSend").click();
+    await page.locator("#researchResults a").waitFor();
+    assert.deepEqual(posts[0].queries,["topic","other"]);
+    assert.equal(await page.locator("#researchResults a").getAttribute("href"),"https://example.test/source");
+    assert.equal(await page.locator("#researchResults b,#researchResults img").count(),0);
+    invalid=true;await page.locator("#researchSend").click();
+    await page.waitForFunction(()=>document.querySelector("#researchStatus").textContent.includes("недоступен")||document.querySelector("#researchStatus").textContent.includes("unavailable"));
+    assert.equal(await page.locator("#researchResults a").getAttribute("href"),"https://example.test/source");
+    await page.locator("#modalOverlay .modal-ok").click();assert.equal(await page.locator("#researchTool").count(),0);
+  });
+});
+
 test("manual model and automatic task chooser open existing tools without sending or clearing the chat draft",async()=>{
   await withDesignPreview(async page=>{
     await page.locator("#messageInput").fill("Keep this draft");

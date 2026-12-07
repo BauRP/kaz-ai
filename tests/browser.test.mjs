@@ -4350,9 +4350,13 @@ test("inline dictation avoids redundant WAV decoding and offline resampling",asy
     await page.goto("https://kaz-ai.test/");await installVoiceFixture(page);
     await page.evaluate(()=>{
       const Native=window.AudioContext;
-      window.dictationDecodeCount=0;window.dictationOfflineCount=0;
+      window.dictationDecodeCount=0;window.dictationOfflineCount=0;window.dictationContextCount=0;window.dictationCloseCount=0;
       window.AudioContext=class extends Native{
+        constructor(options){super(options);window.dictationContextCount++}
+        // The test microphone is a fixture; the actual native decoder is used.
+        createMediaStreamSource(){return {connect(){},disconnect(){}}}
         decodeAudioData(raw){window.dictationDecodeCount++;return super.decodeAudioData(raw)}
+        close(){window.dictationCloseCount++;return super.close()}
       };
       window.OfflineAudioContext=class{constructor(){window.dictationOfflineCount++;throw Error("Unexpected offline render")}};
     });
@@ -4361,13 +4365,22 @@ test("inline dictation avoids redundant WAV decoding and offline resampling",asy
       await page.evaluate(value=>{window.voiceFixture.nonCanonical=value},nonCanonical);
       await input.fill("");
       await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");
+      const created=await page.evaluate(()=>window.dictationContextCount);
+      assert.equal(created,nonCanonical?2:1);
       await mic.click();await page.waitForFunction(()=>document.querySelector("#messageInput").value==="Сәлем");
+      assert.equal(await page.evaluate(()=>window.dictationContextCount),created,"No new decoder after Stop");
+      assert.equal(await page.evaluate(()=>window.dictationCloseCount),created);
       assert.equal(await page.evaluate(()=>window.dictationDecodeCount),nonCanonical?1:0);
       assert.equal(await page.evaluate(()=>window.dictationOfflineCount),0);
       const wav=requests.at(-1);assert.equal(wav.readUInt32LE(24),16000);assert.equal(wav.readUInt16LE(22),1);
       assert.equal(wav.length,nonCanonical?1644:3244);
     }
     assert.equal(requests.length,2);
+    await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");
+    await page.locator("#dictationCancel").click();
+    assert.equal(await page.evaluate(()=>window.dictationContextCount),3);
+    assert.equal(await page.evaluate(()=>window.dictationCloseCount),3);
+    assert.equal(requests.length,2,"Cancel must never send audio");
   });
 });
 test("composer dictation cancels pending permission and late transcription without changing text",async()=>{

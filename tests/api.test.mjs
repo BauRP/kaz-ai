@@ -2753,6 +2753,19 @@ test("audio language hints support Kazakh Russian English and preserve automatic
     assert.deepEqual(calls.at(-1),["@cf/openai/whisper-large-v3-turbo",{audio:data,task:"transcribe",...(language?{language}:{})}]);
   }
   assert.equal(calls.length,4);
+  for(const dictation of [false,null,0,"true",{}]){
+    assert.equal((await worker.fetch(mediaPost({kind:"audio",data,dictation}),env)).status,400);
+  }
+  assert.equal((await worker.fetch(mediaPost({kind:"image",prompt:"test",dictation:true}),env)).status,400);
+  assert.equal((await worker.fetch(mediaPost({kind:"photo",data,prompt:"test",dictation:true}),env)).status,400);
+  assert.equal(calls.length,4);
+  for(const language of ["kk","ru","en",undefined]){
+    const response=await worker.fetch(mediaPost({kind:"audio",data,dictation:true,...(language?{language}:{})}),env);
+    assert.equal(response.status,200);
+    assert.deepEqual(await response.json(),{kind:"audio",text:samples[language]||samples.kk});
+    assert.deepEqual(calls.at(-1),["@cf/openai/whisper-large-v3-turbo",{audio:data,task:"transcribe",...(language?{language}:{}),vad_filter:true}]);
+  }
+  assert.equal(calls.length,8);
 });
 test("media rejects signature-only and oversized images before inference",async()=>{
   const {env,calls}=envWithAI();

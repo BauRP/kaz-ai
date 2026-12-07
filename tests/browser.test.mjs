@@ -4309,7 +4309,7 @@ test("inline microphone supports optional Kazakh Russian English hints and auto 
       const path=new URL(route.request().url()).pathname;
       if(path==="/api/media"){
         const body=route.request().postDataJSON();requests.push(body);
-        assert.equal(body.kind,"audio");assert.equal(Buffer.from(body.data,"base64").subarray(0,4).toString(),"RIFF");
+        assert.equal(body.kind,"audio");assert.equal(body.dictation,true);assert.equal(Buffer.from(body.data,"base64").subarray(0,4).toString(),"RIFF");
         return route.fulfill({json:{kind:"audio",text:samples[body.language]||samples.kk}});
       }
       assert.notEqual(path,"/api/chat");
@@ -4317,6 +4317,7 @@ test("inline microphone supports optional Kazakh Russian English hints and auto 
     });
     await page.goto("https://kaz-ai.test/");await installVoiceFixture(page);
     const mic=page.locator(".mic-button"),input=page.locator("#messageInput"),language=page.locator("#dictationLanguage");
+    await page.evaluate(()=>{const get=navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia=constraints=>{window.dictationConstraints=constraints;return get(constraints)}});
     for(const [choice,locale] of [["kk","en"],["ru","kk"],["en","ru"],["auto","en"]]){
       await page.evaluate(l=>window.KazI18n.set(l),locale);
       await input.fill("Start");await input.evaluate(el=>el.setSelectionRange(5,5));
@@ -4324,6 +4325,7 @@ test("inline microphone supports optional Kazakh Russian English hints and auto 
       await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");
       assert.equal(await page.locator("#modalOverlay").isVisible(),false);
       assert.equal(await language.inputValue(),"auto");
+      assert.deepEqual(await page.evaluate(()=>window.dictationConstraints),{audio:{echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true}}});
       assert.equal(await language.getAttribute("aria-label"),await page.evaluate(()=>window.KazI18n.translate("Язык распознавания")));
       await language.selectOption(choice);await mic.click();
       await page.waitForFunction(expected=>document.querySelector("#messageInput").value===expected,"Start "+(samples[choice]||samples.kk));

@@ -4035,7 +4035,7 @@
     try{
       const audio=await mediaAudio(blob,signal);
       if(!ownsDictation(job))return;
-      const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"content-type":"application/json",accept:"application/json"},credentials:"same-origin",cache:"no-store",redirect:"error",body:JSON.stringify({kind:"audio",data:audio,...(job.language?{language:job.language}:{})}),signal}),signal);
+      const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"content-type":"application/json",accept:"application/json"},credentials:"same-origin",cache:"no-store",redirect:"error",body:JSON.stringify({kind:"audio",data:audio,dictation:true,...(job.language?{language:job.language}:{})}),signal}),signal);
       const result=await mediaResponse(response,signal);
       if(!ownsDictation(job))return;
       if(!response.ok){finishComposerDictation(job,response.status===429?"Лимит распознавания исчерпан. Попробуйте позже.":"Не удалось распознать речь.",true);return}
@@ -4078,7 +4078,8 @@
     dictationJob=job;input.readOnly=true;closePopovers();reportComposerDictation("Ожидается разрешение на использование микрофона.");resizeInput();
     job.permissionTimer=setTimeout(()=>finishComposerDictation(job,"Истекло время ожидания разрешения микрофона.",true),30000);
     try{
-      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      // Prefer clean microphone input without requiring support for optional constraints.
+      const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true}}});
       if(!ownsDictation(job)){for(const track of stream.getTracks())try{track.stop()}catch{};return}
       clearTimeout(job.permissionTimer);job.permissionTimer=null;
       job.stream=stream;job.tracks=stream.getTracks();
@@ -4638,7 +4639,7 @@
   // A positive capability response is required before any question leaves
   // the tab. The current Worker has no research route, so it remains disabled.
   // Private account UI is intentionally dormant until the approved same-origin
-  // endpoints exist. No localStorage, background synchronization or auto-login.
+  // endpoints exist. No persistent browser storage, background synchronization or auto-login.
   function accountSnapshotForSave(){
     const snapshot={version:1,projects:projects.map(({id,name})=>({id,name})),chats:[]};
     for(const chat of threads){

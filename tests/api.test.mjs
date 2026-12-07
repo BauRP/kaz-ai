@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import worker,{handlePreparedResearch,handlePreparedImageEdit,handlePreparedAccountData,handlePreparedAccountAuth,synthesizeRetrievedResearch,selectTaskModel,createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence,createAccountSession,readAccountSession,revokeAccountSession,readAccountHistory,writeAccountHistory,deleteAccountHistory,changeAccountMemory,readAccountMemory,accountMemoryForChat} from '../src/index.js';
+import worker,{createPreparedAccountStores,handlePreparedResearch,handlePreparedImageEdit,handlePreparedAccountData,handlePreparedAccountAuth,synthesizeRetrievedResearch,selectTaskModel,createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence,createAccountSession,readAccountSession,revokeAccountSession,readAccountHistory,writeAccountHistory,deleteAccountHistory,changeAccountMemory,readAccountMemory,accountMemoryForChat} from '../src/index.js';
 import {readFileSync} from 'node:fs';
 
 test('Google authorization preparation uses independent secure state, nonce and S256 PKCE without exposing verifier',async()=>{
@@ -251,6 +251,46 @@ test('prepared image edit requires explicit approval, validates input and result
   const ok=await call();assert.equal(ok.status,200);assert.deepEqual(await ok.json(),{data:output,mime:"image/png"});
   assert.equal((await call(body,config,{...adapters,edit:async()=>({data:input,mime:"image/png"})})).status,502);
   assert.equal((await call(body,config,{...adapters,edit:async()=>({data:output,mime:"image/jpeg"})})).status,502);
+});
+
+
+test('transactional account adapter consumes OAuth once, isolates accounts and serializes revisions with revocation',async()=>{
+  const base=1800000000;let now=base,tail=Promise.resolve();let rows=new Map();
+  // Test-only serializable transaction with rollback; production must provide
+  // an approved durable backend, not this in-memory implementation.
+  const backend={transaction(operation){
+    const task=tail.then(async()=>{
+      const copy=structuredClone(rows);
+      const result=await operation({get:async k=>structuredClone(copy.get(k)),put:async(k,v)=>{copy.set(k,structuredClone(v))},delete:async k=>copy.delete(k)});
+      rows=copy;return result;
+    });
+    tail=task.catch(()=>{});return task;
+  }};
+  const stores=createPreparedAccountStores(backend,()=>now);
+  const state="a".repeat(43),bindingHash="b".repeat(43);
+  assert.equal(await stores.attempts.putIfAbsent(state,{state,bindingHash,expiresAt:base+600},600),true);
+  assert.equal(await stores.attempts.takeIfBindingMatches(state,"c".repeat(43)),null);
+  const taken=await Promise.all([stores.attempts.takeIfBindingMatches(state,bindingHash),stores.attempts.takeIfBindingMatches(state,bindingHash)]);
+  assert.equal(taken.filter(Boolean).length,1);
+  const identity=subject=>({issuer:"https://accounts.google.com",subject});
+  const a=(await createAccountSession(identity("alice"),stores.sessions,600,now)).token;
+  const b=(await createAccountSession(identity("bob"),stores.sessions,600,now)).token;
+  const snap={version:1,projects:[],chats:[{id:"c",title:"A",pinned:false,projectId:null,temporary:false,messages:[{id:"m",role:"user",content:"private"}]}]};
+  const save=()=>stores.withActiveSession(a,now,tx=>writeAccountHistory(a,tx.sessions,tx.data,0,snap,now));
+  const writes=await Promise.allSettled([save(),save()]);
+  assert.equal(writes.filter(x=>x.status==="fulfilled").length,1);
+  assert.match(writes.find(x=>x.status==="rejected").reason.message,/conflict/);
+  const bob=await readAccountSession(b,stores.sessions,now);
+  await assert.rejects(stores.withActiveSession(a,now,tx=>tx.data.get(bob.account+":history")),/scope/);
+  assert.deepEqual((await stores.withActiveSession(b,now,tx=>readAccountHistory(b,tx.sessions,tx.data,now))).data.chats,[]);
+  let escaped;await stores.withActiveSession(a,now,tx=>{escaped=tx.data;return true});
+  const alice=await readAccountSession(a,stores.sessions,now);
+  await assert.rejects(escaped.get(alice.account+":history"),/scope/);
+  await assert.rejects(stores.withActiveSession(a,now,async tx=>{await writeAccountHistory(a,tx.sessions,tx.data,1,snap,now);throw Error("rollback")}),/rollback/);
+  assert.equal((await stores.withActiveSession(a,now,tx=>readAccountHistory(a,tx.sessions,tx.data,now))).revision,1);
+  await revokeAccountSession(a,stores.sessions);
+  assert.equal(await stores.withActiveSession(a,now,()=>{throw Error("revoked callback")}),null);
+  now=base+600;assert.equal(await readAccountSession(b,stores.sessions,now),null);
 });
 
 const TOKEN='safe-example-token-only-for-automated-tests-1234';

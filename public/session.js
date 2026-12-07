@@ -15,6 +15,8 @@
     return el;
   };
   const threads=[];
+  // Explicit text model selection is a tab-only preference, never a provider override.
+  let selectedTextModel;
   const editorDrafts=new WeakMap();
   let welcomeEditor=null,editorOpen=null;
   const mediaResults=new WeakMap(); // Only explicitly saved results, scoped to one in-memory chat.
@@ -1645,7 +1647,7 @@
       const response=await fetch("/api/chat",{
         method:"POST",headers:{"content-type":"application/json","accept":"text/event-stream"},
         credentials:"same-origin",signal:controller.signal,
-        body:JSON.stringify({messages:history,effort,instructions})
+        body:JSON.stringify({messages:history,effort,instructions,...(selectedTextModel?{model:selectedTextModel}:{})})
       });
       // An aborted transport may still resolve its fetch. Do not attach
       // even a temporary response to a different conversation.
@@ -4275,6 +4277,10 @@
           body={kind:"photo",prompt:question,data:photoData.data};
         }
         if(!alive||attempt.signal.aborted)return;
+        // A chooser selection is carried to the actual confirmed request,
+        // rather than merely opening an existing dialog.
+        const chosenMediaModel=({photo:"gemma-4",image:"flux-1-schnell",audio:"whisper-large-v3-turbo"})[body.kind];
+        if(chosenMediaModel&&(initial?.model==="auto"||initial?.model===chosenMediaModel))body.model=initial.model;
         const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:attempt.signal,cache:"no-store"}),attempt.signal);
         const result=await mediaResponse(response,attempt.signal);
         if(!alive||attempt.signal.aborted)return;
@@ -4464,7 +4470,9 @@
       button.addEventListener("click",()=>{
         if(!alive||!button.isConnected)return;
         closeModal();
-        if(kind){openMediaTool(kind);return}
+        const model=automatic?"auto":({chat:"gpt-oss-120b",photo:"gemma-4",image:"flux-1-schnell",audio:"whisper-large-v3-turbo"})[task];
+        if(kind){openMediaTool(kind,{model});return}
+        selectedTextModel=model;
         showScreen(selected()?"chat":"welcome");$("#messageInput").focus();
       });
       panel.append(button);

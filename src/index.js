@@ -205,6 +205,95 @@ export async function revokeAccountSession(token,store){
   if(typeof token!=="string"||!accountTokenPattern.test(token)||typeof store?.delete!=="function")return false;
   await store.delete("session:v1:"+await accountHash(token));return true;
 }
+// Bridge the prepared account contracts to a single approved transactional
+// database. The supplied backend must serialize transactions (including
+// revocation), commit or roll back atomically, and enforce retention/expiry
+// in production. No database or public route is selected here.
+export function createPreparedAccountStores(backend,clock=()=>Math.floor(Date.now()/1000)){
+  if(typeof backend?.transaction!=="function"||typeof clock!=="function")throw Error("Account transaction unavailable");
+  const run=operation=>backend.transaction(async tx=>{
+    if(!tx||!["get","put","delete"].every(k=>typeof tx[k]==="function"))throw Error("Account transaction unavailable");
+    return operation(tx);
+  });
+  const tokenKey=key=>typeof key==="string"&&/^session:v1:[A-Za-z0-9_-]{43}$/.test(key);
+  const dataKey=key=>typeof key==="string"&&/^account:v1:[A-Za-z0-9_-]{43}:(history|memory)$/.test(key);
+  const now=()=>{const n=clock();if(!Number.isSafeInteger(n))throw Error("Invalid account clock");return n};
+  const expiry=(row,at)=>Number.isSafeInteger(row?.expiresAt)&&row.expiresAt>at;
+  const requireKey=(valid,key)=>{if(!valid(key))throw Error("Invalid account store key")};
+  const sessionRead=async(tx,key,at)=>{
+    requireKey(tokenKey,key);
+    const row=await tx.get(key);
+    if(row==null)return null;
+    if(!expiry(row,at)){await tx.delete(key);return null}
+    return row;
+  };
+  const insert=async(tx,key,value,ttl)=>{
+    const at=now();
+    if(!Number.isSafeInteger(ttl)||ttl<1||!expiry(value,at)||value.expiresAt>at+ttl)throw Error("Invalid account expiry");
+    const previous=await tx.get(key);
+    if(previous!=null&&expiry(previous,at))return false;
+    await tx.put(key,value,{expiresAt:value.expiresAt});
+    return true;
+  };
+  const attempts=Object.freeze({
+    putIfAbsent:(state,value,ttl)=>run(tx=>{
+      requireKey(key=>accountTokenPattern.test(key)&&typeof key==="string",state);
+      if(ttl!==600||value?.state!==state||typeof value.bindingHash!=="string"||!accountTokenPattern.test(value.bindingHash))throw Error("Invalid login attempt");
+      return insert(tx,"oauth:v1:"+state,value,ttl);
+    }),
+    takeIfBindingMatches:(state,bindingHash)=>run(async tx=>{
+      if(typeof state!=="string"||typeof bindingHash!=="string"||!accountTokenPattern.test(state)||!accountTokenPattern.test(bindingHash))return null;
+      const key="oauth:v1:"+state,row=await tx.get(key);
+      if(row==null)return null;
+      if(!expiry(row,now())){await tx.delete(key);return null}
+      if(!matchesGoogleAuthorizationState(bindingHash,row.bindingHash)||row.state!==state)return null;
+      await tx.delete(key);return row;
+    })
+  });
+  const sessions=Object.freeze({
+    get:key=>run(tx=>sessionRead(tx,key,now())),
+    putIfAbsent:(key,value,ttl)=>run(tx=>{
+      requireKey(tokenKey,key);
+      if(ttl>86400||typeof value?.account!=="string"||!/^account:v1:[A-Za-z0-9_-]{43}$/.test(value.account))throw Error("Invalid session record");
+      return insert(tx,key,value,ttl);
+    }),
+    delete:key=>run(tx=>{requireKey(tokenKey,key);return tx.delete(key)})
+  });
+  // No unscoped data access: the only supported operation is inside the
+  // verified session's transaction. The marker satisfies the HTTP contract.
+  const data=Object.freeze({});
+  const withActiveSession=async(token,at,operation)=>{
+    if(typeof operation!=="function"||typeof token!=="string"||!accountTokenPattern.test(token)||!Number.isSafeInteger(at))return null;
+    const key="session:v1:"+await accountHash(token);
+    return run(async tx=>{
+      const time=Math.max(at,now());
+      const session=await sessionRead(tx,key,time);
+      if(!session||typeof session.account!=="string"||!/^account:v1:[A-Za-z0-9_-]{43}$/.test(session.account)||session.expiresAt>time+86400)return null;
+      let open=true;
+      const check=k=>{if(!open||!dataKey(k)||!k.startsWith(session.account+":"))throw Error("Account transaction scope")};
+      const scopedSessions=Object.freeze({get:async k=>{
+        if(!open||k!==key)throw Error("Account transaction scope");
+        return sessionRead(tx,k,Math.max(time,now()));
+      }});
+      const scopedData=Object.freeze({
+        get:async k=>{check(k);return tx.get(k)},
+        compareAndSet:async(k,revision,value)=>{
+          check(k);
+          if(!Number.isSafeInteger(revision)||revision<0||revision>=Number.MAX_SAFE_INTEGER||value?.revision!==revision+1)throw Error("Invalid account revision");
+          if(!expiry(session,Math.max(time,now())))throw Error("Account session required");
+          const previous=await tx.get(k);
+          if(previous!=null&&(!Number.isSafeInteger(previous.revision)||previous.revision<1))throw Error("Invalid account revision");
+          if((previous?.revision??0)!==revision)return false;
+          await tx.put(k,value);return true;
+        }
+      });
+      try{return await operation({sessions:scopedSessions,data:scopedData})}
+      finally{open=false}
+    });
+  };
+  return Object.freeze({attempts,sessions,data,withActiveSession});
+}
+
 // Prepared HTTP authentication entry points. Not registered in the live
 // Worker until the configuration and durable storage have been approved.
 const accountCookieNames=Object.freeze({binding:"__Host-kaz-login",session:"__Host-kaz-session"});

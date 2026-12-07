@@ -4455,6 +4455,32 @@ test("manual model and automatic task chooser open existing tools without sendin
     assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
   });
 });
+
+test("chosen image model is sent only on confirmed requests and automatic mode uses auto",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),png=readFileSync(resolve("public/favicon.png")),requests=[];
+    await page.route("https://kaz-ai.test/**",async route=>{
+      if(new URL(route.request().url()).pathname==="/api/media"){
+        requests.push(route.request().postDataJSON());return route.fulfill({json:{kind:"image",mime:"image/png",image:png.toString("base64")}});
+      }
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");
+    for(const [tool,model] of [["20","flux-1-schnell"],["21","auto"]]){
+      await page.locator('[data-screen="tools"]').first().click();
+      await page.locator('[data-feature="tool-'+tool+'"]').click();
+      await page.locator('#modelChooser [data-model-task="image"]').click();
+      const count=requests.length;
+      await page.locator("#mediaTool textarea").first().fill("Blue forest");
+      assert.equal(requests.length,count);
+      await page.locator("#mediaRun").click();
+      await page.waitForFunction(()=>document.querySelector("#mediaTool img:not([hidden])")!==null);
+      assert.equal(requests.length,count+1);assert.equal(requests.at(-1).model,model);
+      await page.locator("#modalOverlay .modal-ok").click();
+    }
+  });
+});
+
 test("download tool lists existing saved images and never generates a new one",async()=>{
   await withDesignPreview(async page=>{
     const html=readFileSync(resolve("public/preview.html"),"utf8"),png=readFileSync(resolve("public/favicon.png"));let calls=0;

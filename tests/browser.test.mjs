@@ -4259,7 +4259,7 @@ async function installVoiceFixture(page){
     window.MediaRecorder=class{
       constructor(){this.state="inactive";this.mimeType="audio/wav"}
       start(){this.state="recording"}
-      stop(){if(this.state!=="recording")return;this.state="inactive";queueMicrotask(()=>{if(!fixture.empty)this.ondataavailable?.({data:new Blob([bytes],{type:"audio/wav"})});this.onstop?.()})}
+      stop(){if(this.state!=="recording")return;this.state="inactive";queueMicrotask(()=>{if(!fixture.empty){const payload=bytes.slice();if(fixture.nonCanonical){const view=new DataView(payload.buffer);view.setUint32(24,32000,true);view.setUint32(28,64000,true)}this.ondataavailable?.({data:new Blob([payload],{type:"audio/wav"})})}this.onstop?.()})}
     };
     window.SpeechSynthesisUtterance=class{constructor(text){this.text=text}};
     Object.defineProperty(window,"speechSynthesis",{configurable:true,value:{
@@ -4325,7 +4325,7 @@ test("inline microphone supports optional Kazakh Russian English hints and auto 
       await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");
       assert.equal(await page.locator("#modalOverlay").isVisible(),false);
       assert.equal(await language.inputValue(),"auto");
-      assert.deepEqual(await page.evaluate(()=>window.dictationConstraints),{audio:{echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true}}});
+      assert.deepEqual(await page.evaluate(()=>window.dictationConstraints),{audio:{channelCount:{ideal:1},echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true}}});
       assert.equal(await language.getAttribute("aria-label"),await page.evaluate(()=>window.KazI18n.translate("Язык распознавания")));
       await language.selectOption(choice);await mic.click();
       await page.waitForFunction(expected=>document.querySelector("#messageInput").value===expected,"Start "+(samples[choice]||samples.kk));
@@ -4334,6 +4334,39 @@ test("inline microphone supports optional Kazakh Russian English hints and auto 
       assert.equal(await input.evaluate(el=>el.readOnly),false);
     }
     assert.equal(requests.length,4);assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
+  });
+});
+test("inline dictation avoids redundant WAV decoding and offline resampling",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),requests=[];
+    await page.route("https://kaz-ai.test/**",async route=>{
+      if(new URL(route.request().url()).pathname==="/api/media"){
+        const body=route.request().postDataJSON();requests.push(Buffer.from(body.data,"base64"));
+        return route.fulfill({json:{kind:"audio",text:"Сәлем"}});
+      }
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");await installVoiceFixture(page);
+    await page.evaluate(()=>{
+      const Native=window.AudioContext;
+      window.dictationDecodeCount=0;window.dictationOfflineCount=0;
+      window.AudioContext=class extends Native{
+        decodeAudioData(raw){window.dictationDecodeCount++;return super.decodeAudioData(raw)}
+      };
+      window.OfflineAudioContext=class{constructor(){window.dictationOfflineCount++;throw Error("Unexpected offline render")}};
+    });
+    const mic=page.locator(".mic-button"),input=page.locator("#messageInput");
+    for(const nonCanonical of [false,true]){
+      await page.evaluate(value=>{window.voiceFixture.nonCanonical=value},nonCanonical);
+      await input.fill("");
+      await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");
+      await mic.click();await page.waitForFunction(()=>document.querySelector("#messageInput").value==="Сәлем");
+      assert.equal(await page.evaluate(()=>window.dictationDecodeCount),nonCanonical?1:0);
+      assert.equal(await page.evaluate(()=>window.dictationOfflineCount),0);
+      const wav=requests.at(-1);assert.equal(wav.readUInt32LE(24),16000);assert.equal(wav.readUInt16LE(22),1);
+      assert.equal(wav.length,nonCanonical?1644:3244);
+    }
+    assert.equal(requests.length,2);
   });
 });
 test("composer dictation cancels pending permission and late transcription without changing text",async()=>{

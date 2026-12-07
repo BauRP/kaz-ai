@@ -2763,7 +2763,7 @@ test("audio language hints support Kazakh Russian English and preserve automatic
     const response=await worker.fetch(mediaPost({kind:"audio",data,dictation:true,...(language?{language}:{})}),env);
     assert.equal(response.status,200);
     assert.deepEqual(await response.json(),{kind:"audio",text:samples[language]||samples.kk});
-    assert.deepEqual(calls.at(-1),["@cf/openai/whisper-large-v3-turbo",{audio:data,task:"transcribe",...(language?{language}:{}),vad_filter:true}]);
+    assert.deepEqual(calls.at(-1),["@cf/openai/whisper-large-v3-turbo",{audio:data,task:"transcribe",...(language?{language}:{}),vad_filter:true,beam_size:3}]);
   }
   assert.equal(calls.length,8);
 });

@@ -3121,15 +3121,29 @@
       if(signal.aborted)abort();else signal.addEventListener("abort",abort,{once:true});
     });
   }
-  async function mediaAudio(file,signal,range=null){
+  // Exact canonical WAV passthrough: no decode, resampling or re-encoding of samples.
+  // Match the Worker format and size limits; other formats use the existing decoder.
+  function canonicalDictationWav(raw){
+    const b=new Uint8Array(raw);
+    if(b.length<46||b.length>44+1920000||b.length%2)return false;
+    const v=new DataView(raw),label=(o,n)=>String.fromCharCode(...b.subarray(o,o+n));
+    return label(0,4)==="RIFF"&&v.getUint32(4,true)===b.length-8&&label(8,8)==="WAVEfmt "&&v.getUint32(16,true)===16&&v.getUint16(20,true)===1&&v.getUint16(22,true)===1&&v.getUint32(24,true)===16000&&v.getUint32(28,true)===32000&&v.getUint16(32,true)===2&&v.getUint16(34,true)===16&&label(36,4)==="data"&&v.getUint32(40,true)===b.length-44;
+  }
+  async function mediaAudio(file,signal,range=null,fastDictation=false){
     signal?.throwIfAborted();
     if(!file||!file.size||file.size>8*1024*1024)throw Error("Аудиофайл должен быть не больше 8 МБ.");
     const Audio=window.AudioContext||window.webkitAudioContext,Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
-    if(!Audio||!Offline)throw Error("Обработка аудио не поддерживается.");
-    let ctx;try{ctx=new Audio()}catch{throw Error("Обработка аудио не поддерживается.")}
+    // Read first: an already valid 16 kHz mono WAV needs no audio engine.
+    const raw=await mediaAwait(file.arrayBuffer(),signal);
+    signal?.throwIfAborted();
+    if(fastDictation&&!range&&canonicalDictationWav(raw))return mediaEncode(new Uint8Array(raw));
+    if(!Audio||(!Offline&&!fastDictation))throw Error("Обработка аудио не поддерживается.");
+    let ctx;
     try{
-      const raw=await mediaAwait(file.arrayBuffer(),signal);
-      signal?.throwIfAborted();
+      if(fastDictation){try{ctx=new Audio({sampleRate:16000})}catch{ctx=new Audio()}}
+      else ctx=new Audio();
+    }catch{throw Error("Обработка аудио не поддерживается.")}
+    try{
       let original;try{original=await mediaAwait(ctx.decodeAudioData(raw),signal)}catch{signal?.throwIfAborted();throw Error("Не удалось прочитать звуковую дорожку. Проверьте формат файла.")}
       if(!Number.isFinite(original.duration)||original.duration<=0||original.duration>(range?120:60))throw Error(range?"Не удалось прочитать звуковую дорожку. Проверьте формат файла.":"Выберите аудио длительностью до 60 секунд.");
       const start=range?.start??0,end=range?.end??original.duration;
@@ -3138,8 +3152,15 @@
       // samples outside the approved interval, and do not pad missing speech.
       const n=Math.floor((Math.min(end,original.duration)-start)*16000);if(!n)throw Error("Аудиозапись пуста.");
       let samples;
-      try{const offline=new Offline(1,n,16000),source=offline.createBufferSource();source.buffer=original;source.connect(offline.destination);source.start(0,start,n/16000);
-        samples=(await mediaAwait(offline.startRendering(),signal)).getChannelData(0);
+      try{
+        // decodeAudioData resamples to the context's rate. A mono 16 kHz
+        // result is already in Whisper's format, so avoid a second render.
+        if(fastDictation&&!range&&original.sampleRate===16000&&original.numberOfChannels===1&&original.length===n){
+          samples=original.getChannelData(0);
+        }else{
+          const offline=new Offline(1,n,16000),source=offline.createBufferSource();source.buffer=original;source.connect(offline.destination);source.start(0,start,n/16000);
+          samples=(await mediaAwait(offline.startRendering(),signal)).getChannelData(0);
+        }
         if(samples.length!==n)throw Error("Invalid rendered length");
       }catch{signal?.throwIfAborted();throw Error("Не удалось подготовить аудио для распознавания.")}
       const bytes=new Uint8Array(44+n*2),v=new DataView(bytes.buffer);
@@ -3149,7 +3170,7 @@
       v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);label(36,"data");v.setUint32(40,n*2,true);
       for(let i=0;i<n;i++){if(!Number.isFinite(samples[i]))throw Error("Не удалось подготовить аудио для распознавания.");const s=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,s<0?s*32768:s*32767,true)}
       return mediaEncode(bytes);
-    }finally{try{const closing=ctx.close();if(signal?.aborted)void closing.catch(()=>{});else await mediaAwait(closing,signal)}catch{}}
+    }finally{try{const closing=ctx.close();if(fastDictation||signal?.aborted)void closing.catch(()=>{});else await mediaAwait(closing,signal)}catch{}}
   }
   async function mediaResponse(response,signal){
     const reader=response.body?.getReader();if(!reader)throw Error("Пустой ответ.");
@@ -4033,7 +4054,7 @@
     const signal=job.controller.signal;
     job.requestTimer=setTimeout(()=>finishComposerDictation(job,"Превышено время ожидания запроса.",true),120000);
     try{
-      const audio=await mediaAudio(blob,signal);
+      const audio=await mediaAudio(blob,signal,null,true);
       if(!ownsDictation(job))return;
       const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"content-type":"application/json",accept:"application/json"},credentials:"same-origin",cache:"no-store",redirect:"error",body:JSON.stringify({kind:"audio",data:audio,dictation:true,...(job.language?{language:job.language}:{})}),signal}),signal);
       const result=await mediaResponse(response,signal);
@@ -4079,7 +4100,7 @@
     job.permissionTimer=setTimeout(()=>finishComposerDictation(job,"Истекло время ожидания разрешения микрофона.",true),30000);
     try{
       // Prefer clean microphone input without requiring support for optional constraints.
-      const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true}}});
+      const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:{ideal:1},echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true}}});
       if(!ownsDictation(job)){for(const track of stream.getTracks())try{track.stop()}catch{};return}
       clearTimeout(job.permissionTimer);job.permissionTimer=null;
       job.stream=stream;job.tracks=stream.getTracks();

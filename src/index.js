@@ -1823,7 +1823,7 @@ async function handleMedia(request,env,url){
       if(p.language!==undefined&&!["kk","ru","en"].includes(p.language))return codeError("INVALID_REQUEST","Неподдерживаемый язык распознавания.",400);
       if(p.dictation!==undefined&&p.dictation!==true)return codeError("INVALID_REQUEST","Некорректный режим диктовки.",400);
       // Voice activity filtering is opt-in for inline dictation only. Keep file/video/voice tools unchanged.
-      opts={audio:p.data,task:"transcribe",...(p.language!==undefined?{language:p.language}:{}),...(p.dictation===true?{vad_filter:true}:{})};
+      opts={audio:p.data,task:"transcribe",...(p.language!==undefined?{language:p.language}:{}),...(p.dictation===true?{vad_filter:true,beam_size:3}:{})};
     }
   }
   if(typeof env.KAZ_AI_ACCESS_KEY!=="string"||env.KAZ_AI_ACCESS_KEY.length<24||env.KAZ_AI_ACCESS_KEY.length>1000||(kind==="pdf"?typeof env.AI?.toMarkdown!=="function":typeof env.AI?.run!=="function")||typeof env.CHAT_IP_LIMITER?.limit!=="function"||typeof env.CHAT_GLOBAL_LIMITER?.limit!=="function")

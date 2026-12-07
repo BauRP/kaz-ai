@@ -3947,6 +3947,12 @@
     row.hidden=phase==="idle"&&!dictationStatus;row.dataset.phase=phase;
     cancel.hidden=phase==="idle";cancel.title=uiText("Отменить");cancel.setAttribute("aria-label",uiText("Отменить"));
     $("#dictationWave").hidden=phase!=="recording"||!dictationJob?.meter;
+    const language=$("#dictationLanguage");
+    language.hidden=phase!=="recording";language.disabled=phase!=="recording";
+    const languageLabel=uiText("Язык распознавания"),autoLabel=uiText("Автоматически");
+    if(language.title!==languageLabel)language.title=languageLabel;
+    if(language.getAttribute("aria-label")!==languageLabel)language.setAttribute("aria-label",languageLabel);
+    if(language.options[0].textContent!==autoLabel)language.options[0].textContent=autoLabel;
     clock.hidden=phase!=="recording";
     const seconds=phase==="recording"?Math.min(60,Math.floor((Date.now()-dictationJob.started)/1000)):0;
     clock.textContent=phase==="recording"?Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0")+" / 1:00":"";
@@ -4029,13 +4035,13 @@
     try{
       const audio=await mediaAudio(blob,signal);
       if(!ownsDictation(job))return;
-      const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"content-type":"application/json",accept:"application/json"},credentials:"same-origin",cache:"no-store",redirect:"error",body:JSON.stringify({kind:"audio",data:audio}),signal}),signal);
+      const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"content-type":"application/json",accept:"application/json"},credentials:"same-origin",cache:"no-store",redirect:"error",body:JSON.stringify({kind:"audio",data:audio,...(job.language?{language:job.language}:{})}),signal}),signal);
       const result=await mediaResponse(response,signal);
       if(!ownsDictation(job))return;
       if(!response.ok){finishComposerDictation(job,response.status===429?"Лимит распознавания исчерпан. Попробуйте позже.":"Не удалось распознать речь.",true);return}
       if(result?.kind!=="audio"||typeof result.text!=="string"||result.text.length>24000||result.text.includes("\0"))throw Error("Invalid transcript");
       const text=result.text.trim(),input=$("#messageInput");
-      if(!text){finishComposerDictation(job,"Речь не распознана.",true);return}
+      if(!hasVisibleName(text)){finishComposerDictation(job,"Речь не распознана.",true);return}
       if(input.value!==job.draft||composerComposing){finishComposerDictation(job,"Черновик изменился. Запись не вставлена.",true);return}
       const left=job.draft.slice(0,job.caret),right=job.draft.slice(job.caret);
       const inserted=(left&&!/\s$/u.test(left)?" ":"")+text+(right&&!/^\s/u.test(right)?" ":"");
@@ -4048,6 +4054,9 @@
   }
   function stopComposerDictation(job){
     if(!ownsDictation(job)||job.phase!=="recording")return;
+    // Language is independent of UI locale; freeze choice at stop.
+    const choice=$("#dictationLanguage").value;
+    job.language=["kk","ru","en"].includes(choice)?choice:null;
     job.phase="processing";job.approved=true;stopDictationMeter(job);reportComposerDictation("Распознавание речи...");
     try{
       if(job.recorder?.state!=="recording")throw Error("Recorder unavailable");
@@ -4065,6 +4074,7 @@
     if(!navigator.mediaDevices?.getUserMedia||typeof window.MediaRecorder!=="function"){reportComposerDictation("Микрофон недоступен.");return}
     const input=$("#messageInput");
     const job={owner:current,screen:state.screen,privacy:Boolean($("#sessionTemporary")?.checked),draft:input.value,caret:input.selectionEnd??input.value.length,wasReadOnly:input.readOnly,phase:"permission",controller:new AbortController(),stream:null,recorder:null,chunks:[],bytes:0};
+    $("#dictationLanguage").value="auto";
     dictationJob=job;input.readOnly=true;closePopovers();reportComposerDictation("Ожидается разрешение на использование микрофона.");resizeInput();
     job.permissionTimer=setTimeout(()=>finishComposerDictation(job,"Истекло время ожидания разрешения микрофона.",true),30000);
     try{

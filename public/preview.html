@@ -1145,6 +1145,10 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .dictation-wave i{height:22px;flex:1;max-width:4px;background:currentColor;border-radius:3px;transform:scaleY(.12)}
 @media(max-width:390px){.dictation-wave{max-width:90px;gap:1px;min-width:45px}}
 
+/* Optional language hint stays in the recording row, never a start menu. */
+#dictationLanguage{flex:none;max-width:100%;min-height:30px;padding:3px 6px;border:1px solid var(--line);border-radius:7px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+#dictationLanguage:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
 </style>
   
   
@@ -1361,6 +1365,7 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
           <span class="dictation-indicator" aria-hidden="true"></span>
           <span id="dictationStatus" role="status" aria-live="polite"></span>
           <span id="dictationWave" class="dictation-wave" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <select id="dictationLanguage" aria-label="Язык распознавания" title="Язык распознавания" hidden disabled><option value="auto">Автоматически</option><option value="kk" lang="kk">Қазақша</option><option value="ru" lang="ru">Русский</option><option value="en" lang="en">English</option></select>
           <span id="dictationElapsed" dir="ltr" hidden></span>
           <button type="button" id="dictationCancel" class="composer-icon" aria-label="Отменить" title="Отменить" hidden><svg class="icon"><use href="#ic-close"/></svg></button>
         </div>
@@ -6322,6 +6327,12 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     row.hidden=phase==="idle"&&!dictationStatus;row.dataset.phase=phase;
     cancel.hidden=phase==="idle";cancel.title=uiText("Отменить");cancel.setAttribute("aria-label",uiText("Отменить"));
     $("#dictationWave").hidden=phase!=="recording"||!dictationJob?.meter;
+    const language=$("#dictationLanguage");
+    language.hidden=phase!=="recording";language.disabled=phase!=="recording";
+    const languageLabel=uiText("Язык распознавания"),autoLabel=uiText("Автоматически");
+    if(language.title!==languageLabel)language.title=languageLabel;
+    if(language.getAttribute("aria-label")!==languageLabel)language.setAttribute("aria-label",languageLabel);
+    if(language.options[0].textContent!==autoLabel)language.options[0].textContent=autoLabel;
     clock.hidden=phase!=="recording";
     const seconds=phase==="recording"?Math.min(60,Math.floor((Date.now()-dictationJob.started)/1000)):0;
     clock.textContent=phase==="recording"?Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0")+" / 1:00":"";
@@ -6404,13 +6415,13 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     try{
       const audio=await mediaAudio(blob,signal);
       if(!ownsDictation(job))return;
-      const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"content-type":"application/json",accept:"application/json"},credentials:"same-origin",cache:"no-store",redirect:"error",body:JSON.stringify({kind:"audio",data:audio}),signal}),signal);
+      const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"content-type":"application/json",accept:"application/json"},credentials:"same-origin",cache:"no-store",redirect:"error",body:JSON.stringify({kind:"audio",data:audio,...(job.language?{language:job.language}:{})}),signal}),signal);
       const result=await mediaResponse(response,signal);
       if(!ownsDictation(job))return;
       if(!response.ok){finishComposerDictation(job,response.status===429?"Лимит распознавания исчерпан. Попробуйте позже.":"Не удалось распознать речь.",true);return}
       if(result?.kind!=="audio"||typeof result.text!=="string"||result.text.length>24000||result.text.includes("\0"))throw Error("Invalid transcript");
       const text=result.text.trim(),input=$("#messageInput");
-      if(!text){finishComposerDictation(job,"Речь не распознана.",true);return}
+      if(!hasVisibleName(text)){finishComposerDictation(job,"Речь не распознана.",true);return}
       if(input.value!==job.draft||composerComposing){finishComposerDictation(job,"Черновик изменился. Запись не вставлена.",true);return}
       const left=job.draft.slice(0,job.caret),right=job.draft.slice(job.caret);
       const inserted=(left&&!/\s$/u.test(left)?" ":"")+text+(right&&!/^\s/u.test(right)?" ":"");
@@ -6423,6 +6434,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   }
   function stopComposerDictation(job){
     if(!ownsDictation(job)||job.phase!=="recording")return;
+    // Language is independent of UI locale; freeze choice at stop.
+    const choice=$("#dictationLanguage").value;
+    job.language=["kk","ru","en"].includes(choice)?choice:null;
     job.phase="processing";job.approved=true;stopDictationMeter(job);reportComposerDictation("Распознавание речи...");
     try{
       if(job.recorder?.state!=="recording")throw Error("Recorder unavailable");
@@ -6440,6 +6454,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     if(!navigator.mediaDevices?.getUserMedia||typeof window.MediaRecorder!=="function"){reportComposerDictation("Микрофон недоступен.");return}
     const input=$("#messageInput");
     const job={owner:current,screen:state.screen,privacy:Boolean($("#sessionTemporary")?.checked),draft:input.value,caret:input.selectionEnd??input.value.length,wasReadOnly:input.readOnly,phase:"permission",controller:new AbortController(),stream:null,recorder:null,chunks:[],bytes:0};
+    $("#dictationLanguage").value="auto";
     dictationJob=job;input.readOnly=true;closePopovers();reportComposerDictation("Ожидается разрешение на использование микрофона.");resizeInput();
     job.permissionTimer=setTimeout(()=>finishComposerDictation(job,"Истекло время ожидания разрешения микрофона.",true),30000);
     try{
@@ -13227,6 +13242,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   dictionary["Обработка аудио не поддерживается."]={"en":"Audio processing is not supported.","kk":"Дыбысты өңдеуге қолдау көрсетілмейді.","pt":"O processamento de áudio não é suportado.","es":"No se admite el procesamiento de audio.","fr":"Le traitement audio n’est pas pris en charge.","ar":"معالجة الصوت غير مدعومة.","zh":"不支持音频处理。","ko":"오디오 처리가 지원되지 않습니다.","ja":"音声処理はサポートされていません。","de":"Audioverarbeitung wird nicht unterstützt.","it":"Elaborazione audio non supportata.","tr":"Ses işleme desteklenmiyor.","pl":"Przetwarzanie dźwięku nie jest obsługiwane.","hi":"ऑडियो प्रोसेसिंग समर्थित नहीं है।","vi":"Không hỗ trợ xử lý âm thanh.","id":"Pemrosesan audio tidak didukung."};
   dictionary["Видео до 25 МБ и 120 секунд: выберите интервал для шести кадров. Звук утверждённого интервала до 60 секунд можно отдельно распознать через Whisper, если видео до 8 МБ. Только подтверждённые кадры или звук отправляются ИИ."]={"en":"Video up to 25 MB and 120 seconds: select an interval for six frames. Audio from the approved interval up to 60 seconds can be transcribed separately by Whisper for videos up to 8 MB. Only approved frames or audio are sent to AI.","kk":"25 МБ және 120 секундқа дейінгі бейне: алты кадр үшін аралықты таңдаңыз. Бейне 8 МБ-тан аспаса, 60 секундқа дейінгі расталған аралықтың дыбысын Whisper бөлек тани алады. Тек расталған кадрлар немесе дыбыс ЖИ-ге жіберіледі.","pt":"Vídeo até 25 MB e 120 segundos: selecione um intervalo para seis quadros. O áudio do intervalo aprovado até 60 segundos pode ser transcrito pelo Whisper em vídeos até 8 MB. Só quadros ou áudio aprovados são enviados à IA.","es":"Vídeo de hasta 25 MB y 120 segundos: selecciona un intervalo para seis fotogramas. Whisper puede transcribir por separado el audio del intervalo aprobado de hasta 60 segundos en vídeos de hasta 8 MB. Solo se envían a la IA los fotogramas o el audio aprobados.","fr":"Vidéo jusqu’à 25 Mo et 120 secondes : choisissez un intervalle pour six images. Whisper peut transcrire séparément le son de l’intervalle validé (60 secondes maximum) pour les vidéos de 8 Mo maximum. Seuls les images ou le son validés sont envoyés à l’IA.","ar":"فيديو حتى 25 ميغابايت و120 ثانية: اختر نطاقًا لستة إطارات. يمكن لـ Whisper تفريغ صوت النطاق المؤكد حتى 60 ثانية لفيديو لا يتجاوز 8 ميغابايت. لا تُرسل للذكاء الاصطناعي إلا الإطارات أو الصوت المؤكد.","zh":"视频最多 25 MB、120 秒：选择六帧的时间范围。对于最多 8 MB 的视频，Whisper 可单独转录已确认范围内最多 60 秒的音频。仅将确认的帧或音频发送给 AI。","ko":"최대 25MB, 120초 영상: 여섯 프레임의 구간을 선택하세요. 8MB 이하 영상은 승인된 최대 60초 구간의 음성을 Whisper로 별도 변환할 수 있습니다. 승인한 프레임이나 음성만 AI에 전송됩니다.","ja":"最大25 MB、120秒の動画：6フレームの区間を選択します。8 MB以下の動画では承認した最大60秒の区間の音声をWhisperで個別に文字起こしできます。承認したフレームまたは音声だけがAIに送信されます。","de":"Video bis 25 MB und 120 Sekunden: Wählen Sie einen Abschnitt für sechs Bilder. Bei Videos bis 8 MB kann Whisper den bestätigten Tonabschnitt bis 60 Sekunden separat transkribieren. Nur bestätigte Bilder oder Audiodaten werden an die KI gesendet.","it":"Video fino a 25 MB e 120 secondi: scegli un intervallo per sei fotogrammi. Whisper può trascrivere separatamente l’audio dell’intervallo approvato fino a 60 secondi per video fino a 8 MB. Solo fotogrammi o audio approvati vengono inviati all’IA.","tr":"25 MB ve 120 saniyeye kadar video: altı kare için aralık seçin. 8 MB’a kadar videolarda onaylı 60 saniyelik aralığın sesi Whisper ile ayrı yazıya dökülebilir. Yalnızca onaylanan kareler veya ses yapay zekâya gönderilir.","pl":"Film do 25 MB i 120 sekund: wybierz przedział dla sześciu klatek. Whisper może osobno przepisać dźwięk zatwierdzonego przedziału do 60 sekund w filmie do 8 MB. Do AI trafiają tylko zatwierdzone klatki lub dźwięk.","hi":"25 MB और 120 सेकंड तक का वीडियो: छह फ़्रेमों का अंतराल चुनें। 8 MB तक के वीडियो के स्वीकृत 60 सेकंड तक के अंतराल की आवाज़ Whisper से अलग लिखी जा सकती है। केवल स्वीकृत फ़्रेम या ऑडियो AI को भेजे जाते हैं।","vi":"Video tối đa 25 MB và 120 giây: chọn khoảng thời gian cho sáu khung hình. Whisper có thể chép riêng âm thanh của khoảng đã duyệt tối đa 60 giây đối với video tối đa 8 MB. Chỉ khung hình hoặc âm thanh đã duyệt được gửi tới AI.","id":"Video hingga 25 MB dan 120 detik: pilih rentang enam bingkai. Audio rentang yang disetujui hingga 60 detik dapat ditranskripsi terpisah oleh Whisper untuk video hingga 8 MB. Hanya bingkai atau audio yang disetujui dikirim ke AI."};
   dictionary["Распознать звук фрагмента"]={"en":"Transcribe clip audio","kk":"Үзіндінің дыбысын тану","pt":"Transcrever áudio do trecho","es":"Transcribir audio del fragmento","fr":"Transcrire le son du fragment","ar":"تفريغ صوت المقطع","zh":"转录片段音频","ko":"구간 음성 변환","ja":"区間の音声を文字起こし","de":"Abschnittston transkribieren","it":"Trascrivi audio del segmento","tr":"Bölüm sesini yazıya dök","pl":"Przepisz dźwięk fragmentu","hi":"खंड का ऑडियो लिखें","vi":"Chép lời đoạn âm thanh","id":"Transkripsi audio cuplikan"};
+  dictionary["Язык распознавания"]={"en":"Recognition language","kk":"Сөйлеуді тану тілі","pt":"Idioma de reconhecimento","es":"Idioma de reconocimiento","fr":"Langue de reconnaissance","ar":"لغة التعرف على الكلام","zh":"语音识别语言","ko":"음성 인식 언어","ja":"音声認識言語","de":"Erkennungssprache","it":"Lingua di riconoscimento","tr":"Tanıma dili","pl":"Język rozpoznawania","hi":"वाक् पहचान की भाषा","vi":"Ngôn ngữ nhận dạng","id":"Bahasa pengenalan"};
   dictionary["Остановить и распознать"]={"en":"Stop and transcribe","kk":"Тоқтату және тану","pt":"Parar e transcrever","es":"Detener y transcribir","fr":"Arrêter et transcrire","ar":"إيقاف وتفريغ","zh":"停止并转录","ko":"중지 및 변환","ja":"停止して文字起こし","de":"Stoppen und transkribieren","it":"Ferma e trascrivi","tr":"Durdur ve yazıya dök","pl":"Zatrzymaj i przepisz","hi":"रोकें और लिप्यंतरण करें","vi":"Dừng và chép lời","id":"Hentikan dan transkripsi"};
   dictionary["Прочитать файл"]={"en":"Read file","kk":"Файлды оқу","pt":"Ler ficheiro","es":"Leer archivo","fr":"Lire le fichier","ar":"قراءة الملف","zh":"读取文件","ko":"파일 읽기","ja":"ファイルを読み込む","de":"Datei lesen","it":"Leggi file","tr":"Dosyayı oku","pl":"Odczytaj plik","hi":"फ़ाइल पढ़ें","vi":"Đọc tệp","id":"Baca berkas"};
   dictionary["Вставить в сообщение"]={"en":"Insert into message","kk":"Хабарға енгізу"};

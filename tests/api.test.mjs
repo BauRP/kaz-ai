@@ -2736,6 +2736,24 @@ test("media photo and audio enforce bounded fixed contracts",async()=>{
   assert.equal((await worker.fetch(mediaPost({kind:"image",prompt:"test"}),malformed.env)).status,502);
 });
 
+test("audio language hints support Kazakh Russian English and preserve automatic transcription",async()=>{
+  const wav=Buffer.alloc(46);wav.write("RIFF",0);wav.writeUInt32LE(38,4);wav.write("WAVEfmt ",8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write("data",36);wav.writeUInt32LE(2,40);
+  const data=wav.toString("base64"),samples={kk:"Сәлем! Ә Ғ Қ Ң Ө Ұ Ү Һ І",ru:"Привет! Ёж",en:"Hello! I speak English."};
+  const {env,calls}=envWithAI(async (_model,opts)=>({text:samples[opts.language]||samples.kk}));
+  for(const language of [null,42,{},[],"KK","kk-KZ","auto","de","","translate"]){
+    assert.equal((await worker.fetch(mediaPost({kind:"audio",data,language}),env)).status,400);
+  }
+  assert.equal((await worker.fetch(mediaPost({kind:"image",prompt:"test",language:"kk"}),env)).status,400);
+  assert.equal((await worker.fetch(mediaPost({kind:"photo",data,prompt:"test",language:"kk"}),env)).status,400);
+  assert.equal(calls.length,0);
+  for(const language of ["kk","ru","en",undefined]){
+    const response=await worker.fetch(mediaPost({kind:"audio",data,...(language?{language}:{})}),env);
+    assert.equal(response.status,200);
+    assert.deepEqual(await response.json(),{kind:"audio",text:samples[language]||samples.kk});
+    assert.deepEqual(calls.at(-1),["@cf/openai/whisper-large-v3-turbo",{audio:data,task:"transcribe",...(language?{language}:{})}]);
+  }
+  assert.equal(calls.length,4);
+});
 test("media rejects signature-only and oversized images before inference",async()=>{
   const {env,calls}=envWithAI();
   const invalid=Buffer.from([255,216,255,0,255,217]).toString("base64");

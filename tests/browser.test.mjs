@@ -4302,6 +4302,38 @@ test("composer microphone starts directly, transcribes on stop, preserves the dr
     assert.equal(await input.inputValue(),"Before Dictated after");assert.equal(await input.evaluate(el=>el.readOnly),false);
   });
 });
+test("inline microphone supports optional Kazakh Russian English hints and auto independent of UI language",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),requests=[],samples={kk:"Сәлем! Ә Ғ Қ Ң Ө Ұ Ү Һ І",ru:"Привет! Ёж",en:"Hello, world!"};
+    await page.route("https://kaz-ai.test/**",async route=>{
+      const path=new URL(route.request().url()).pathname;
+      if(path==="/api/media"){
+        const body=route.request().postDataJSON();requests.push(body);
+        assert.equal(body.kind,"audio");assert.equal(Buffer.from(body.data,"base64").subarray(0,4).toString(),"RIFF");
+        return route.fulfill({json:{kind:"audio",text:samples[body.language]||samples.kk}});
+      }
+      assert.notEqual(path,"/api/chat");
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");await installVoiceFixture(page);
+    const mic=page.locator(".mic-button"),input=page.locator("#messageInput"),language=page.locator("#dictationLanguage");
+    for(const [choice,locale] of [["kk","en"],["ru","kk"],["en","ru"],["auto","en"]]){
+      await page.evaluate(l=>window.KazI18n.set(l),locale);
+      await input.fill("Start");await input.evaluate(el=>el.setSelectionRange(5,5));
+      assert.equal(await language.isVisible(),false);
+      await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");
+      assert.equal(await page.locator("#modalOverlay").isVisible(),false);
+      assert.equal(await language.inputValue(),"auto");
+      assert.equal(await language.getAttribute("aria-label"),await page.evaluate(()=>window.KazI18n.translate("Язык распознавания")));
+      await language.selectOption(choice);await mic.click();
+      await page.waitForFunction(expected=>document.querySelector("#messageInput").value===expected,"Start "+(samples[choice]||samples.kk));
+      assert.equal(requests.at(-1).language,choice==="auto"?undefined:choice);
+      assert.equal(await language.isVisible(),false);
+      assert.equal(await input.evaluate(el=>el.readOnly),false);
+    }
+    assert.equal(requests.length,4);assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
+  });
+});
 test("composer dictation cancels pending permission and late transcription without changing text",async()=>{
   await withDesignPreview(async page=>{
     const html=readFileSync(resolve("public/preview.html"),"utf8");let resolveResponse;let requests=0;

@@ -1804,7 +1804,7 @@ async function handleMedia(request,env,url){
     if(Object.keys(p).some(k=>!["kind","prompt","model"].includes(k))||!prompt||prompt.includes("\0")||prompt.length>2048)return codeError("INVALID_REQUEST","Введите описание изображения (до 2048 символов).",400);
     opts={prompt,steps:4};
   }else{
-    if(Object.keys(p).some(k=>!["kind","prompt","data","model"].includes(k)))return codeError("INVALID_REQUEST","Некорректное вложение.",400);
+    if(Object.keys(p).some(k=>!["kind","prompt","data","model",...(kind==="audio"?["language"]:[])].includes(k)))return codeError("INVALID_REQUEST","Некорректное вложение.",400);
     const bytes=mediaBytes(p.data,2*1024*1024);
     if(kind==="pdf"){
       // A PDF goes only to the existing Cloudflare document converter.
@@ -1819,7 +1819,9 @@ async function handleMedia(request,env,url){
       opts={messages:[{role:"user",content:[{type:"text",text:prompt},{type:"image_url",image_url:{url:"data:"+mime+";base64,"+p.data}}]}],max_completion_tokens:1024,stream:false,store:false};
     }else{
       if(!mediaWav(bytes)||p.prompt!==undefined)return codeError("INVALID_REQUEST","Требуется PCM WAV 16 кГц, до 60 секунд.",400);
-      opts={audio:p.data,task:"transcribe"};
+      // Omitted language preserves automatic detection and existing audio callers.
+      if(p.language!==undefined&&!["kk","ru","en"].includes(p.language))return codeError("INVALID_REQUEST","Неподдерживаемый язык распознавания.",400);
+      opts={audio:p.data,task:"transcribe",...(p.language!==undefined?{language:p.language}:{})};
     }
   }
   if(typeof env.KAZ_AI_ACCESS_KEY!=="string"||env.KAZ_AI_ACCESS_KEY.length<24||env.KAZ_AI_ACCESS_KEY.length>1000||(kind==="pdf"?typeof env.AI?.toMarkdown!=="function":typeof env.AI?.run!=="function")||typeof env.CHAT_IP_LIMITER?.limit!=="function"||typeof env.CHAT_GLOBAL_LIMITER?.limit!=="function")

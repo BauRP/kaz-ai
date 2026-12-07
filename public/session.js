@@ -4452,6 +4452,176 @@
   // Local preparation and a future same-origin research transport.
   // A positive capability response is required before any question leaves
   // the tab. The current Worker has no research route, so it remains disabled.
+  // Private account UI is intentionally dormant until the approved same-origin
+  // endpoints exist. No localStorage, background synchronization or auto-login.
+  function accountSnapshotForSave(){
+    const snapshot={version:1,projects:projects.map(({id,name})=>({id,name})),chats:[]};
+    for(const chat of threads){
+      if(chat.temporary!==false||!chat.messages.length)continue;
+      snapshot.chats.push({id:chat.id,title:chat.title,pinned:chat.pinned,projectId:chat.projectId,temporary:false,messages:chat.messages.map(({id,role,content})=>({id,role,content}))});
+    }
+    return snapshot;
+  }
+  function validateAccountSnapshot(data){
+    if(!data||data.version!==1||!Array.isArray(data.projects)||!Array.isArray(data.chats)||data.projects.length>100||data.chats.length>200)throw Error("Invalid history");
+    const id=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
+    const text=(v,max)=>typeof v==="string"&&v.length<=max&&!v.includes("\0")&&Boolean(v.trim());
+    const pids=new Set(),cids=new Set(),mids=new Set();let chars=0;
+    for(const p of data.projects){if(!id(p?.id)||pids.has(p.id)||!text(p.name,120))throw Error("Invalid project");pids.add(p.id)}
+    for(const c of data.chats){
+      if(!id(c?.id)||cids.has(c.id)||c.temporary!==false||!text(c.title,200)||typeof c.pinned!=="boolean"||(c.projectId!==null&&!pids.has(c.projectId))||!Array.isArray(c.messages)||c.messages.length>500)throw Error("Invalid chat");
+      cids.add(c.id);chars+=c.title.length;
+      for(const m of c.messages){if(!id(m?.id)||mids.has(m.id)||!["user","assistant"].includes(m.role)||!text(m.content,500000))throw Error("Invalid message");mids.add(m.id);chars+=m.content.length}
+      if(chars>2000000)throw Error("History exceeds limit");
+    }
+    return data;
+  }
+  function openAccountTool(kind="account"){
+    if(mediaCleanup){const clean=mediaCleanup;mediaCleanup=null;clean()}
+    featureModal(kind==="memory"?"Память ИИ":kind==="history"?"Постоянное хранение переписок":"Вход через Google",
+      "Данные доступны только после подтверждённого входа. Автоматическое сохранение не включено.");
+    const modal=$("#modalOverlay .feature-modal"),eyebrow=modal.querySelector(".eyebrow");eyebrow.textContent="Kaz AI";
+    const panel=make("div","media-tool");panel.id="accountTool";
+    const status=make("p","media-status");status.id="accountStatus";status.setAttribute("role","status");
+    const content=make("div","media-tool");content.id="accountContent";
+    const control=(id,label,action,parent=content)=>{const b=make("button","session-button",label);b.id=id;b.type="button";b.addEventListener("click",action);parent.append(b);return b};
+    let alive=true,controller=null,context=null,record=null,authenticated=false,confirmation=null;
+    const report=text=>{if(alive)status.textContent=uiText(text)};
+    const clear=()=>{context=null;record=null;authenticated=false;confirmation=null;content.replaceChildren()};
+    function busy(value){for(const el of panel.querySelectorAll("button,textarea,input"))el.disabled=value}
+    async function request(path,method,signal,body,sessionContext){
+      const headers={accept:"application/json"};
+      if(body!==undefined)headers["content-type"]="application/json";
+      if(sessionContext)headers["x-kaz-account-context"]=sessionContext;
+      const response=await mediaAwait(fetch(path,{method,headers,credentials:"same-origin",cache:"no-store",redirect:"error",signal,...(body===undefined?{}:{body:JSON.stringify(body)})}),signal);
+      if(!/^application\/json(?:\s*;|$)/i.test(response.headers.get("content-type")||""))throw Error("ACCOUNT_UNAVAILABLE");
+      const data=await mediaResponse(response,signal);
+      if(!response.ok)throw Error(data?.code==="SESSION_CONTEXT_CHANGED"||response.status===401?"AUTH_REQUIRED":response.status===409?"REVISION_CONFLICT":"ACCOUNT_UNAVAILABLE");
+      return {data,context:response.headers.get("x-kaz-account-context")};
+    }
+    async function run(task){
+      if(!alive||controller)return;
+      if(!allowRemote()){report("В автономном предпросмотре ИИ недоступен.");return}
+      const attempt=new AbortController();controller=attempt;busy(true);report("Обработка...");
+      const timer=setTimeout(()=>attempt.abort(),30000);
+      try{await task(attempt.signal)}
+      catch(e){if(alive){
+        if(e.message==="AUTH_REQUIRED"||e.message==="REVISION_CONFLICT"){clear();report(e.message==="AUTH_REQUIRED"?"Сессия изменилась. Проверьте вход заново.":"Данные изменились. Обновите их перед повтором.")}
+        else report(attempt.signal.aborted?"Запрос отменён.":"Аккаунт пока недоступен.");
+      }}finally{clearTimeout(timer);if(controller===attempt){controller=null;if(alive)busy(false)}}
+    }
+    function confirm(label,task){
+      // A second explicit click is required for changes; no hidden retry.
+      confirmation?.remove();confirmation=make("div","media-tool");
+      confirmation.append(make("p","media-status",label));
+      const target=confirmation;
+      control("accountConfirm","Подтвердить",()=>{if(confirmation!==target)return;confirmation=null;target.remove();run(task)},target);
+      control("accountCancelConfirm","Отменить",()=>{target.remove();if(confirmation===target)confirmation=null},target);
+      content.append(target);window.KazI18n?.translateRoot?.(target);
+    }
+    function checkedRecord(data){
+      if(!Number.isSafeInteger(data?.revision)||data.revision<0)throw Error("Invalid revision");
+      if(kind==="history"){validateAccountSnapshot(data.data);return data}
+      if(typeof data.enabled!=="boolean"||!Array.isArray(data.items)||data.items.length>100||(!data.enabled&&data.items.length))throw Error("Invalid memory");
+      const ids=new Set();for(const item of data.items){if(typeof item?.id!=="string"||!/^[A-Za-z0-9_-]{1,80}$/.test(item.id)||ids.has(item.id)||typeof item.text!=="string"||!item.text.trim()||item.text.length>2000||item.text.includes("\0"))throw Error("Invalid memory item");ids.add(item.id)}
+      return data;
+    }
+    async function loadData(signal){
+      const response=await request("/api/account/"+kind,"GET",signal,undefined,context);
+      if(!alive||signal.aborted)return;
+      record=checkedRecord(response.data);renderData();report("Данные получены.");
+    }
+    async function changeMemory(action,signal){
+      const revision=record?.revision;
+      if(!authenticated||!context||!Number.isSafeInteger(revision))throw Error("AUTH_REQUIRED");
+      const response=await request("/api/account/memory","POST",signal,{revision,confirmed:true,action},context);
+      if(!alive||signal.aborted)return;
+      record=checkedRecord(response.data);renderData();report("Изменения сохранены.");
+    }
+    async function changeHistory(method,data,signal){
+      if(!authenticated||!context||!Number.isSafeInteger(record?.revision))throw Error("AUTH_REQUIRED");
+      const revision=record.revision;
+      const response=await request("/api/account/history",method,signal,{revision,confirmed:true,...(method==="PUT"?{data}:{})},context);
+      if(!alive||signal.aborted)return;
+      if(response.data?.revision!==revision+1)throw Error("Invalid revision");
+      record=null;content.replaceChildren();
+      await loadData(signal);if(alive)report("Изменения сохранены.");
+    }
+    function renderData(){
+      confirmation=null;content.replaceChildren();
+      if(!record)return;
+      if(kind==="memory"){
+        content.append(make("p","media-status",record.enabled?"Память включена.":"Память выключена."));
+        control("memoryToggle",record.enabled?"Выключить память и очистить":"Включить память",()=>confirm(record.enabled?"Удалить все сохранённые записи памяти?":"Разрешить сохранение явно добавленных записей?",signal=>changeMemory({type:record.enabled?"disable":"enable"},signal)));
+        if(record.enabled){
+          const input=make("textarea","media-field");input.id="memoryInput";input.maxLength=2000;input.rows=3;input.dir="auto";input.placeholder="Новая запись памяти";input.setAttribute("aria-label",input.placeholder);
+          content.append(input);
+          const canWrite=()=>!selected()?.temporary&&!$("#sessionTemporary")?.checked;
+          control("memoryAdd","Добавить запись",()=>{
+            const value=input.value.trim();if(!value||value.length>2000||value.includes("\0")||!canWrite()){report("Временные чаты не сохраняются.");return}
+            confirm("Сохранить эту запись памяти?",signal=>{if(!canWrite())throw Error("AUTH_REQUIRED");return changeMemory({type:"add",text:value,temporary:false},signal)});
+          });
+          for(const [index,item] of record.items.entries()){
+            const row=make("div","media-tool"),field=make("textarea","media-field");field.value=item.text;field.maxLength=2000;field.rows=2;field.dir="auto";field.setAttribute("aria-label",uiText("Запись памяти")+" "+(index+1));row.append(field);
+            control("memoryEdit"+index,"Сохранить",()=>{
+              const value=field.value.trim();if(!value||value.length>2000||value.includes("\0")||!canWrite())return;
+              confirm("Изменить эту запись памяти?",signal=>{if(!canWrite())throw Error("AUTH_REQUIRED");return changeMemory({type:"edit",id:item.id,text:value,temporary:false},signal)});
+            },row);
+            control("memoryRemove"+index,"Удалить",()=>confirm("Удалить эту запись памяти?",signal=>changeMemory({type:"remove",id:item.id},signal)),row);
+            content.append(row);
+          }
+          control("memoryClear","Очистить память",()=>confirm("Удалить все сохранённые записи памяти?",signal=>changeMemory({type:"clear"},signal)));
+        }
+      }else{
+        const count=record.data.chats.length;
+        content.append(make("p","media-status",uiText("Переписок в аккаунте:")+" "+count));
+        for(const chat of record.data.chats)content.append(make("p","media-status",chat.title));
+        content.append(make("p","media-status","Сохраняются только завершённые текстовые сообщения и проекты. Черновики, временные чаты и медиа не отправляются."));
+        control("historySave","Сохранить текущие переписки",()=>{
+          if(abort){report("Дождитесь завершения текущего запроса.");return}
+          let data;try{data=validateAccountSnapshot(accountSnapshotForSave())}catch{report("Не удалось подготовить историю.");return}
+          if(!data.chats.length&&!data.projects.length){report("Нет переписок для сохранения.");return}
+          confirm("Заменить облачную историю текущими текстовыми переписками?",signal=>changeHistory("PUT",data,signal));
+        });
+        control("historyDelete","Удалить облачную историю",()=>confirm("Удалить сохранённую историю аккаунта? Текущая вкладка не изменится.",signal=>changeHistory("DELETE",undefined,signal)));
+      }
+      window.KazI18n?.translateRoot?.(content);
+    }
+    async function checkSession(signal){
+      clear();
+      const result=await request("/api/account/session","GET",signal);
+      if(!alive||signal.aborted)return;
+      if(result.data?.authenticated===true&&/^[A-Za-z0-9_-]{43}$/.test(result.context||"")){
+        context=result.context;authenticated=true;
+        if(kind!=="account"){await loadData(signal);return}
+        report("Вход подтверждён.");
+        control("accountMemory","Память ИИ",()=>openAccountTool("memory"));
+        control("accountHistory","Постоянное хранение переписок",()=>openAccountTool("history"));
+        control("accountLogout","Выйти",()=>confirm("Выйти из аккаунта?",async s=>{
+          const checked=await request("/api/account/session","GET",s);
+          if(checked.context!==context||checked.data?.authenticated!==true)throw Error("AUTH_REQUIRED");
+          const result=await request("/api/account/logout","POST",s,undefined,context);
+          if(!alive||s.aborted)return;
+          if(result.data?.authenticated!==false)throw Error("ACCOUNT_UNAVAILABLE");
+          clear();report("Вы вышли из аккаунта.");
+        }));
+      }else if(result.data?.authenticated===false){
+        report("Войдите через Google.");
+        control("accountLogin","Продолжить с Google",()=>confirm("При переходе к Google несохранённые данные вкладки могут быть потеряны.",async s=>{
+          const result=await request("/api/account/google/start","POST",s);
+          const target=new URL(result.data?.url);
+          if(target.origin!=="https://accounts.google.com"||target.pathname!=="/o/oauth2/v2/auth"||target.username||target.password)throw Error("ACCOUNT_UNAVAILABLE");
+          if(alive&&!s.aborted)location.assign(target.href);
+        }));
+      }else throw Error("ACCOUNT_UNAVAILABLE");
+      window.KazI18n?.translateRoot?.(content);
+    }
+    control("accountRefresh","Проверить вход",()=>run(checkSession),panel);
+    panel.append(status,content);modal.insertBefore(panel,modal.querySelector(".modal-ok"));
+    mediaCleanup=()=>{alive=false;controller?.abort();clear();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
+    window.KazI18n?.translateRoot?.(panel);
+  }
+
   function openResearchTool(mode){
     if(mediaCleanup){const clean=mediaCleanup;mediaCleanup=null;clean()}
     const title=mode==="research"?"Глубокое исследование":mode==="sources"?"Источники информации":"Поиск в интернете";
@@ -4589,6 +4759,7 @@
     window.KazI18n?.translateRoot?.(panel);
   }
   showFeature=function(key){
+    if(["memory","tool-39","tool-51","tool-52"].includes(key)){openAccountTool(key==="tool-52"?"history":key==="tool-51"?"account":"memory");return}
     if(["tool-17","tool-18","tool-19"].includes(key)){openResearchTool(key==="tool-19"?"research":key==="tool-18"?"sources":"search");return}
     if(key==="tool-20"||key==="tool-21"){openModelChooser(key==="tool-21");return}
     const mediaKind=({file:"file",photo:"photo","image-create":"image",audio:"audio",mic:"mic","tool-27":"file","tool-28":"photo","tool-29":"image","tool-30":"edit","tool-32":"mic","tool-34":"voice","tool-35":"audio","tool-36":"video"})[key];
@@ -4708,6 +4879,11 @@
     if(name==="chat")restoreReadingPosition();
     if(name==="projects")renderSessionProjects();
     if(listPositions.has(name))viewport.scrollTop=listPositions.get(name);
+  };
+  const previousAccountAction=handleAction;
+  handleAction=function(action,trigger){
+    if(action==="google-demo"&&allowRemote()){closeGoogle();openAccountTool("account");return}
+    return previousAccountAction(action,trigger);
   };
   newChat=function(){sessionNewChat(false)};
   submitMessage=sendMessage;

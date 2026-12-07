@@ -4440,6 +4440,35 @@ test("voice conversation uses explicit Whisper and GPT-OSS turns, local speech a
 
 
 
+
+test("account memory requires authenticated context and explicit confirmation before mutation",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),writes=[];let authenticated=false,revision=0,items=[],enabled=false;
+    const context="a".repeat(43);
+    await page.route("https://kaz-ai.test/**",async route=>{
+      const req=route.request(),path=new URL(req.url()).pathname;
+      if(path==="/api/account/session")return route.fulfill({headers:authenticated?{"x-kaz-account-context":context}:{},json:{authenticated}});
+      if(path==="/api/account/memory"){
+        assert.equal(req.headers()["x-kaz-account-context"],context);
+        if(req.method()==="POST"){const body=req.postDataJSON();writes.push(body);revision++;if(body.action.type==="enable")enabled=true;if(body.action.type==="add")items=[{id:"m1",text:body.action.text}]}
+        return route.fulfill({json:{revision,enabled,items}});
+      }
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-39"]').click();
+    await page.locator("#accountRefresh").click();await page.locator("#accountLogin").waitFor();
+    assert.equal(writes.length,0);
+    authenticated=true;await page.locator("#accountRefresh").click();await page.locator("#memoryToggle").waitFor();
+    await page.locator("#memoryToggle").click();assert.equal(writes.length,0);
+    await page.locator("#accountConfirm").click();await page.locator("#memoryInput").waitFor();
+    await page.locator("#memoryInput").fill("Preference");await page.locator("#memoryAdd").click();assert.equal(writes.length,1);
+    await page.locator("#accountConfirm").click();await page.locator("#memoryEdit0").waitFor();
+    assert.equal(writes.length,2);assert.equal(writes[1].action.temporary,false);assert.equal(writes[1].revision,1);
+    await page.locator("#modalOverlay .modal-ok").click();assert.equal(await page.locator("#accountTool").count(),0);
+  });
+});
+
 test("research plan requires confirmation, never sends to an unavailable service and renders only validated source links",async()=>{
   await withDesignPreview(async page=>{
     const html=readFileSync(resolve("public/preview.html"),"utf8"),posts=[];let enabled=false,invalid=false;

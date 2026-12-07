@@ -186,11 +186,13 @@ test('prepared private data endpoints require session, same origin and consent, 
   const bob=(await createAccountSession({issuer:"https://accounts.google.com",subject:"bob"},sessions,600,now)).token;
   // Test-only transaction adapter; a real adapter must also synchronize revocation.
   const stores={sessions,data,withActiveSession:async(token,time,operation)=>await readAccountSession(token,sessions,time)?operation({sessions,data}):null};
-  const call=(path,method="GET",body,token=alice,overrides={})=>handlePreparedAccountData(new Request(origin+"/api/account/"+path,{
-    method,headers:{origin,"content-type":"application/json",cookie:"__Host-kaz-session="+token,...overrides},...(body===undefined?{}:{body:JSON.stringify(body)})}),config,stores,now);
+  const context=async token=>btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("kaz-ui-context:v1\0"+token))))).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
+  const call=async(path,method="GET",body,token=alice,overrides={})=>handlePreparedAccountData(new Request(origin+"/api/account/"+path,{
+    method,headers:{origin,"content-type":"application/json",cookie:"__Host-kaz-session="+token,"x-kaz-account-context":await context(token),...overrides},...(body===undefined?{}:{body:JSON.stringify(body)})}),config,stores,now);
   const chat={id:"c",title:"A",temporary:false,pinned:false,projectId:null,messages:[{id:"m",role:"user",content:"private A"}]};
   const history={version:1,projects:[],chats:[chat]};
   assert.equal((await call("history","GET",undefined,"invalid")).status,401);
+  assert.equal((await call("history","GET",undefined,bob,{"x-kaz-account-context":await context(alice)})).status,409);
   assert.equal((await call("history","GET",undefined,alice,{origin:"https://other.example"})).status,403);
   assert.equal((await call("history","PUT",{revision:0,data:history})).status,400);
   assert.equal((await call("history","PUT",{revision:0,confirmed:true,data:{...history,chats:[{...chat,temporary:true}]}})).status,400);

@@ -297,6 +297,9 @@ export function createPreparedAccountStores(backend,clock=()=>Math.floor(Date.no
 // Prepared HTTP authentication entry points. Not registered in the live
 // Worker until the configuration and durable storage have been approved.
 const accountCookieNames=Object.freeze({binding:"__Host-kaz-login",session:"__Host-kaz-session"});
+// A session-bound context prevents a stale tab from mutating another
+// account after a cookie changes. This is not an authentication credential.
+const accountContext=token=>accountHash("kaz-ui-context:v1\0"+token);
 function readAccountCookie(request,name){
   const raw=request.headers.get("cookie")||"";
   if(raw.length>8192)return null;
@@ -347,11 +350,15 @@ export async function handlePreparedAccountAuth(request,config,stores,transport,
     }
     const token=readAccountCookie(request,sessionName);
     if(path.endsWith("/logout")){
+      const context=request.headers.get("x-kaz-account-context");
+      if(context!==null&&(!token||context!==await accountContext(token)))return accountHTTP({code:"SESSION_CONTEXT_CHANGED"},409);
       if(token)await revokeAccountSession(token,stores.sessions);
       return accountHTTP({authenticated:false},200,[accountCookie(sessionName,"",0),accountCookie(bindingName,"",0)]);
     }
     const session=await readAccountSession(token,stores.sessions,now);
-    return accountHTTP(session?{authenticated:true,expiresAt:session.expiresAt}:{authenticated:false});
+    const response=accountHTTP(session?{authenticated:true,expiresAt:session.expiresAt}:{authenticated:false});
+    if(session)response.headers.set("x-kaz-account-context",await accountContext(token));
+    return response;
   }catch{return unavailable()}
 }
 // Versioned, deliberately narrow data format. Only plain, explicit fields
@@ -489,6 +496,7 @@ export async function handlePreparedAccountData(request,config,stores,now=Math.f
   try{
     const session=await readAccountSession(token,stores.sessions,now);
     if(!session)return error("AUTH_REQUIRED",401);
+    if(request.headers.get("x-kaz-account-context")!==await accountContext(token))return error("SESSION_CONTEXT_CHANGED",409);
     let body;
     if(write){
       const limit=history&&method==="PUT"?8*1024*1024:16384;

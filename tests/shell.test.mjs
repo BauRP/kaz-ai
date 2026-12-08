@@ -394,3 +394,32 @@ test('PCM late start recovers only exact contiguous permitted frames and rejects
   const future=new Processor();feed(future,0,[1,1]);start(future,3);feed(future,2,[1,-1]);stop(future,4);assert.deepEqual(samples(future),[-32768]);
   const onlyOld=new Processor();feed(onlyOld,0,[1,1]);start(onlyOld,2);assert.equal(onlyOld.count,0);feed(onlyOld,2,[.25]);stop(onlyOld,3);assert.deepEqual(samples(onlyOld),[8191]);
 });
+
+
+test('dictation flow gates live previews and authoritative results by recording, Stop and cancellation',()=>{
+  const session=readFileSync('public/session.js','utf8');
+  const start=session.indexOf('  function createDictationTranscript(){'),end=session.indexOf('  // Read an optional NDJSON response',start);
+  const {createDictationFlow:make,parseDictationServerTiming:timing}=runInNewContext(session.slice(start,end)+'\n({createDictationFlow,parseDictationServerTiming})');
+  const partial=(seq,text)=>({seq,type:'partial',text}),final=(seq,text)=>({seq,type:'final',text});
+  for(const [a,b,c] of [['Сә','Сәлем','Сәлем, әлем!'],['При','Привет','Привет, мир!'],['Hel','Hello','Hello, world!']]){
+    const shown=[],flow=make(s=>shown.push(s.text));
+    assert.throws(()=>flow.acceptLive(partial(1,a)),/Invalid live/);
+    flow.begin();assert.throws(()=>flow.accept(final(1,c)),/not approved/);
+    assert.throws(()=>flow.acceptLive(final(1,c)),/Invalid live/);
+    flow.acceptLive(partial(1,a));flow.acceptLive(partial(2,b));
+    assert.equal(shown.join('|'),a+'|'+b);assert.equal(flow.snapshot().text,'');
+    assert.throws(()=>flow.acceptLive(partial(2,'late')),/Invalid transcript/);
+    flow.approve();assert.throws(()=>flow.acceptLive(partial(3,'late')),/Invalid live/);
+    flow.accept(partial(1,b));assert.equal(flow.accept(final(2,c)).text,c);
+    assert.throws(()=>flow.accept(final(3,c)),/closed/);
+    flow.cancel();assert.equal(flow.snapshot().text,'');assert.throws(()=>flow.accept(final(1,c)),/not approved/);
+  }
+  const stopped=make(()=>{});stopped.begin();stopped.cancel();assert.throws(()=>stopped.approve(),/Invalid dictation phase/);
+  assert.throws(()=>stopped.acceptLive(partial(1,'late')),/Invalid live/);
+  const metrics=timing('whisper;dur=25, wavread;dur=3, validate;dur=1, quota;dur=5, encode;dur=2, worker;dur=37');
+  assert.deepEqual(Object.values(metrics),[25,3,1,5,2,37]);
+  assert.equal(timing('whisper;dur=25').providerMs,25);assert.equal(timing('whisper;dur=25').workerTotalMs,null);
+  assert.equal(timing('whisper;dur=25, whisper;dur=26').providerMs,null);
+  assert.equal(timing('whisper;dur=-1, quota;dur=999999, secret;dur=4').workerQuotaMs,null);
+  assert.equal(timing('x'.repeat(1025)).providerMs,null);
+});

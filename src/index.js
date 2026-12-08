@@ -1743,22 +1743,36 @@ const MAX_DICTATION_WAV=44+1920000;
 // The binary path is bounded independently of the untrusted Content-Length.
 async function readDictationWav(request){
   if(!request.body)return {bytes:new Uint8Array(0)};
-  const reader=request.body.getReader();let size=0;const chunks=[];
+  const reader=request.body.getReader(),signal=request.signal;
+  const declared=request.headers.get("content-length");
+  const expected=declared!==null&&/^\d+$/.test(declared)?Number(declared):0;
+  // Length is an allocation hint only; always enforce the actual bytes.
+  const known=Number.isSafeInteger(expected)&&expected>0&&expected<=MAX_DICTATION_WAV;
+  let size=0,buffer=null;const chunks=[];
+  const cancel=()=>{try{void reader.cancel("dictation cancelled").catch(()=>{})}catch{}};
+  signal.addEventListener("abort",cancel,{once:true});
   try{
     while(true){
-      request.signal.throwIfAborted();
-      const {done,value}=await reader.read();if(done)break;
+      signal.throwIfAborted();
+      const {done,value}=await reader.read();
+      signal.throwIfAborted();if(done)break;
       if(!value.byteLength)continue;
-      size+=value.byteLength;
-      if(size>MAX_DICTATION_WAV){void reader.cancel("dictation size limit").catch(()=>{});return {tooLarge:true}}
-      chunks.push(value);
+      const next=size+value.byteLength;
+      if(next>MAX_DICTATION_WAV){cancel();return {tooLarge:true}}
+      if(buffer&&next>buffer.length){chunks.push(buffer.subarray(0,size));buffer=null}
+      if(!buffer&&chunks.length===1&&known&&next<=expected){
+        buffer=new Uint8Array(expected);buffer.set(chunks.pop());
+      }
+      if(buffer)buffer.set(value,size);else chunks.push(value);
+      size=next;
     }
+    if(buffer)return {bytes:buffer.subarray(0,size)};
     if(chunks.length===1)return {bytes:chunks[0]};
     const bytes=new Uint8Array(size);let offset=0;
     for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}
     return {bytes};
-  }catch(error){void reader.cancel("invalid dictation").catch(()=>{});throw error}
-  finally{reader.releaseLock()}
+  }catch(error){cancel();throw error}
+  finally{signal.removeEventListener("abort",cancel);reader.releaseLock()}
 }
 function encodeMediaBytes(bytes){
   if(typeof bytes.toBase64==="function")return bytes.toBase64();
@@ -1819,6 +1833,7 @@ async function handleMedia(request,env,url){
   const binary=/^audio\/wav(?:;|$)/i.test(type);
   if(!binary&&!/^application\/json(?:;|$)/i.test(type))return codeError("INVALID_REQUEST","Требуется JSON или WAV.",415);
   if(Number(request.headers.get("content-length")||0)>(binary?MAX_DICTATION_WAV:MAX_MEDIA_BODY))return codeError("INVALID_REQUEST","Слишком большой файл.",413);
+  const mediaStarted=performance.now();
   let p,binaryBytes;
   try{
     if(binary){
@@ -1830,6 +1845,7 @@ async function handleMedia(request,env,url){
       const body=await readLimitedBody(request,MAX_MEDIA_BODY);if(body.tooLarge)return codeError("INVALID_REQUEST","Слишком большой файл.",413);p=JSON.parse(body.raw);
     }
   }catch{return request.signal.aborted?codeError("AI_PROVIDER_ABORTED","Запрос отменён.",499):codeError("INVALID_REQUEST","Некорректный запрос.",400)}
+  const bodyReady=performance.now();
   const kind=p?.kind;
   if(!p||typeof p!=="object"||Array.isArray(p)||typeof kind!=="string"||!(kind==="pdf"||Object.hasOwn(MEDIA_MODELS,kind)))return codeError("INVALID_REQUEST","Неподдерживаемый инструмент.",400);
   if(kind==="pdf"?p.model!==undefined:!selectTaskModel(kind,p.model))return codeError("INVALID_REQUEST","Неподдерживаемая модель для задачи.",400);
@@ -1863,6 +1879,7 @@ async function handleMedia(request,env,url){
   }
   if(typeof env.KAZ_AI_ACCESS_KEY!=="string"||env.KAZ_AI_ACCESS_KEY.length<24||env.KAZ_AI_ACCESS_KEY.length>1000||(kind==="pdf"?typeof env.AI?.toMarkdown!=="function":typeof env.AI?.run!=="function")||typeof env.CHAT_IP_LIMITER?.limit!=="function"||typeof env.CHAT_GLOBAL_LIMITER?.limit!=="function")
     return codeError("ACCESS_REQUIRED","Серверный ИИ ещё не настроен.",503);
+  const validationReady=performance.now();
   const aborted=()=>codeError("AI_PROVIDER_ABORTED","Запрос отменён.",499);
   if(request.signal.aborted)return aborted();
   try{
@@ -1872,6 +1889,7 @@ async function handleMedia(request,env,url){
       if(!result.success)return codeError("AI_RATE_LIMITED","Слишком много запросов за короткое время.",429);
     }
   }catch{return request.signal.aborted?aborted():codeError("AI_UNAVAILABLE","Защита запросов временно недоступна.",503)}
+  const quotaReady=performance.now();
   try{
     if(kind==="pdf"){
       const converted=await withStageDeadline(()=>env.AI.toMarkdown(opts,{output:{format:"text"}}),60000,request.signal);
@@ -1899,7 +1917,10 @@ async function handleMedia(request,env,url){
     const text=kind==="audio"?result?.text:answerText(result);
     if(typeof text!=="string"||text.includes("\0")||text.length>24000||(!text.trim()&&kind!=="audio"))throw Error("Invalid text response");
     const response=json({kind,text});
-    if(kind==="audio"&&p.dictation===true)response.headers.set("server-timing","whisper;dur="+providerMs);
+    if(kind==="audio"&&p.dictation===true){
+      const duration=(end,start)=>Math.max(0,Math.round(end-start));
+      response.headers.set("server-timing",["whisper;dur="+providerMs,"wavread;dur="+duration(bodyReady,mediaStarted),"validate;dur="+duration(validationReady,bodyReady),"quota;dur="+duration(quotaReady,validationReady),"encode;dur="+duration(providerStarted,quotaReady),"worker;dur="+duration(performance.now(),mediaStarted)].join(", "));
+    }
     return response;
   }catch(error){
     if(request.signal.aborted)return aborted();

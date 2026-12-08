@@ -2767,7 +2767,7 @@ test("audio language hints support Kazakh Russian English and preserve automatic
   }
   assert.equal(calls.length,8);
 });
-test("binary microphone WAV preserves three languages, enforces limits, and exposes only provider duration",async()=>{
+test("binary microphone WAV preserves three languages, enforces limits, and exposes fixed stage durations",async()=>{
   const wav=Buffer.alloc(46);wav.write("RIFF",0);wav.writeUInt32LE(38,4);wav.write("WAVEfmt ",8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write("data",36);wav.writeUInt32LE(2,40);
   wav.writeInt16LE(-12345,44);
   const samples={kk:"Сәлем! Ә Ғ Қ Ң Ө Ұ Ү Һ І",ru:"Привет!",en:"Hello!"};
@@ -2787,11 +2787,21 @@ test("binary microphone WAV preserves three languages, enforces limits, and expo
   for(const language of ["kk","ru","en",undefined]){
     const response=await worker.fetch(post(wav,language?{"x-kaz-ai-dictation-language":language}:{}),env);
     assert.equal(response.status,200);assert.equal(response.headers.get("cache-control"),"no-store");
-    assert.match(response.headers.get("server-timing"),/^whisper;dur=\d+$/);
+    assert.match(response.headers.get("server-timing"),/^whisper;dur=\d+, wavread;dur=\d+, validate;dur=\d+, quota;dur=\d+, encode;dur=\d+, worker;dur=\d+$/);
     assert.deepEqual(await response.json(),{kind:"audio",text:samples[language]||samples.kk});
     assert.deepEqual(calls.at(-1),["@cf/openai/whisper-large-v3-turbo",{audio:wav.toString("base64"),task:"transcribe",...(language?{language}:{}),vad_filter:true,beam_size:3}]);
   }
   assert.equal(calls.length,4);
+  for(const declared of [null,"46","45","100"]){
+    const stream=new ReadableStream({start(c){c.enqueue(wav.subarray(0,9));c.enqueue(wav.subarray(9,44));c.enqueue(wav.subarray(44));c.close()}});
+    const req=new Request("https://private.example/api/media",{method:"POST",duplex:"half",headers:{"content-type":"audio/wav",origin:"https://private.example",...(declared?{"content-length":declared}:{})},body:stream});
+    assert.equal((await worker.fetch(req,env)).status,200);
+    assert.equal(calls.at(-1)[1].audio,wav.toString("base64"));
+  }
+  const abort=new AbortController();let cancelled=false;
+  const stalled=new ReadableStream({start(c){c.enqueue(wav.subarray(0,4))},cancel(){cancelled=true}});
+  const waiting=worker.fetch(new Request("https://private.example/api/media",{method:"POST",duplex:"half",headers:{"content-type":"audio/wav",origin:"https://private.example"},body:stalled,signal:abort.signal}),env);
+  await Promise.resolve();abort.abort();assert.equal((await waiting).status,499);assert.equal(cancelled,true);assert.equal(calls.length,8);
 });
 test("media rejects signature-only and oversized images before inference",async()=>{
   const {env,calls}=envWithAI();

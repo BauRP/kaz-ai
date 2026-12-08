@@ -4275,7 +4275,7 @@ test("composer microphone starts directly, transcribes on stop, preserves the dr
     await page.route("https://kaz-ai.test/**",async route=>{
       if(new URL(route.request().url()).pathname==="/api/media"){
         requests++;assert.equal(route.request().headers()["content-type"],"audio/wav");assert.equal(route.request().postDataBuffer().subarray(0,4).toString(),"RIFF");
-        return route.fulfill({headers:{"server-timing":"whisper;dur=25"},json:{kind:"audio",text:"Dictated"}});
+        return route.fulfill({headers:{"server-timing":"whisper;dur=25, wavread;dur=3, validate;dur=1, quota;dur=5, encode;dur=2, worker;dur=37"},json:{kind:"audio",text:"Dictated"}});
       }
       return route.fulfill({contentType:"text/html",body:html});
     });
@@ -4292,7 +4292,7 @@ test("composer microphone starts directly, transcribes on stop, preserves the dr
     assert.equal(requests,1);assert.equal(await page.evaluate(()=>window.voiceFixture.stops),1);
     assert.equal(await input.evaluate(el=>el.readOnly),false);
     assert.equal(await page.locator("#dictationInline").isVisible(),false);
-    const timing=await page.evaluate(()=>window.KazSession.dictationTiming());assert.equal(timing.providerMs,25);assert.ok(timing.preparationMs>=0&&timing.responseMs>=0&&timing.totalMs>=timing.preparationMs);
+    const timing=await page.evaluate(()=>window.KazSession.dictationTiming());assert.equal(timing.providerMs,25);assert.equal(timing.workerTotalMs,37);assert.equal(timing.workerReadMs,3);assert.equal(timing.workerQuotaMs,5);assert.equal(timing.livePreviewMs,null);assert.ok(timing.preparationMs>=0&&timing.responseMs>=0&&timing.totalMs>=timing.preparationMs);
     for(const key of ["startupMs","recorderFlushMs","audioPreparationMs"])assert.ok(Number.isFinite(timing[key])&&timing[key]>=0,key);
     assert.ok(Math.abs(timing.preparationMs-timing.recorderFlushMs-timing.audioPreparationMs)<=1);
     assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);

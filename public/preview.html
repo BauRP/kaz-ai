@@ -6561,6 +6561,39 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     function cancel(){cancelled=true;text=""}
     return {accept,cancel,snapshot};
   }
+  // Separate live preview from authoritative post-Stop transcription.
+  // A future approved streaming source can supply full partial snapshots
+  // while recording; no source is activated here and no audio is sent.
+  function createDictationFlow(onLive){
+    let phase="permission";
+    const live=createDictationTranscript(),final=createDictationTranscript();
+    return {
+      begin(){if(phase!=="permission")throw Error("Invalid dictation phase");phase="recording"},
+      acceptLive(event){
+        if(phase!=="recording"||event?.type!=="partial")throw Error("Invalid live snapshot");
+        const snapshot=live.accept(event);onLive(snapshot);return snapshot;
+      },
+      approve(){if(phase!=="recording")throw Error("Invalid dictation phase");phase="processing";live.cancel()},
+      accept(event){if(phase!=="processing")throw Error("Dictation not approved");return final.accept(event)},
+      snapshot(){return final.snapshot()},
+      cancel(){phase="closed";live.cancel();final.cancel()}
+    };
+  }
+  // Fixed numeric allowlist; accept old servers reporting only whisper.
+  function parseDictationServerTiming(header){
+    const fields={whisper:"providerMs",wavread:"workerReadMs",validate:"workerValidationMs",quota:"workerQuotaMs",encode:"workerEncodeMs",worker:"workerTotalMs"};
+    const result=Object.fromEntries(Object.values(fields).map(key=>[key,null])),seen=new Set();
+    if(typeof header!=="string"||header.length>1024)return result;
+    for(const part of header.split(",")){
+      const match=/^\s*(whisper|wavread|validate|quota|encode|worker);dur=(\d+(?:\.\d+)?)\s*$/.exec(part);
+      if(!match)continue;
+      const key=fields[match[1]],value=Number(match[2]);
+      if(seen.has(key)){result[key]=null;continue}
+      seen.add(key);
+      if(Number.isFinite(value)&&value>=0&&value<=300000)result[key]=value;
+    }
+    return result;
+  }
   // Read an optional NDJSON response from the same approved media endpoint.
   // The existing server still returns JSON; no extra requests are created.
   // A final snapshot is accepted only with a clean end of the stream.
@@ -6658,8 +6691,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       finishComposerDictation(job,"",true);input.value=next;input.setSelectionRange(caret,caret);
       input.dispatchEvent(new Event("input",{bubbles:true}));resizeInput();
       // A single tab-local diagnostic record; no audio, transcript, identifiers or network telemetry.
-      const metric=/(?:^|,\s*)whisper;dur=(\d+(?:\.\d+)?)(?:,|$)/.exec(response.headers.get("server-timing")||"");
-      lastDictationTiming={startupMs:Math.max(0,Math.round(job.recordingAt-job.clickedAt)),recorderFlushMs:job.recorderFlushed?Math.max(0,Math.round(flushedAt-job.stoppedAt)):null,captureReadyMs:Math.max(0,Math.round(flushedAt-job.stoppedAt)),audioPreparationMs:Math.max(0,Math.round(sentAt-flushedAt)),preparationMs:Math.max(0,Math.round(sentAt-job.stoppedAt)),responseMs:Math.max(0,Math.round(receivedAt-sentAt)),providerMs:metric?Number(metric[1]):null,localPcm:Boolean(pcm),firstPartialMs:job.firstPartialAt===undefined?null:Math.max(0,Math.round(job.firstPartialAt-job.stoppedAt)),totalMs:Math.max(0,Math.round(performance.now()-job.stoppedAt))};
+      const serverTiming=parseDictationServerTiming(response.headers.get("server-timing"));
+      lastDictationTiming={startupMs:Math.max(0,Math.round(job.recordingAt-job.clickedAt)),recorderFlushMs:job.recorderFlushed?Math.max(0,Math.round(flushedAt-job.stoppedAt)):null,captureReadyMs:Math.max(0,Math.round(flushedAt-job.stoppedAt)),audioPreparationMs:Math.max(0,Math.round(sentAt-flushedAt)),preparationMs:Math.max(0,Math.round(sentAt-job.stoppedAt)),responseMs:Math.max(0,Math.round(receivedAt-sentAt)),...serverTiming,livePreviewMs:job.firstLiveAt===undefined?null:Math.max(0,Math.round(job.firstLiveAt-job.recordingAt)),localPcm:Boolean(pcm),firstPartialMs:job.firstPartialAt===undefined?null:Math.max(0,Math.round(job.firstPartialAt-job.stoppedAt)),totalMs:Math.max(0,Math.round(performance.now()-job.stoppedAt))};
     }catch{if(ownsDictation(job))finishComposerDictation(job,"Не удалось распознать речь.",true)}
   }
   function stopComposerDictation(job){
@@ -6668,7 +6701,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const choice=$("#dictationLanguage").value;
     job.language=["kk","ru","en"].includes(choice)?choice:null;
     job.stoppedAt=performance.now();
-    job.phase="processing";job.approved=true;
+    job.transcript.approve();job.phase="processing";job.approved=true;
     clearTimeout(job.recordTimer);clearInterval(job.tick);job.recordTimer=job.tick=null;
     try{
       if(job.recorder?.state!=="recording")throw Error("Recorder unavailable");
@@ -6695,7 +6728,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     if(!allowRemote()){reportComposerDictation("В автономном предпросмотре ИИ недоступен.");return}
     if(!navigator.mediaDevices?.getUserMedia||typeof window.MediaRecorder!=="function"){reportComposerDictation("Микрофон недоступен.");return}
     const input=$("#messageInput");
-    const job={owner:current,screen:state.screen,privacy:Boolean($("#sessionTemporary")?.checked),draft:input.value,caret:input.selectionEnd??input.value.length,wasReadOnly:input.readOnly,phase:"permission",controller:new AbortController(),stream:null,recorder:null,chunks:[],bytes:0,clickedAt,transcript:createDictationTranscript()};
+    const job={owner:current,screen:state.screen,privacy:Boolean($("#sessionTemporary")?.checked),draft:input.value,caret:input.selectionEnd??input.value.length,wasReadOnly:input.readOnly,phase:"permission",controller:new AbortController(),stream:null,recorder:null,chunks:[],bytes:0,clickedAt,transcript:createDictationFlow(snapshot=>{
+      if(!ownsDictation(job)||job.phase!=="recording")return;
+      if(job.firstLiveAt===undefined&&snapshot.text.trim())job.firstLiveAt=performance.now();
+      job.previewText=snapshot.text;renderComposerDictation();
+    })};
     $("#dictationLanguage").value="auto";lastDictationTiming=null;
     dictationJob=job;input.readOnly=true;closePopovers();reportComposerDictation("Ожидается разрешение на использование микрофона.");resizeInput();
     job.permissionTimer=setTimeout(()=>finishComposerDictation(job,"Истекло время ожидания разрешения микрофона.",true),30000);
@@ -6724,7 +6761,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         job.recorderFlushed=true;startApprovedDictationTranscription(job);
       };
       startDictationPcm(job);
-      recorder.start(1000);job.recordingAt=performance.now();job.phase="recording";job.started=Date.now();startDictationMeter(job);
+      recorder.start(1000);job.recordingAt=performance.now();job.phase="recording";job.transcript.begin();job.started=Date.now();startDictationMeter(job);
       job.tick=setInterval(()=>updateDictationClock(job),250);
       job.recordTimer=setTimeout(()=>stopComposerDictation(job),59000);
       reportComposerDictation("Идёт запись...");

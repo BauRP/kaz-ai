@@ -360,6 +360,24 @@ test('local dictation PCM worklet preserves exact frame boundaries and rejects m
 });
 
 
+test('PCM quantum writes preserve full-limit samples and reject invalid or excessive ranges',()=>{
+  const source=readFileSync('public/dictation-pcm.js','utf8');
+  let Processor;const context={currentFrame:0,Uint8Array,DataView,Float32Array,Number,Math,
+    AudioWorkletProcessor:class{constructor(){this.messages=[];this.port={postMessage:data=>this.messages.push(data)}}},
+    registerProcessor:(_name,ctor)=>{Processor=ctor}
+  };
+  const vm=runInNewContext(source+'\n({setFrame:frame=>{globalThis.currentFrame=frame}})',context);
+  const p=new Processor();p.port.onmessage({data:{type:'start',frame:0}});
+  const samples=new Float32Array(128);for(let i=0;i<samples.length;i++)samples[i]=(i-64)/32;
+  for(let frame=0;frame<960000;frame+=128){vm.setFrame(frame);assert.equal(p.process([[samples]]),true)}
+  p.port.onmessage({data:{type:'stop',frame:960000}});
+  assert.equal(p.messages.length,1);assert.equal(p.messages[0].type,'wav');
+  const v=new DataView(p.messages[0].raw);assert.equal(v.byteLength,1920044);assert.equal(v.getUint32(40,true),1920000);
+  for(let i=0;i<960000;i++){const sample=Math.max(-1,Math.min(1,samples[i%128]));assert.equal(v.getInt16(44+i*2,true),Math.trunc(sample<0?sample*32768:sample*32767))}
+  const broken=new Processor();broken.port.onmessage({data:{type:'start',frame:0}});vm.setFrame(0);assert.equal(broken.process([[new Float32Array([.5,NaN,.5])]]),false);assert.equal(broken.messages[0].type,'fallback');
+  const excess=new Processor();excess.port.onmessage({data:{type:'start',frame:0}});vm.setFrame(0);assert.equal(excess.process([[new Float32Array(960001)]]),false);assert.equal(excess.messages[0].type,'fallback');
+});
+
 test('approved dictation uses the first complete source once, never before Stop or after cancellation',()=>{
   const session=readFileSync('public/session.js','utf8');
   const start=session.indexOf('  function startApprovedDictationTranscription(job){');

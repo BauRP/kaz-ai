@@ -34,6 +34,19 @@ class KazDictationPcm extends AudioWorkletProcessor {
     const s=Math.max(-1,Math.min(1,sample));
     this.view.setInt16(44+2*this.count++,s<0?s*32768:s*32767,true);return true;
   }
+  // The real-time path writes a whole render quantum with one capacity
+  // check and one count update; the exact signed PCM conversion is unchanged.
+  appendRange(samples,start,end){
+    const length=end-start;
+    if(length<0||start<0||end>samples.length||this.count+length>960000)return false;
+    const view=this.view;let offset=44+2*this.count;
+    for(let i=start;i<end;i++,offset+=2){
+      const sample=samples[i];if(!Number.isFinite(sample))return false;
+      const s=Math.max(-1,Math.min(1,sample));
+      view.setInt16(offset,s<0?s*32768:s*32767,true);
+    }
+    this.count+=length;return true;
+  }
   bufferPending(samples){
     // A gap or invalid sample invalidates the older range, not the recording
     // fallback. Only a contiguous, finite range can satisfy a late start.
@@ -77,9 +90,7 @@ class KazDictationPcm extends AudioWorkletProcessor {
     if(end<=this.nextFrame)return true;
     if(currentFrame>this.nextFrame){this.fail();return false}
     const until=this.stopFrame===null?end:Math.min(end,this.stopFrame);
-    for(let frame=this.nextFrame;frame<until;frame++){
-      if(!this.append(samples[frame-currentFrame])){this.fail();return false}
-    }
+    if(!this.appendRange(samples,this.nextFrame-currentFrame,until-currentFrame)){this.fail();return false}
     this.nextFrame=until;
     this.emitPreview();
     if(this.stopFrame!==null&&this.nextFrame>=this.stopFrame){this.finish();return false}

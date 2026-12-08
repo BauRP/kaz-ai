@@ -4257,7 +4257,8 @@ async function installVoiceFixture(page){
     v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);label(36,"data");v.setUint32(40,3200,true);
     Object.defineProperty(navigator,"mediaDevices",{configurable:true,value:{getUserMedia:async()=>({getTracks:()=>[{stop:()=>fixture.stops++}]})}});
     window.MediaRecorder=class{
-      constructor(){this.state="inactive";this.mimeType="audio/wav"}
+      static isTypeSupported(type){return type==="audio/wav"&&fixture.nativeWav===true}
+      constructor(stream,options){if(options&&fixture.rejectWav)throw Error("Unsupported recorder");fixture.recorderOptions=options||null;this.state="inactive";this.mimeType="audio/wav"}
       start(){this.state="recording"}
       stop(){if(this.state!=="recording")return;this.state="inactive";queueMicrotask(()=>{if(!fixture.empty){const payload=bytes.slice();if(fixture.nonCanonical){const view=new DataView(payload.buffer);view.setUint32(24,32000,true);view.setUint32(28,64000,true)}if(fixture.stereo){const view=new DataView(payload.buffer);view.setUint16(22,2,true);view.setUint32(28,64000,true);view.setUint16(32,4,true);for(let i=44;i<payload.length;i+=4){view.setInt16(i,8192,true);view.setInt16(i+2,0,true)}}this.ondataavailable?.({data:new Blob([payload],{type:"audio/wav"})})}this.onstop?.()})}
     };
@@ -4295,12 +4296,14 @@ test("composer microphone starts directly, transcribes on stop, preserves the dr
     for(const key of ["startupMs","recorderFlushMs","audioPreparationMs"])assert.ok(Number.isFinite(timing[key])&&timing[key]>=0,key);
     assert.ok(Math.abs(timing.preparationMs-timing.recorderFlushMs-timing.audioPreparationMs)<=1);
     assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
-    await page.evaluate(()=>{window.voiceFixture.empty=true});
+    await page.evaluate(()=>{window.voiceFixture.empty=true;window.voiceFixture.nativeWav=true});
     await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");await mic.click();
     await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="idle");
     assert.equal(requests,1);assert.equal(await input.inputValue(),"Before Dictated after");assert.equal(await page.evaluate(()=>window.KazSession.dictationTiming()),null);
-    await page.evaluate(()=>{window.voiceFixture.empty=false});
+    assert.deepEqual(await page.evaluate(()=>window.voiceFixture.recorderOptions),{mimeType:"audio/wav"});
+    await page.evaluate(()=>{window.voiceFixture.empty=false;window.voiceFixture.rejectWav=true});
     await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");
+    assert.equal(await page.evaluate(()=>window.voiceFixture.recorderOptions),null,"Unsupported native WAV must fall back");
     await page.locator("#dictationCancel").click();assert.equal(requests,1);
     assert.equal(await input.inputValue(),"Before Dictated after");assert.equal(await input.evaluate(el=>el.readOnly),false);
   });
@@ -4372,7 +4375,7 @@ test("inline dictation avoids redundant WAV decoding and offline resampling",asy
       await mic.click();await page.waitForFunction(()=>document.querySelector("#messageInput").value==="Сәлем");
       assert.equal(await page.evaluate(()=>window.dictationContextCount),created,"No new decoder after Stop");
       assert.equal(await page.evaluate(()=>window.dictationCloseCount),created);
-      assert.equal(await page.evaluate(()=>window.dictationDecodeCount),stereo?2:nonCanonical?1:0);
+      assert.equal(await page.evaluate(()=>window.dictationDecodeCount),stereo||nonCanonical?1:0);
       assert.equal(await page.evaluate(()=>window.dictationOfflineCount),0);
       const wav=requests.at(-1);assert.equal(wav.readUInt32LE(24),16000);assert.equal(wav.readUInt16LE(22),1);
       assert.equal(wav.length,nonCanonical||stereo?1644:3244);

@@ -3121,13 +3121,20 @@
       if(signal.aborted)abort();else signal.addEventListener("abort",abort,{once:true});
     });
   }
-  // Exact canonical WAV passthrough: no decode, resampling or re-encoding of samples.
-  // Match the Worker format and size limits; other formats use the existing decoder.
-  function canonicalDictationWav(raw){
+  // Fast path for a strict, complete 16-bit 16 kHz PCM WAV. No speech
+  // is trimmed; noncanonical WAV and compressed recordings use the decoder.
+  function directDictationWav(raw){
     const b=new Uint8Array(raw);
-    if(b.length<46||b.length>44+1920000||b.length%2)return false;
-    const v=new DataView(raw),label=(o,n)=>String.fromCharCode(...b.subarray(o,o+n));
-    return label(0,4)==="RIFF"&&v.getUint32(4,true)===b.length-8&&label(8,8)==="WAVEfmt "&&v.getUint32(16,true)===16&&v.getUint16(20,true)===1&&v.getUint16(22,true)===1&&v.getUint32(24,true)===16000&&v.getUint32(28,true)===32000&&v.getUint16(32,true)===2&&v.getUint16(34,true)===16&&label(36,4)==="data"&&v.getUint32(40,true)===b.length-44;
+    if(b.length<46||b.length>44+3840000||b.length%2)return null;
+    const v=new DataView(raw),label=(o,n)=>String.fromCharCode(...b.subarray(o,o+n)),channels=v.getUint16(22,true),block=channels*2;
+    if(![1,2].includes(channels)||label(0,4)!=="RIFF"||v.getUint32(4,true)!==b.length-8||label(8,8)!=="WAVEfmt "||v.getUint32(16,true)!==16||v.getUint16(20,true)!==1||v.getUint32(24,true)!==16000||v.getUint32(28,true)!==16000*block||v.getUint16(32,true)!==block||v.getUint16(34,true)!==16||label(36,4)!=="data"||v.getUint32(40,true)!==b.length-44||(b.length-44)%block||(b.length-44)/block>960000)return null;
+    if(channels===1)return b;
+    // Preserve the same speaker downmix and quantization as Web Audio.
+    const n=(b.length-44)/4,bytes=new Uint8Array(44+n*2),out=new DataView(bytes.buffer);
+    bytes.set(b.subarray(0,44));
+    out.setUint32(4,bytes.length-8,true);out.setUint16(22,1,true);out.setUint32(28,32000,true);out.setUint16(32,2,true);out.setUint32(40,n*2,true);
+    for(let i=0;i<n;i++){const sample=(v.getInt16(44+i*4,true)+v.getInt16(46+i*4,true))/65536;out.setInt16(44+i*2,sample<0?sample*32768:sample*32767,true)}
+    return bytes;
   }
   async function mediaAudio(file,signal,range=null,fastDictation=false,dictationOwner=null){
     signal?.throwIfAborted();
@@ -3136,7 +3143,7 @@
     // Read first: an already valid 16 kHz mono WAV needs no audio engine.
     const raw=await mediaAwait(file.arrayBuffer(),signal);
     signal?.throwIfAborted();
-    if(fastDictation&&!range&&canonicalDictationWav(raw))return new Uint8Array(raw);
+    if(fastDictation&&!range){const pcm=directDictationWav(raw);if(pcm)return pcm}
     if(!Audio||(!Offline&&!fastDictation))throw Error("Обработка аудио не поддерживается.");
     let ctx;
     try{
@@ -3989,8 +3996,13 @@
     if(language.getAttribute("aria-label")!==languageLabel)language.setAttribute("aria-label",languageLabel);
     if(language.options[0].textContent!==autoLabel)language.options[0].textContent=autoLabel;
     clock.hidden=phase!=="recording";
-    const seconds=phase==="recording"?Math.min(60,Math.floor((Date.now()-dictationJob.started)/1000)):0;
-    clock.textContent=phase==="recording"?Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0")+" / 1:00":"";
+    if(phase==="recording")updateDictationClock(dictationJob);else clock.textContent="";
+  }
+  function updateDictationClock(job){
+    if(!ownsDictation(job)||job.phase!=="recording")return;
+    const clock=$("#dictationElapsed"),seconds=Math.min(60,Math.max(0,Math.floor((Date.now()-job.started)/1000)));
+    const value=Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0")+" / 1:00";
+    if(clock.textContent!==value)clock.textContent=value;
   }
   function reportComposerDictation(text){dictationStatus=text;renderComposerDictation()}
   // Meter observes the SAME stream locally. It never connects to speakers,
@@ -4115,14 +4127,24 @@
     const choice=$("#dictationLanguage").value;
     job.language=["kk","ru","en"].includes(choice)?choice:null;
     job.stoppedAt=performance.now();
-    job.phase="processing";job.approved=true;stopDictationMeter(job,true);reportComposerDictation("Распознавание речи...");
+    job.phase="processing";job.approved=true;
+    clearTimeout(job.recordTimer);clearInterval(job.tick);job.recordTimer=job.tick=null;
     try{
       if(job.recorder?.state!=="recording")throw Error("Recorder unavailable");
       job.stopTimer=setTimeout(()=>finishComposerDictation(job,"Не удалось записать аудио.",true),5000);
-      // Keep tracks alive until the recorder has emitted its final data chunk.
-      // The stop watchdog guarantees release even if the browser never calls onstop.
+      // Ask the native recorder to flush immediately, before UI work.
+      // Keep tracks alive until its final data and stop events have arrived.
       job.recorder.stop();
+      if(ownsDictation(job)){stopDictationMeter(job,true);reportComposerDictation("Распознавание речи...")}
     }catch{finishComposerDictation(job,"Не удалось записать аудио.",true)}
+  }
+  // Use native lossless PCM when the browser explicitly advertises it.
+  // Do not force unsupported MIME types or change the regular audio tools.
+  function createDictationRecorder(stream){
+    try{
+      if(typeof MediaRecorder.isTypeSupported==="function"&&MediaRecorder.isTypeSupported("audio/wav"))return new MediaRecorder(stream,{mimeType:"audio/wav"});
+    }catch{}
+    return new MediaRecorder(stream);
   }
   async function toggleComposerDictation(){
     const clickedAt=performance.now();
@@ -4145,7 +4167,7 @@
       if(!job.tracks.length||job.tracks.every(track=>track.readyState==="ended"))throw Error("No live microphone");
       job.onTrackEnded=()=>{if(ownsDictation(job)&&job.phase==="recording")finishComposerDictation(job,"Микрофон отключён. Запись не отправлена.",true)};
       for(const track of job.tracks)track.addEventListener?.("ended",job.onTrackEnded);
-      const recorder=new MediaRecorder(stream);job.recorder=recorder;
+      const recorder=createDictationRecorder(stream);job.recorder=recorder;
       recorder.ondataavailable=event=>{
         if(!ownsDictation(job)||!event.data?.size)return;
         job.bytes+=event.data.size;
@@ -4159,7 +4181,7 @@
         job.transcribing=true;void transcribeComposerDictation(job);
       };
       recorder.start(1000);job.recordingAt=performance.now();job.phase="recording";job.started=Date.now();startDictationMeter(job);
-      job.tick=setInterval(()=>{if(ownsDictation(job))renderComposerDictation()},250);
+      job.tick=setInterval(()=>updateDictationClock(job),250);
       job.recordTimer=setTimeout(()=>stopComposerDictation(job),59000);
       reportComposerDictation("Идёт запись...");
     }catch{if(ownsDictation(job))finishComposerDictation(job,"Нет доступа к микрофону.",true)}

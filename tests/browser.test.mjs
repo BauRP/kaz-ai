@@ -5031,3 +5031,52 @@ test("unsupported audio decoding gives an explicit error and never sends a provi
     assert.equal(await page.locator("#mediaAudioSave").isVisible(),true);
   });
 });
+
+test("dictation shows real partial snapshots separately from the draft and commits only a clean final",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8");
+    await page.route("https://kaz-ai.test/**",route=>route.fulfill({contentType:"text/html",body:html}));
+    await page.goto("https://kaz-ai.test/");await installVoiceFixture(page);
+    await page.evaluate(()=>{
+      const nativeFetch=window.fetch.bind(window),encoder=new TextEncoder();
+      window.dictationStreamCalls=0;window.dictationStreamCancels=0;
+      window.fetch=(url,options)=>{
+        if(url!=="/api/media")return nativeFetch(url,options);
+        window.dictationStreamCalls++;
+        return Promise.resolve(new Response(new ReadableStream({
+          start(controller){window.dictationPush=(event)=>controller.enqueue(encoder.encode(JSON.stringify(event)+"\n"));window.dictationEnd=()=>controller.close()},
+          cancel(){window.dictationStreamCancels++}
+        }),{headers:{"content-type":"application/x-ndjson"}}));
+      };
+    });
+    const mic=page.locator(".mic-button"),input=page.locator("#messageInput"),label=page.locator("#dictationStatus");
+    async function begin(){
+      const calls=await page.evaluate(()=>window.dictationStreamCalls);
+      await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");
+      assert.equal(await page.evaluate(()=>window.dictationStreamCalls),calls);
+      await mic.click();await page.waitForFunction(n=>window.dictationStreamCalls===n+1,calls);
+    }
+    await input.fill("Before after");await input.evaluate(el=>el.setSelectionRange(7,7));
+    await begin();
+    await page.evaluate(()=>window.dictationPush({seq:1,type:"partial",text:"Сә"}));
+    await page.waitForFunction(()=>document.querySelector("#dictationStatus").textContent==="Сә");
+    assert.equal(await input.inputValue(),"Before after");
+    await page.evaluate(()=>window.dictationPush({seq:2,type:"partial",text:"Сәлем <b>world</b>"}));
+    await page.waitForFunction(()=>document.querySelector("#dictationStatus").textContent==="Сәлем <b>world</b>");
+    assert.equal(await label.locator("b").count(),0);
+    await page.evaluate(()=>{window.dictationPush({seq:3,type:"final",text:"Сәлем, мир!"});window.dictationEnd()});
+    await page.waitForFunction(()=>document.querySelector("#messageInput").value==="Before Сәлем, мир! after");
+    assert.equal(await page.locator("#dictationInline").isVisible(),false);
+    const timing=await page.evaluate(()=>window.KazSession.dictationTiming());assert.ok(Number.isFinite(timing.firstPartialMs)&&timing.firstPartialMs>=0&&timing.firstPartialMs<=timing.totalMs);
+    const saved=await input.inputValue();
+    await begin();await page.evaluate(()=>window.dictationPush({seq:1,type:"partial",text:"Not final"}));
+    await page.waitForFunction(()=>document.querySelector("#dictationStatus").textContent==="Not final");
+    await page.locator("#dictationCancel").click();await page.waitForFunction(()=>window.dictationStreamCancels===1);
+    assert.equal(await input.inputValue(),saved);
+    assert.equal(await page.evaluate(()=>window.KazSession.dictationTiming()),null);
+    await begin();await page.evaluate(()=>{window.dictationPush({seq:1,type:"partial",text:"Incomplete"});window.dictationEnd()});
+    await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="idle");
+    assert.equal(await input.inputValue(),saved);
+    assert.equal(await page.evaluate(()=>window.KazSession.dictationTiming()),null);
+  });
+});

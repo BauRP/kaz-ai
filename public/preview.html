@@ -6365,7 +6365,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     button.title=uiText(key);button.setAttribute("aria-label",uiText(key));button.setAttribute("aria-pressed",String(phase==="recording"));
     button.dataset.dictationPhase=phase;button.disabled=phase==="processing"||phase==="permission";
     button.querySelector("use").setAttribute("href",phase==="recording"?"#ic-check":"#ic-mic");
-    const translated=uiText(dictationStatus);if(label.textContent!==translated)label.textContent=translated;
+    // Partial recognition is untrusted literal text, never a translation key.
+    const preview=phase==="processing"||phase==="recording"?dictationJob?.previewText:"";
+    const translated=preview||uiText(dictationStatus);
+    if(label.textContent!==translated)label.textContent=translated;
+    if(preview)label.setAttribute("dir","auto");else label.removeAttribute("dir");
     row.hidden=phase==="idle"&&!dictationStatus;row.dataset.phase=phase;
     cancel.hidden=phase==="idle";cancel.title=uiText("Отменить");cancel.setAttribute("aria-label",uiText("Отменить"));
     $("#dictationWave").hidden=phase!=="recording"||!dictationJob?.meter;
@@ -6454,7 +6458,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     dictationJob=null;job.controller.abort();clearTimeout(job.requestTimer);clearTimeout(job.stopTimer);clearTimeout(job.permissionTimer);
     const recorder=job.recorder;job.recorder=null;
     if(recorder){recorder.ondataavailable=null;recorder.onstop=null;recorder.onerror=null;try{if(recorder.state==="recording")recorder.stop()}catch{}}
-    releaseDictationTracks(job);closeDictationDecoder(job);job.chunks.length=0;job.transcript.cancel();
+    releaseDictationTracks(job);closeDictationDecoder(job);job.chunks.length=0;job.transcript.cancel();job.previewText="";
     const input=$("#messageInput");input.readOnly=job.wasReadOnly;
     reportComposerDictation(message);resizeInput();
     if(focus&&["chat","welcome"].includes(state.screen))input.focus({preventScroll:true});
@@ -6481,6 +6485,53 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     function cancel(){cancelled=true;text=""}
     return {accept,cancel,snapshot};
   }
+  // Read an optional NDJSON response from the same approved media endpoint.
+  // The existing server still returns JSON; no extra requests are created.
+  // A final snapshot is accepted only with a clean end of the stream.
+  async function readDictationResponse(response,signal,transcript,onPartial){
+    const type=(response.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
+    if(type!=="application/x-ndjson"){
+      const result=await mediaResponse(response,signal);
+      if(result?.kind!=="audio")throw Error("Invalid transcript");
+      return transcript.accept({type:"final",seq:1,text:result.text});
+    }
+    const reader=response.body?.getReader();
+    if(!reader)throw Error("Invalid transcript stream");
+    const decoder=new TextDecoder("utf-8",{fatal:true});
+    let pending="",bytes=0,ended=false,count=0;
+    const consume=line=>{
+      if(line.endsWith("\r"))line=line.slice(0,-1);
+      if(!line.trim())return;
+      if(line.length>160000||++count>256)throw Error("Transcript stream limit");
+      signal.throwIfAborted();
+      const snapshot=transcript.accept(JSON.parse(line));
+      if(!snapshot.final)onPartial(snapshot);
+    };
+    const cancel=()=>{if(!ended)try{void reader.cancel().catch(()=>{})}catch{}};
+    signal.addEventListener("abort",cancel,{once:true});
+    try{
+      while(true){
+        signal.throwIfAborted();
+        const {done,value}=await mediaAwait(reader.read(),signal);
+        signal.throwIfAborted();
+        if(done){ended=true;break}
+        bytes+=value.byteLength;
+        if(bytes>6*1024*1024)throw Error("Transcript stream limit");
+        pending+=decoder.decode(value,{stream:true});
+        let pos;
+        while((pos=pending.indexOf("\n"))>=0){consume(pending.slice(0,pos));pending=pending.slice(pos+1)}
+        if(pending.length>160000)throw Error("Transcript stream limit");
+      }
+      pending+=decoder.decode();
+      if(pending)consume(pending);
+      const result=transcript.snapshot();
+      if(!result.final||result.cancelled)throw Error("Incomplete transcript");
+      return result;
+    }finally{
+      signal.removeEventListener("abort",cancel);cancel();
+      try{reader.releaseLock()}catch{}
+    }
+  }
   async function transcribeComposerDictation(job){
     if(!ownsDictation(job))return;
     const flushedAt=performance.now();
@@ -6498,13 +6549,16 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(!ownsDictation(job))return;
       // The same-origin Worker validates raw WAV; avoid client Base64 and JSON overhead.
       const sentAt=performance.now();
-      const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"content-type":"audio/wav",accept:"application/json",...(job.language?{"x-kaz-ai-dictation-language":job.language}:{})},credentials:"same-origin",cache:"no-store",redirect:"error",body:audio,signal}),signal);
-      const result=await mediaResponse(response,signal);
-      const receivedAt=performance.now();
+      const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"content-type":"audio/wav",accept:"application/json, application/x-ndjson",...(job.language?{"x-kaz-ai-dictation-language":job.language}:{})},credentials:"same-origin",cache:"no-store",redirect:"error",body:audio,signal}),signal);
       if(!ownsDictation(job))return;
       if(!response.ok){finishComposerDictation(job,response.status===429?"Лимит распознавания исчерпан. Попробуйте позже.":"Не удалось распознать речь.",true);return}
-      if(result?.kind!=="audio")throw Error("Invalid transcript");
-      const transcript=job.transcript.accept({type:"final",seq:1,text:result.text});
+      const transcript=await readDictationResponse(response,signal,job.transcript,snapshot=>{
+        if(!ownsDictation(job))return;
+        if(job.firstPartialAt===undefined&&snapshot.text.trim())job.firstPartialAt=performance.now();
+        job.previewText=snapshot.text;renderComposerDictation();
+      });
+      const receivedAt=performance.now();
+      if(!ownsDictation(job))return;
       const text=transcript.text.trim(),input=$("#messageInput");
       if(!hasVisibleName(text)){finishComposerDictation(job,"Речь не распознана.",true);return}
       if(input.value!==job.draft||composerComposing){finishComposerDictation(job,"Черновик изменился. Запись не вставлена.",true);return}
@@ -6517,7 +6571,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       input.dispatchEvent(new Event("input",{bubbles:true}));resizeInput();
       // A single tab-local diagnostic record; no audio, transcript, identifiers or network telemetry.
       const metric=/(?:^|,\s*)whisper;dur=(\d+(?:\.\d+)?)(?:,|$)/.exec(response.headers.get("server-timing")||"");
-      lastDictationTiming={startupMs:Math.max(0,Math.round(job.recordingAt-job.clickedAt)),recorderFlushMs:Math.max(0,Math.round(flushedAt-job.stoppedAt)),audioPreparationMs:Math.max(0,Math.round(sentAt-flushedAt)),preparationMs:Math.max(0,Math.round(sentAt-job.stoppedAt)),responseMs:Math.max(0,Math.round(receivedAt-sentAt)),providerMs:metric?Number(metric[1]):null,totalMs:Math.max(0,Math.round(performance.now()-job.stoppedAt))};
+      lastDictationTiming={startupMs:Math.max(0,Math.round(job.recordingAt-job.clickedAt)),recorderFlushMs:Math.max(0,Math.round(flushedAt-job.stoppedAt)),audioPreparationMs:Math.max(0,Math.round(sentAt-flushedAt)),preparationMs:Math.max(0,Math.round(sentAt-job.stoppedAt)),responseMs:Math.max(0,Math.round(receivedAt-sentAt)),providerMs:metric?Number(metric[1]):null,firstPartialMs:job.firstPartialAt===undefined?null:Math.max(0,Math.round(job.firstPartialAt-job.stoppedAt)),totalMs:Math.max(0,Math.round(performance.now()-job.stoppedAt))};
     }catch{if(ownsDictation(job))finishComposerDictation(job,"Не удалось распознать речь.",true)}
   }
   function stopComposerDictation(job){

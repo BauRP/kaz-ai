@@ -311,3 +311,27 @@ test('dictation transcript snapshots replace partials, finalize exactly once and
   assert.throws(()=>s.accept({seq:2,type:'final',text:'late'}),/closed/);
   const batch=make();assert.equal(batch.accept({seq:1,type:'final',text:''}).final,true);
 });
+
+test('dictation NDJSON reader handles chunked UTF-8, malformed sequences and missing finals without inserting text',async()=>{
+  const session=readFileSync('public/session.js','utf8');
+  const start=session.indexOf('  function createDictationTranscript(){');
+  const end=session.indexOf('  async function transcribeComposerDictation(job){',start);
+  const readerStart=session.indexOf('  function mediaAwait('),readerEnd=session.indexOf('  async function mediaAudio(',readerStart);
+  assert.ok(start>=0&&end>start&&readerStart>=0&&readerEnd>readerStart);
+  const {createDictationTranscript:make,readDictationResponse:read}=runInNewContext(session.slice(readerStart,readerEnd)+'\n'+session.slice(start,end)+'\n({createDictationTranscript,readDictationResponse})',{TextDecoder,DOMException,Uint8Array,DataView});
+  const encode=new TextEncoder();
+  const events=[{seq:1,type:'partial',text:'Қазақша'},{seq:2,type:'partial',text:'Привет'},{seq:3,type:'final',text:'Hello!'}];
+  function response(lines){
+    const bytes=encode.encode(lines),stream=new ReadableStream({start(c){for(let i=0;i<bytes.length;i+=3)c.enqueue(bytes.slice(i,i+3));c.close()}});
+    return new Response(stream,{headers:{'content-type':'application/x-ndjson; charset=utf-8'}});
+  }
+  const signal=new AbortController().signal,partials=[];
+  const result=await read(response(events.map(x=>JSON.stringify(x)).join('\r\n')),signal,make(),s=>partials.push(s.text));
+  assert.equal(result.text,'Hello!');assert.equal(result.final,true);assert.equal(partials.join('|'),'Қазақша|Привет');
+  await assert.rejects(read(response(JSON.stringify(events[0])),signal,make(),()=>{}),/Incomplete transcript/);
+  await assert.rejects(read(response(JSON.stringify(events[0])+'\n'+JSON.stringify(events[0])),signal,make(),()=>{}),/Invalid transcript/);
+  await assert.rejects(read(response(events.map(x=>JSON.stringify(x)).join('\n')+'\n'+JSON.stringify({seq:4,type:'partial',text:'late'})),signal,make(),()=>{}),/closed/);
+  await assert.rejects(read(response('{not json}'),signal,make(),()=>{}));
+  const cancelled=new AbortController();cancelled.abort();
+  await assert.rejects(read(response(JSON.stringify(events[0])),cancelled.signal,make(),()=>{}),e=>e.name==='AbortError');
+});

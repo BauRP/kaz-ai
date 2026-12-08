@@ -5093,11 +5093,12 @@ test("local PCM capture uses the original microphone and falls back without wait
     await page.goto("https://kaz-ai.test/");await installVoiceFixture(page);
     await page.evaluate(()=>{
       const nativeGet=navigator.mediaDevices.getUserMedia;
-      window.pcmFixture={contexts:0,closed:0,ports:0,portClosed:0,permissions:0,mode:"complete"};
+      window.pcmFixture={contexts:0,closed:0,ports:0,portClosed:0,permissions:0,resumed:0,earlyResume:0,mode:"complete"};
       const f=window.pcmFixture;
-      navigator.mediaDevices.getUserMedia=async(...args)=>{f.permissions++;await new Promise(r=>setTimeout(r,30));return nativeGet(...args)};
+      navigator.mediaDevices.getUserMedia=async(...args)=>{f.permissions++;f.permissionPending=true;await new Promise(r=>setTimeout(r,30));f.permissionPending=false;return nativeGet(...args)};
       window.AudioContext=class extends EventTarget{
-        constructor(){super();this.sampleRate=16000;this.state="running";this.epoch=performance.now();f.contexts++}
+        constructor(){super();this.sampleRate=16000;this.state="suspended";this.epoch=performance.now();f.contexts++}
+        resume(){f.resumed++;if(f.permissionPending)f.earlyResume++;this.state="running";return Promise.resolve()}
         get currentTime(){return (performance.now()-this.epoch)/1000}
         get audioWorklet(){return {addModule:async path=>{if(path!=="./dictation-pcm.js")throw Error("unexpected module")}}}
         createMediaStreamSource(){return {connect(){},disconnect(){}}}
@@ -5142,6 +5143,6 @@ test("local PCM capture uses the original microphone and falls back without wait
     await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");
     await page.locator("#dictationCancel").click();assert.equal(requests.length,3);
     const counts=await page.evaluate(()=>window.pcmFixture);
-    assert.equal(counts.permissions,4);assert.equal(counts.contexts,4);assert.equal(counts.closed,4);assert.equal(counts.ports,4);assert.equal(counts.portClosed,4);
+    assert.equal(counts.permissions,4);assert.equal(counts.contexts,4);assert.equal(counts.closed,4);assert.equal(counts.ports,4);assert.equal(counts.portClosed,4);assert.equal(counts.resumed,4);assert.equal(counts.earlyResume,4);
   });
 });

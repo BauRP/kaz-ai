@@ -373,3 +373,24 @@ test('approved dictation uses the first complete source once, never before Stop 
   const cancelled=job();cancelled.cancelled=true;assert.equal(begin(cancelled),false);cancelled.recorderFlushed=true;assert.equal(begin(cancelled),false);
   const unapproved=job();unapproved.approved=false;unapproved.recorderFlushed=true;assert.equal(begin(unapproved),false);assert.equal(requests,3);
 });
+
+
+test('PCM late start recovers only exact contiguous permitted frames and rejects expired or invalid coverage',()=>{
+  const source=readFileSync('public/dictation-pcm.js','utf8');
+  let Processor;const context={currentFrame:0,Uint8Array,DataView,Float32Array,Number,Math,
+    AudioWorkletProcessor:class{constructor(){this.messages=[];this.port={postMessage:data=>this.messages.push(data)}}},
+    registerProcessor:(name,ctor)=>{assert.equal(name,'kaz-dictation-pcm');Processor=ctor}
+  };
+  const vm=runInNewContext(source+'\n({setFrame:frame=>{globalThis.currentFrame=frame}})',context);
+  const feed=(p,frame,values)=>{vm.setFrame(frame);return p.process([[new Float32Array(values)]])};
+  const start=(p,frame)=>p.port.onmessage({data:{type:'start',frame}}),stop=(p,frame)=>p.port.onmessage({data:{type:'stop',frame}});
+  const samples=p=>{const v=new DataView(p.messages[0].raw);return Array.from({length:v.getUint32(40,true)/2},(_,i)=>v.getInt16(44+i*2,true))};
+  const late=new Processor();feed(late,100,[1,.5,-.5,0]);feed(late,104,[.25,-.25]);start(late,102);assert.equal(late.pending,null);feed(late,106,[1,-1]);stop(late,107);assert.deepEqual(samples(late),[-16384,0,8191,-8192,32767]);
+  const wrap=new Processor();feed(wrap,0,new Float32Array(2100).fill(.5));start(wrap,2098);stop(wrap,2100);assert.deepEqual(samples(wrap),[16383,16383]);
+  const expired=new Processor();feed(expired,0,new Float32Array(2100));start(expired,51);assert.equal(expired.messages[0].type,'fallback');assert.equal(expired.pending,null);
+  const gap=new Processor();feed(gap,0,[1,1]);feed(gap,4,[.5,.5]);start(gap,1);assert.equal(gap.messages[0].type,'fallback');
+  const afterGap=new Processor();feed(afterGap,0,[1,1]);feed(afterGap,4,[.5,.5]);start(afterGap,4);stop(afterGap,6);assert.deepEqual(samples(afterGap),[16383,16383]);
+  const invalid=new Processor();feed(invalid,0,[1,NaN]);feed(invalid,2,[.5,.5]);start(invalid,1);assert.equal(invalid.messages[0].type,'fallback');
+  const future=new Processor();feed(future,0,[1,1]);start(future,3);feed(future,2,[1,-1]);stop(future,4);assert.deepEqual(samples(future),[-32768]);
+  const onlyOld=new Processor();feed(onlyOld,0,[1,1]);start(onlyOld,2);assert.equal(onlyOld.count,0);feed(onlyOld,2,[.25]);stop(onlyOld,3);assert.deepEqual(samples(onlyOld),[8191]);
+});

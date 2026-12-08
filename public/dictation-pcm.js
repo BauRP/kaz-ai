@@ -5,16 +5,42 @@ class KazDictationPcm extends AudioWorkletProcessor {
     super();
     this.startFrame=null;this.stopFrame=null;this.nextFrame=null;this.count=0;this.closed=false;
     this.bytes=new Uint8Array(44+960000*2);this.view=new DataView(this.bytes.buffer);
+    // The node is connected only after microphone permission. Retain at most
+    // 128 ms locally to cover message-port scheduling, never prepend audio.
+    this.pending=new Float32Array(2048);this.pendingStart=null;this.pendingEnd=null;
     this.port.onmessage=({data})=>{
       if(this.closed)return;
       if(data?.type==="start"&&this.startFrame===null&&Number.isSafeInteger(data.frame)&&data.frame>=0){
         this.startFrame=this.nextFrame=data.frame;
+        const end=this.pendingEnd;
+        if(end!==null&&data.frame<end){
+          if(data.frame<this.pendingStart){this.fail();return}
+          for(let frame=data.frame;frame<end;frame++){
+            if(!this.append(this.pending[frame%this.pending.length])){this.fail();return}
+          }
+          this.nextFrame=end;
+        }
+        this.pending=null;this.pendingStart=this.pendingEnd=null;
       }else if(data?.type==="stop"&&this.startFrame!==null&&this.stopFrame===null&&Number.isSafeInteger(data.frame)&&data.frame>this.startFrame&&data.frame-this.startFrame<=960000){
         this.stopFrame=data.frame;if(this.nextFrame>=this.stopFrame)this.finish();
       }else this.fail();
     };
   }
-  fail(){if(!this.closed){this.closed=true;this.bytes=null;this.view=null;this.port.postMessage({type:"fallback"})}}
+  fail(){if(!this.closed){this.closed=true;this.bytes=null;this.view=null;this.pending=null;this.port.postMessage({type:"fallback"})}}
+  append(sample){
+    if(this.count>=960000||!Number.isFinite(sample))return false;
+    const s=Math.max(-1,Math.min(1,sample));
+    this.view.setInt16(44+2*this.count++,s<0?s*32768:s*32767,true);return true;
+  }
+  bufferPending(samples){
+    // A gap or invalid sample invalidates the older range, not the recording
+    // fallback. Only a contiguous, finite range can satisfy a late start.
+    for(let i=0;i<samples.length;i++)if(!Number.isFinite(samples[i])){this.pendingStart=this.pendingEnd=null;return}
+    if(this.pendingEnd!==currentFrame)this.pendingStart=currentFrame;
+    const end=currentFrame+samples.length;
+    for(let frame=Math.max(currentFrame,end-this.pending.length);frame<end;frame++)this.pending[frame%this.pending.length]=samples[frame-currentFrame];
+    this.pendingEnd=end;this.pendingStart=Math.max(this.pendingStart,end-this.pending.length);
+  }
   finish(){
     if(this.closed)return;
     const n=this.stopFrame-this.startFrame;
@@ -27,19 +53,15 @@ class KazDictationPcm extends AudioWorkletProcessor {
   }
   process(inputs){
     if(this.closed)return false;
-    if(this.startFrame===null)return true;
     const samples=inputs[0]?.[0];
     if(!samples?.length)return true;
+    if(this.startFrame===null){this.bufferPending(samples);return true}
     const end=currentFrame+samples.length;
     if(end<=this.nextFrame)return true;
     if(currentFrame>this.nextFrame){this.fail();return false}
     const until=this.stopFrame===null?end:Math.min(end,this.stopFrame);
     for(let frame=this.nextFrame;frame<until;frame++){
-      if(this.count>=960000){this.fail();return false}
-      const sample=samples[frame-currentFrame];
-      if(!Number.isFinite(sample)){this.fail();return false}
-      const s=Math.max(-1,Math.min(1,sample));
-      this.view.setInt16(44+2*this.count++,s<0?s*32768:s*32767,true);
+      if(!this.append(samples[frame-currentFrame])){this.fail();return false}
     }
     this.nextFrame=until;
     if(this.stopFrame!==null&&this.nextFrame>=this.stopFrame){this.finish();return false}

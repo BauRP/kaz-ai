@@ -4021,6 +4021,9 @@
       context=new Audio({sampleRate:16000});
       job.preparedAudio=context;
       if(context.sampleRate!==16000||!context.audioWorklet)return;
+      // Resume within the original click, before the asynchronous permission
+      // result can consume user activation. Never delay the native recorder.
+      if(context.state==="suspended")try{Promise.resolve(context.resume()).catch(()=>{})}catch{}
       Promise.resolve(context.audioWorklet.addModule("./dictation-pcm.js")).then(()=>{
         if(ownsDictation(job)&&job.preparedAudio===context)job.pcmReady=true;
       }).catch(()=>{});

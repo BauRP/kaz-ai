@@ -498,3 +498,23 @@ test('dictation PCM normalizes safe WAV metadata without decoding or dropping a 
   for(const invalid of [riff(format(),audio(samples),audio(samples)),riff(format(),format(),audio(samples)),riff(audio(samples),format()),riff(format(),chunk('LIST',Uint8Array.of(119,97,118,108)),audio(samples)),riff(format(),chunk('xxxx',Uint8Array.of(0)),audio(samples)),riff(format(),chunk('data',Uint8Array.of(1,2,3))),riff(format(),chunk('data',new Uint8Array(1920002))),riff(format(),...Array.from({length:127},()=>meta),audio(samples))])assert.equal(normalize(invalid),null);
   const malformed=riff(format(),meta,audio(samples));new DataView(malformed).setUint32(40,0xffffffff,true);assert.equal(normalize(malformed),null);
 });
+
+
+test('dictation native failure after approved Stop may use only exact independent PCM',()=>{
+  const session=readFileSync('public/session.js','utf8');
+  const a=session.indexOf('  function canCompleteDictationPcm('),b=session.indexOf('  function stopDictationPcm(',a);
+  const c=session.indexOf('  function startApprovedDictationTranscription('),d=session.indexOf('  async function transcribeComposerDictation(',c);
+  const finished=[],sent=[];
+  const {canCompleteDictationPcm:valid,handleDictationRecorderFailure:fail,invalidateDictationPcm:invalidate,startApprovedDictationTranscription:start}=runInNewContext(session.slice(a,b)+session.slice(c,d)+'\n({canCompleteDictationPcm,handleDictationRecorderFailure,invalidateDictationPcm,startApprovedDictationTranscription})',{
+    ownsDictation:j=>!j.closed,finishComposerDictation:j=>{j.closed=true;finished.push(j)},transcribeComposerDictation:j=>sent.push(j)
+  });
+  const make=()=>({phase:'processing',approved:true,stopIssued:true,recorder:{onstop:()=>{},onerror:()=>{},ondataavailable:()=>{}},chunks:[1],bytes:10,pcmCapture:{startFrame:100,stopFrame:200,invalid:false,wav:null}});
+  const j=make();assert.equal(valid(j),true);assert.equal(fail(j),true);assert.equal(j.recorderFailed,true);assert.equal(j.bytes,0);assert.equal(j.recorder.onstop,null);assert.equal(sent.length,0);
+  j.recorderFlushed=true;assert.equal(start(j),false);j.pcmCapture.wav=new Uint8Array(244);assert.equal(start(j),true);assert.equal(start(j),false);assert.equal(sent.length,1);
+  const early=make();early.phase='recording';assert.equal(fail(early),false);assert.equal(early.closed,true);
+  const missing=make();missing.pcmCapture.stopFrame=null;assert.equal(fail(missing),false);assert.equal(missing.closed,true);
+  const invalid=make();invalid.pcmCapture.invalid=true;assert.equal(fail(invalid),false);
+  const tooLong=make();tooLong.pcmCapture.stopFrame=960101;assert.equal(valid(tooLong),false);
+  const later=make();assert.equal(fail(later),true);invalidate(later,later.pcmCapture);assert.equal(later.closed,true);assert.equal(sent.length,1);
+  const native=make();invalidate(native,native.pcmCapture);assert.equal(native.closed,undefined);native.recorderFlushed=true;assert.equal(start(native),true);assert.equal(sent.length,2);
+});

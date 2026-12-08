@@ -5122,6 +5122,8 @@ test("local PCM capture uses the original microphone and falls back without wait
         disconnect(){}
       };
     });
+    // Hold native stop; the complete PCM must not wait.
+    await page.evaluate(()=>{const stop=MediaRecorder.prototype.stop;MediaRecorder.prototype.stop=function(){if(window.pcmFixture.mode!=="complete")return stop.call(this);const late=this.onstop;window.pcmFixture.lateStop=()=>late?.();this.state="inactive"}});
     const mic=page.locator(".mic-button"),input=page.locator("#messageInput");
     for(const mode of ["complete","missing","invalid"]){
       await page.evaluate(mode=>window.pcmFixture.mode=mode,mode);await input.fill("");
@@ -5132,6 +5134,9 @@ test("local PCM capture uses the original microphone and falls back without wait
       assert.equal(requests.length,before+1);
       const timing=await page.evaluate(()=>window.KazSession.dictationTiming());
       assert.equal(timing.localPcm,mode==="complete");
+      assert.ok(Number.isFinite(timing.captureReadyMs)&&timing.captureReadyMs>=0);
+      if(mode==="complete"){assert.equal(timing.recorderFlushMs,null);await page.evaluate(()=>window.pcmFixture.lateStop());assert.equal(requests.length,before+1)}
+      else assert.ok(Number.isFinite(timing.recorderFlushMs));
       assert.equal(requests.at(-1).readInt16LE(44),mode==="complete"?12345:0);
     }
     await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");

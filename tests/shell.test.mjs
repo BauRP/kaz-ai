@@ -358,3 +358,18 @@ test('local dictation PCM worklet preserves exact frame boundaries and rejects m
   assert.equal(tail.messages.length,0);vm.setFrame(12);assert.equal(tail.process([[new Float32Array([-.25,1])]]),false);
   assert.equal(tail.messages[0].raw.byteLength,50);assert.equal(new DataView(tail.messages[0].raw).getInt16(48,true),-8192);
 });
+
+
+test('approved dictation uses the first complete source once, never before Stop or after cancellation',()=>{
+  const session=readFileSync('public/session.js','utf8');
+  const start=session.indexOf('  function startApprovedDictationTranscription(job){');
+  const end=session.indexOf('  async function transcribeComposerDictation(job){',start);
+  let requests=0;const begin=runInNewContext(session.slice(start,end)+'\nstartApprovedDictationTranscription',{ownsDictation:j=>!j.cancelled,transcribeComposerDictation:()=>{requests++}});
+  const job=()=>({phase:'processing',approved:true,stopIssued:true,pcmCapture:{wav:new Uint8Array([1]),invalid:false}});
+  const early=job();early.phase='recording';assert.equal(begin(early),false);early.phase='processing';early.stopIssued=false;assert.equal(begin(early),false);
+  early.stopIssued=true;assert.equal(begin(early),true);early.recorderFlushed=true;assert.equal(begin(early),false);assert.equal(requests,1);
+  const fallback=job();fallback.pcmCapture.invalid=true;assert.equal(begin(fallback),false);fallback.recorderFlushed=true;assert.equal(begin(fallback),true);assert.equal(requests,2);
+  const missing=job();missing.pcmCapture=null;assert.equal(begin(missing),false);missing.recorderFlushed=true;assert.equal(begin(missing),true);assert.equal(requests,3);
+  const cancelled=job();cancelled.cancelled=true;assert.equal(begin(cancelled),false);cancelled.recorderFlushed=true;assert.equal(begin(cancelled),false);
+  const unapproved=job();unapproved.approved=false;unapproved.recorderFlushed=true;assert.equal(begin(unapproved),false);assert.equal(requests,3);
+});

@@ -6,10 +6,10 @@ const prior=JSON.parse(readFileSync('progress/2026-11-16-before-visible-names-an
 const report=readFileSync('ACTIVE_PROGRESS.md','utf8');
 const all=[...d.items,...d.completed_items],before=all.filter(i=>i.previous<100);
 const newScopeIds=[17,18,19,20,21,27,28,29,30,31,32,33,34,35,36,37,38,39,46,51,52,53];
-const expectedIds=[1,2,3,4,5,6,7,9,10,13,15,16,17,18,19,20,21,22,23,24,25,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53];
+const expectedIds=[1,2,3,4,5,6,7,9,10,13,15,16,17,18,19,20,21,22,23,24,25,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54];
 const mean=(xs,k)=>xs.length?xs.reduce((s,i)=>s+i[k],0)/xs.length:0;
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-10);
-test('all 48 directions remain unique and completed items leave only the active queue',()=>{
+test('all 49 directions remain unique and completed items leave only the active queue',()=>{
   assert.deepEqual(all.map(i=>i.id).sort((a,b)=>a-b),expectedIds);
   assert.ok(d.items.every(i=>i.status==='in_progress'&&i.now<100));
   assert.ok(d.completed_items.every(i=>i.status==='completed'&&i.now===100));
@@ -24,7 +24,7 @@ test('all 48 directions remain unique and completed items leave only the active 
 test('individual and group scores retain archived work and reflect changing cohorts',()=>{
   for(const i of all){
     const old=prior.items.find(x=>x.id===i.id)||prior.completed_items.find(x=>x.id===i.id);
-    if(![47,48,49,50,...newScopeIds].includes(i.id))assert.ok(old);
+    if(![47,48,49,50,54,...newScopeIds].includes(i.id))assert.ok(old);
     assert.ok(i.previous>=(old?.now||0)&&i.previous<=100);
     assert.ok(i.now>=i.previous&&i.now<=100);close(i.delta,i.now-i.previous);
   }
@@ -36,7 +36,7 @@ test('overall progress includes every completed direction at real before and aft
   assert.ok(d.overall_now>=d.overall_previous);
   if(d.items.length)assert.ok(d.now<d.overall_now);
 });
-test('human report lists all 48 and green names and percentages for each completed direction',()=>{
+test('human report lists all 49 and green names and percentages for each completed direction',()=>{
   assert.ok(report.includes(d.incomplete_count+(d.incomplete_count===1?' незавершённого':' незавершённых')));
   assert.ok(report.includes(d.overall_now.toFixed(2).replace('.',',')));
   assert.ok(report.includes(d.now.toFixed(2).replace('.',',')));
@@ -95,4 +95,14 @@ test('expanded scope includes all former catalog placeholders and three addition
     for(const id of newScopeIds){const i=all.find(x=>x.id===id);assert.equal(i.previous,0);assert.equal(i.now,0);assert.equal(i.status,'in_progress');}
     close(d.overall_now,26*100/48);close(d.overall_delta,0);
   }
+});
+
+
+test('voice speed has a separate scope and only direction 54 is active while the owner pause applies',()=>{
+  const base=all.find(i=>i.id===32),speed=all.find(i=>i.id===54);
+  assert.equal(base.status,'completed');assert.equal(base.now,100);assert.ok(base.completion_evidence?.run_id);
+  assert.equal(speed.name,'Голосовой ввод и оптимизация');
+  assert.equal(speed.criteria.reduce((sum,c)=>sum+c.weight,0),100);
+  assert.equal(speed.now,speed.criteria.filter(c=>c.done).reduce((sum,c)=>sum+c.weight,0));
+  if(d.active_direction_id===54){assert.equal(speed.work_state,'active');assert.deepEqual(d.paused_ids,d.items.filter(i=>i.id!==54).map(i=>i.id));assert.ok(d.items.filter(i=>i.id!==54).every(i=>i.work_state==='paused'));}
 });

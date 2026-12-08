@@ -1,16 +1,16 @@
-# Kaz AI: готовность 48 согласованных направлений
+# Kaz AI: готовность 49 согласованных направлений
 
-**35 направлений завершено на 100%, 13 незавершённых.** Работать только над №32; все остальные на паузе. Прежние 100% №32 относились к старому модальному сценарию; новый критерий, включая казахский, русский и английский, реализован до 99% до CI. Основной Cloudflare Worker опубликован ранее; новая версия не опубликована. Ручное тестирование на чужих устройствах не является программным блокером. CI №1148 полностью успешен для стерео PCM и измерений. Добавлены прямой WAV без декодера, native WAV при поддержке, быстрый Stop и обновление только таймера; новый CI и фактические измерения Whisper ожидаются. Публикация не выполнена.
+**36 направлений завершено на 100%, 13 незавершённых.** Единственное активное направление — №54 «Голосовой ввод и оптимизация» (40% исходная оценка). Все остальные 12 незавершённых на паузе. Базовый №32 подтверждён CI №1149. Основной Cloudflare Worker опубликован ранее; новая версия не опубликована. Ручное тестирование на чужих устройствах не является программным блокером. Новый состав утверждён владельцем 08.12.2026. Старая общая готовность 85,69% (48 направлений); новая сопоставимая база учитывает №54 с 40%.
 
-## Общая готовность 48 направлений
+## Общая готовность 49 направлений
 
-**85,69% → 85,69%**, прирост 0,00 п.п. Инженерная оценка согласованного объёма.
+**84,76% → 84,78%**, прирост 🟩 +0,02 п.п.. Инженерная оценка согласованного объёма.
 
 ## Активная очередь: 13 незавершённых направлений
 
-**47,15% → 47,15%**, изменение 0,00 п.п.
+**46,64% → 42,62%**, изменение -4,03 п.п.. Среднее всех незавершённых, включая паузу; активен только №54.
 
-## Все 48 направлений: 13 незавершённых и 35 завершено
+## Все 49 направлений: 13 незавершённых и 36 завершено
 
 | № | Направление | Было | Сейчас | Прирост |
 |---:|---|---:|---:|---:|
@@ -26,6 +26,11 @@
 | 13 | ![Оценка ответа](progress/completed-13-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 15 | ![Обычный чат с GPT-OSS](progress/completed-15-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 16 | ![Уровни рассуждения](progress/completed-16-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 17 | Поиск в интернете | 35,00% | 35,00% | 0,00 п.п. |
+| 18 | Источники информации | 42,00% | 42,00% | 0,00 п.п. |
+| 19 | Глубокое исследование | 43,00% | 43,00% | 0,00 п.п. |
+| 20 | Ручной выбор модели ИИ | 40,00% | 40,00% | 0,00 п.п. |
+| 21 | Автоматический выбор модели ИИ | 30,00% | 30,00% | 0,00 п.п. |
 | 22 | ![Переводчик с ИИ](progress/completed-22-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 23 | ![Программирование с ИИ](progress/completed-23-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 24 | ![Подготовка документов](progress/completed-24-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
@@ -33,35 +38,31 @@
 | 27 | ![Прикрепление файлов PDF, Word и других документов](progress/completed-27-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 28 | ![Прикрепление и анализ фотографий через Gemma 4](progress/completed-28-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 29 | ![Генерация изображений через FLUX](progress/completed-29-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 30 | Редактирование изображений | 35,00% | 35,00% | 0,00 п.п. |
 | 31 | ![Скачивание созданных изображений](progress/completed-31-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
-| 32 | Голосовой ввод через Whisper | 99,00% | 99,00% | 0,00 п.п. |
+| 32 | ![Голосовой ввод через Whisper](progress/completed-32-name.svg) | 99,00% | ![100%](progress/completed-calculator-100.svg) | 🟩 +1,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 33 | ![Озвучивание ответов](progress/completed-33-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 34 | Живой голосовой разговор | 97,00% | 97,00% | 0,00 п.п. |
 | 35 | ![Запись, загрузка и расшифровка аудио через Whisper](progress/completed-35-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 36 | ![Анализ видео](progress/completed-36-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 37 | ![Создание файлов PDF, Word, Excel и других](progress/completed-37-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 38 | ![Редактор рядом с чатом](progress/completed-38-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 39 | Память ИИ | 52,00% | 52,00% | 0,00 п.п. |
 | 40 | ![Личные инструкции](progress/completed-40-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 41 | ![Временный чат](progress/completed-41-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 42 | ![Светлая и тёмная тема](progress/completed-42-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 43 | ![Язык интерфейса](progress/completed-43-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 44 | ![Размер текста](progress/completed-44-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 45 | ![Экспорт истории](progress/completed-45-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
+| 46 | Подключение других сервисов | 0,00% | 0,00% | 0,00 п.п. |
 | 47 | ![внутренности настроек](progress/completed-47-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 48 | ![Расширение экрана](progress/completed-48-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 49 | ![Интеграция GPT-OSS 120B](progress/completed-49-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 50 | ![Полная проверка репозитория, ошибки и стабилизация](progress/completed-50-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
-| 34 | Живой голосовой разговор | 97,00% | 97,00% | 0,00 п.п. |
 | 51 | Авторизация через Google | 90,00% | 90,00% | 0,00 п.п. |
-| 20 | Ручной выбор модели ИИ | 40,00% | 40,00% | 0,00 п.п. |
-| 39 | Память ИИ | 52,00% | 52,00% | 0,00 п.п. |
 | 52 | Постоянное хранение переписок | 50,00% | 50,00% | 0,00 п.п. |
-| 18 | Источники информации | 42,00% | 42,00% | 0,00 п.п. |
-| 19 | Глубокое исследование | 43,00% | 43,00% | 0,00 п.п. |
-| 21 | Автоматический выбор модели ИИ | 30,00% | 30,00% | 0,00 п.п. |
-| 30 | Редактирование изображений | 35,00% | 35,00% | 0,00 п.п. |
-| 17 | Поиск в интернете | 35,00% | 35,00% | 0,00 п.п. |
-| 46 | Подключение других сервисов | 0,00% | 0,00% | 0,00 п.п. |
 | 53 | Четвёртый углублённый уровень рассуждения | 0,00% | 0,00% | 0,00 п.п. |
+| 54 | Голосовой ввод и оптимизация | 40,00% | 40,00% | 0,00 п.п. |
 
 ## Прогресс по группам
 
@@ -72,7 +73,7 @@
 | Настройки | 0 → 0 | 0,00% | 0,00% | 0,00 п.п. |
 | Экран | 0 → 0 | 0,00% | 0,00% | 0,00 п.п. |
 | Стабилизация | 0 → 0 | 0,00% | 0,00% | 0,00 п.п. |
-| Мультимедиа | 3 → 3 | 77,00% | 77,00% | 0,00 п.п. |
+| Мультимедиа | 4 → 3 | 67,75% | 57,33% | -10,42 п.п. |
 | Аккаунты и данные | 3 → 3 | 64,00% | 64,00% | 0,00 п.п. |
 
 ## Завершено (отдельно от рабочих направлений)
@@ -99,6 +100,7 @@
 | 28 | ![Прикрепление и анализ фотографий через Gemma 4](progress/completed-28-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
 | 29 | ![Генерация изображений через FLUX](progress/completed-29-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
 | 31 | ![Скачивание созданных изображений](progress/completed-31-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+| 32 | ![Голосовой ввод через Whisper](progress/completed-32-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
 | 33 | ![Озвучивание ответов](progress/completed-33-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
 | 35 | ![Запись, загрузка и расшифровка аудио через Whisper](progress/completed-35-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
 | 36 | ![Анализ видео](progress/completed-36-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
@@ -114,6 +116,10 @@
 | 48 | ![Расширение экрана](progress/completed-48-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
 | 49 | ![Интеграция GPT-OSS 120B](progress/completed-49-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
 | 50 | ![Полная проверка репозитория, ошибки и стабилизация](progress/completed-50-name.svg) | ![100%](progress/completed-calculator-100.svg) ![Готово](progress/completed-calculator-done.svg) |
+
+## 8 декабря 2026: отдельная оптимизация голосового ввода
+
+**08.12.2026 — отдельное направление №54 «Голосовой ввод и оптимизация», остальные на паузе.** По прямому указанию владельца выделена новая задача. [CI №1149](https://github.com/BauRP/kaz-ai/actions/runs/47958449216) успешно подтвердил код `5a5008123859f2ab55fb9d8165c8454f08a323b4`, поэтому №32 закрыто на 100% в базовом объёме: прямой старт/Stop, три языка и авто, вставка черновика, отмена, лимиты и освобождение ресурсов. Это не подтверждение реальной скорости/точности или потокового режима. №54 получает начальную оценку 40%: 20% за уже реализованный быстрый запуск/индикацию, 20% за подготовку/передачу после Stop и замеры; остаются 40% за настоящий потоковый текст и корректную финализацию kk/ru/en, 20% за измерение задержки/точности и интеграционную устойчивость. Это исходная оценка, не новый прирост кода. Только №54 активен; остальные 12 незавершённых на паузе, №34/35 не переделывать. 49 направлений, 36 завершено, 13 незавершено; общая по прежнему составу 85,69%, сопоставимая база нового состава 84,76% → 84,78% (🟩 +0,02 п.п.), №32 +1 п.п. по подтверждению CI. Код приложения не изменён; изменены правила, отчёт и тест согласованности состава. Публикация не выполнена и прежняя защита выпуска сохранена. Фактические задержки Whisper неизвестны; пакетный режим не является потоковым. Следующее: только №54 — определить совместимый с тремя языками потоковый путь без самовольного изменения модели, тарифа или приватности; работать над измеримыми задержками и финализацией. Не выдавать частичные результаты за итог. Не возобновлять другие задачи без распоряжения владельца.
 
 ## 7 декабря 2026: доводка голосового ввода
 

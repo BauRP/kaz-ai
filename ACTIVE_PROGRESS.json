@@ -1,11 +1,11 @@
 {
-  "scope": "48 owner-approved directions: 26 completed text-stage and 22 newly approved incomplete",
-  "basis": "08.12.2026: только №32 — native WAV при поддержке, прямой WAV mono/stereo, быстрый Stop; CI №1148 зелёный для предыдущего пакета; остальные направления на паузе.",
+  "scope": "49 owner-approved directions; #54 separates voice input latency and streaming from completed #32",
+  "basis": "08.12.2026: по прямому указанию владельца добавлено №54 «Голосовой ввод и оптимизация», только оно активно; №32 закрыто по CI №1149 в базовом объёме. Начальная оценка №54 40%, без нового функционального прироста.",
   "branch": "main",
   "date": "2026-12-08",
-  "previous": 47.15384615384615,
-  "now": 47.15384615384615,
-  "delta": 0,
+  "previous": 46.642857142857146,
+  "now": 42.61538461538461,
+  "delta": -4.027472527472533,
   "groups": [
     {
       "name": "Чаты",
@@ -50,10 +50,10 @@
     {
       "name": "Мультимедиа",
       "count": 3,
-      "previous": 77,
-      "now": 77,
-      "delta": 0,
-      "previous_count": 3
+      "previous": 67.75,
+      "now": 57.333333333333336,
+      "delta": -10.416666666666664,
+      "previous_count": 4
     },
     {
       "name": "Аккаунты и данные",
@@ -73,7 +73,8 @@
       "now": 35,
       "delta": 0,
       "summary": "Интерфейс вопроса и до трёх поисковых запросов, явное подтверждение/сброс, проверка доступности без передачи текста, запрос только после подтверждения и положительной capability; реальный провайдер и маршрут не подключены.",
-      "status": "in_progress"
+      "status": "in_progress",
+      "work_state": "paused"
     },
     {
       "id": 18,
@@ -83,7 +84,8 @@
       "now": 42,
       "delta": 0,
       "summary": "Реализован клиентский вывод проверенных источников и ID, только безопасные HTTP(S)-ссылки и обычный текст; отказ от поддельных ID/URL, без HTML. Реальный провайдер и маршрут не подключены.",
-      "status": "in_progress"
+      "status": "in_progress",
+      "work_state": "paused"
     },
     {
       "id": 19,
@@ -93,7 +95,8 @@
       "now": 43,
       "delta": 0,
       "summary": "Интерфейс подготовки и подтверждения плана, отмена, вывод структурированных утверждений и источников, обработка частичных результатов. Реальный провайдер, серверная активация и capability не подключены.",
-      "status": "in_progress"
+      "status": "in_progress",
+      "work_state": "paused"
     },
     {
       "id": 20,
@@ -103,7 +106,8 @@
       "now": 40,
       "delta": 0,
       "summary": "Явный выбор согласованной модели теперь передаётся в фактический запрос чата/медиа; в чате одна текстовая модель, альтернативы не подключены.",
-      "status": "in_progress"
+      "status": "in_progress",
+      "work_state": "paused"
     },
     {
       "id": 21,
@@ -113,7 +117,8 @@
       "now": 30,
       "delta": 0,
       "summary": "Автоматический выбор передаёт auto в фактический запрос после явного подтверждения; сервер выбирает разрешённую модель задачи. Семантическая маршрутизация отсутствует.",
-      "status": "in_progress"
+      "status": "in_progress",
+      "work_state": "paused"
     },
     {
       "id": 30,
@@ -123,22 +128,8 @@
       "now": 35,
       "delta": 0,
       "summary": "Подготовлен отключённый серверный контракт редактирования: исходный JPEG/PNG до 4 МиБ, явное подтверждение, допуск, тайм-аут, проверка результата, без подмены генерацией. Реальный редактор и UI-вызов не подключены.",
-      "status": "in_progress"
-    },
-    {
-      "id": 32,
-      "name": "Голосовой ввод через Whisper",
-      "group": "Мультимедиа",
-      "previous": 99,
-      "now": 99,
-      "delta": 0,
-      "summary": "Три языка и авто; бинарный WAV, прямой PCM mono/stereo без декодера при 16 кГц, быстрый Stop, облегчённый таймер и замеры этапов; CI №1148 зелёный для предыдущего пакета, новый CI и фактическая задержка не подтверждены. Потоковый текст не реализован.",
       "status": "in_progress",
-      "prior_completion_evidence": {
-        "commit": "f0023152dbe7e9259acee74a818e58f180049292",
-        "run_id": 47707029110,
-        "scope": "microphone permissions, recording, cancellation, Whisper transcription, explicit draft insertion and cleanup"
-      }
+      "work_state": "paused"
     },
     {
       "id": 34,
@@ -148,7 +139,8 @@
       "now": 97,
       "delta": 0,
       "summary": "Сохранение набранной реплики при новой записи и удалении аудио, добавление расшифровки с проверкой лимита, повтор распознавания неизменённого черновика без дублирования; до успешного CI.",
-      "status": "in_progress"
+      "status": "in_progress",
+      "work_state": "paused"
     },
     {
       "id": 39,
@@ -158,7 +150,8 @@
       "now": 52,
       "delta": 0,
       "summary": "Интерфейс добровольной памяти: вход, получение записей, явное включение, добавление, изменение, удаление, очистка и защита контекстом сессии. Реальная база, маршруты и использование памяти в модели не подключены.",
-      "status": "in_progress"
+      "status": "in_progress",
+      "work_state": "paused"
     },
     {
       "id": 46,
@@ -168,7 +161,8 @@
       "now": 0,
       "delta": 0,
       "summary": "Согласованные интеграции, минимальные разрешения, отзыв доступа, подтверждение внешних действий; конкретные сервисы согласовать.",
-      "status": "in_progress"
+      "status": "in_progress",
+      "work_state": "paused"
     },
     {
       "id": 51,
@@ -178,7 +172,8 @@
       "now": 90,
       "delta": 0,
       "summary": "Клиентская проверка статуса сессии, переход только на фиксированный Google OAuth URL, подтверждённый выход и связанный контекст сессии. Реальные OAuth-настройки и маршруты не подключены.",
-      "status": "in_progress"
+      "status": "in_progress",
+      "work_state": "paused"
     },
     {
       "id": 52,
@@ -188,7 +183,8 @@
       "now": 50,
       "delta": 0,
       "summary": "Интерфейс проверки облачной истории, просмотра названий, явного сохранения текстового снимка и удаления; ревизия, контекст сессии, исключение временных чатов и черновиков. Восстановление в чат, реальная база и маршруты не подключены.",
-      "status": "in_progress"
+      "status": "in_progress",
+      "work_state": "paused"
     },
     {
       "id": 53,
@@ -198,7 +194,43 @@
       "now": 0,
       "delta": 0,
       "summary": "Реальный deep с подтверждённым серверным контрактом и бюджетом, не выдавать high за deep; не менять три текущих уровня и не возвращать уведомление.",
-      "status": "in_progress"
+      "status": "in_progress",
+      "work_state": "paused"
+    },
+    {
+      "id": 54,
+      "name": "Голосовой ввод и оптимизация",
+      "group": "Мультимедиа",
+      "previous": 40,
+      "now": 40,
+      "delta": 0,
+      "summary": "Начальная оценка по подтверждённым этапам: 20% быстрый запуск/локальный индикатор и 20% оптимизация подготовки/передачи после Stop (CI №1149). Осталось 40% настоящее потоковое трёхъязычное распознавание с промежуточным и окончательным текстом без потерь/дублей и 20% объективная оценка задержки/точности с сохранением качества и интеграционные проверки. Только №54 в работе; остальные незавершённые на паузе. Не добавлять внешние сервисы или менять расходы/приватность без согласования.",
+      "status": "in_progress",
+      "work_state": "active",
+      "criteria": [
+        {
+          "name": "Быстрый запуск, индикация и освобождение микрофона",
+          "weight": 20,
+          "done": true,
+          "evidence_run_id": 47958449216
+        },
+        {
+          "name": "Быстрая подготовка и передача после Stop, диагностика задержки",
+          "weight": 20,
+          "done": true,
+          "evidence_run_id": 47958449216
+        },
+        {
+          "name": "Потоковый текст во время речи и корректная финализация kk/ru/en",
+          "weight": 40,
+          "done": false
+        },
+        {
+          "name": "Измерение задержки и точности, интеграционные проверки качества и устойчивости",
+          "weight": 20,
+          "done": false
+        }
+      ]
     }
   ],
   "completed_ids": [
@@ -236,9 +268,10 @@
     50,
     28,
     29,
-    36
+    36,
+    32
   ],
-  "completed_count": 35,
+  "completed_count": 36,
   "incomplete_count": 13,
   "completed_items": [
     {
@@ -766,13 +799,50 @@
         "run_id": 47707029110,
         "scope": "approved frame sampling, confirmed interval, optional audio transcription, combined result, cancellation and media limits"
       }
+    },
+    {
+      "id": 32,
+      "name": "Голосовой ввод через Whisper",
+      "group": "Мультимедиа",
+      "previous": 99,
+      "now": 100,
+      "delta": 1,
+      "summary": "Прямой микрофон без модального окна, запись/Stop, автоматическая вставка черновика, kk/ru/en и авто, отмена, освобождение ресурсов и лимиты подтверждены CI №1149. Скорость и потоковое распознавание выделены в №54; реальный провайдер и публикация не подтверждены.",
+      "status": "completed",
+      "prior_completion_evidence": {
+        "commit": "f0023152dbe7e9259acee74a818e58f180049292",
+        "run_id": 47707029110,
+        "scope": "microphone permissions, recording, cancellation, Whisper transcription, explicit draft insertion and cleanup"
+      },
+      "completion_evidence": {
+        "commit": "5a5008123859f2ab55fb9d8165c8454f08a323b4",
+        "run_id": 47958449216,
+        "scope": "inline start/stop, three language hints and auto, bounded recording and transcription, draft insertion, cancellation, cleanup; not live latency or streaming"
+      }
     }
   ],
-  "overall_previous": 85.6875,
-  "overall_now": 85.6875,
-  "overall_delta": 0,
-  "previous_incomplete_count": 13,
-  "previous_scope_overall": 74.4375,
-  "total_count": 48,
-  "added_ids": []
+  "overall_previous": 84.75510204081633,
+  "overall_now": 84.77551020408163,
+  "overall_delta": 0.020408163265301482,
+  "previous_incomplete_count": 14,
+  "previous_scope_overall": 85.6875,
+  "total_count": 49,
+  "added_ids": [
+    54
+  ],
+  "active_direction_id": 54,
+  "paused_ids": [
+    17,
+    18,
+    19,
+    20,
+    21,
+    30,
+    34,
+    39,
+    46,
+    51,
+    52,
+    53
+  ]
 }

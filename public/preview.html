@@ -5536,26 +5536,33 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||end-start>60||start>=original.duration)throw Error("Укажите корректный интервал видео.");
       // The audio track can end slightly before the video track. Never send
       // samples outside the approved interval, and do not pad missing speech.
-      const directMono=fastDictation&&!range&&original.sampleRate===16000&&original.numberOfChannels===1&&Number.isInteger(original.length)&&original.length>0&&original.length<=960000;
-      const n=directMono?original.length:Math.floor((Math.min(end,original.duration)-start)*16000);if(!n)throw Error("Аудиозапись пуста.");
-      let samples;
+      const directPcm=fastDictation&&!range&&original.sampleRate===16000&&[1,2].includes(original.numberOfChannels)&&Number.isInteger(original.length)&&original.length>0&&original.length<=960000;
+      const n=directPcm?original.length:Math.floor((Math.min(end,original.duration)-start)*16000);if(!n)throw Error("Аудиозапись пуста.");
+      let samples,rightChannel=null;
       try{
-        // decodeAudioData resamples to the context's rate. A mono 16 kHz
-        // result is already in Whisper's format, so avoid a second render.
-        if(directMono){
+        // The warmed decoder has already resampled to 16 kHz. Stereo
+        // microphones may ignore the mono hint: use Web Audio's stereo-to-mono
+        // speaker mix (0.5 L + 0.5 R) while packing PCM, without another render.
+        if(directPcm){
           samples=original.getChannelData(0);
+          if(original.numberOfChannels===2)rightChannel=original.getChannelData(1);
         }else{
           const offline=new Offline(1,n,16000),source=offline.createBufferSource();source.buffer=original;source.connect(offline.destination);source.start(0,start,n/16000);
           samples=(await mediaAwait(offline.startRendering(),signal)).getChannelData(0);
         }
-        if(samples.length!==n)throw Error("Invalid rendered length");
+        if(samples.length!==n||(rightChannel&&rightChannel.length!==n))throw Error("Invalid rendered length");
       }catch{signal?.throwIfAborted();throw Error("Не удалось подготовить аудио для распознавания.")}
       const bytes=new Uint8Array(44+n*2),v=new DataView(bytes.buffer);
       signal?.throwIfAborted();
       const label=(o,t)=>{for(let i=0;i<t.length;i++)bytes[o+i]=t.charCodeAt(i)};
       label(0,"RIFF");v.setUint32(4,bytes.length-8,true);label(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);
       v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);label(36,"data");v.setUint32(40,n*2,true);
-      for(let i=0;i<n;i++){if(!Number.isFinite(samples[i]))throw Error("Не удалось подготовить аудио для распознавания.");const s=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,s<0?s*32768:s*32767,true)}
+      for(let i=0;i<n;i++){
+        const left=samples[i],right=rightChannel?rightChannel[i]:left;
+        if(!Number.isFinite(left)||!Number.isFinite(right))throw Error("Не удалось подготовить аудио для распознавания.");
+        const sample=rightChannel?left*.5+right*.5:left,s=Math.max(-1,Math.min(1,sample));
+        v.setInt16(44+i*2,s<0?s*32768:s*32767,true);
+      }
       return fastDictation?bytes:mediaEncode(bytes);
     }finally{try{const closing=ctx.close();if(fastDictation||signal?.aborted)void closing.catch(()=>{});else await mediaAwait(closing,signal)}catch{}}
   }
@@ -6381,13 +6388,19 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const wave=$("#dictationWave"),bars=Array.from(wave.children);
       const samples=new Uint8Array(analyser.fftSize);
       const meter={context,source,analyser,frame:null};job.meter=meter;
-      const draw=()=>{
+      let lastDraw=-Infinity;
+      const levels=new Array(bars.length);
+      const draw=now=>{
         if(!ownsDictation(job)||job.phase!=="recording"||job.meter!==meter)return;
+        // Avoid unnecessary DOM work on 60/120/144 Hz screens.
+        if(now-lastDraw<30){meter.frame=requestAnimationFrame(draw);return}
+        lastDraw=now;
         analyser.getByteTimeDomainData(samples);
         for(let i=0;i<bars.length;i++){
           const start=Math.floor(i*samples.length/bars.length),end=Math.floor((i+1)*samples.length/bars.length);
           let peak=0;for(let k=start;k<end;k++)peak=Math.max(peak,Math.abs(samples[k]-128)/128);
-          bars[i].style.transform="scaleY("+Math.min(1,.12+peak*2.8)+")";
+          const level=Math.min(1,.12+peak*2.8);
+          if(level!==levels[i]){levels[i]=level;bars[i].style.transform="scaleY("+level+")"}
         }
         meter.frame=requestAnimationFrame(draw);
       };
@@ -6440,8 +6453,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   }
   async function transcribeComposerDictation(job){
     if(!ownsDictation(job))return;
+    const flushedAt=performance.now();
     clearTimeout(job.stopTimer);releaseDictationTracks(job);
-    job.phase="processing";reportComposerDictation("Распознавание речи...");
+    // Stop already switched the composer to processing.
+    job.phase="processing";
     const blob=job.bytes>0&&job.bytes<=8*1024*1024?new Blob(job.chunks,{type:job.recorder?.mimeType||"audio/webm"}):null;
     job.chunks.length=0;
     if(!blob){finishComposerDictation(job,"Запись пуста или слишком большая.",true);return}
@@ -6471,7 +6486,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       input.dispatchEvent(new Event("input",{bubbles:true}));resizeInput();
       // A single tab-local diagnostic record; no audio, transcript, identifiers or network telemetry.
       const metric=/(?:^|,\s*)whisper;dur=(\d+(?:\.\d+)?)(?:,|$)/.exec(response.headers.get("server-timing")||"");
-      lastDictationTiming={preparationMs:Math.max(0,Math.round(sentAt-job.stoppedAt)),responseMs:Math.max(0,Math.round(receivedAt-sentAt)),providerMs:metric?Number(metric[1]):null,totalMs:Math.max(0,Math.round(performance.now()-job.stoppedAt))};
+      lastDictationTiming={startupMs:Math.max(0,Math.round(job.recordingAt-job.clickedAt)),recorderFlushMs:Math.max(0,Math.round(flushedAt-job.stoppedAt)),audioPreparationMs:Math.max(0,Math.round(sentAt-flushedAt)),preparationMs:Math.max(0,Math.round(sentAt-job.stoppedAt)),responseMs:Math.max(0,Math.round(receivedAt-sentAt)),providerMs:metric?Number(metric[1]):null,totalMs:Math.max(0,Math.round(performance.now()-job.stoppedAt))};
     }catch{if(ownsDictation(job))finishComposerDictation(job,"Не удалось распознать речь.",true)}
   }
   function stopComposerDictation(job){
@@ -6490,13 +6505,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     }catch{finishComposerDictation(job,"Не удалось записать аудио.",true)}
   }
   async function toggleComposerDictation(){
+    const clickedAt=performance.now();
     if(dictationJob){if(dictationJob.phase==="recording")stopComposerDictation(dictationJob);return}
     if(!["chat","welcome"].includes(state.screen))showScreen(selected()?"chat":"welcome");
     if(abort||composerComposing){reportComposerDictation("Дождитесь завершения текущего запроса.");return}
     if(!allowRemote()){reportComposerDictation("В автономном предпросмотре ИИ недоступен.");return}
     if(!navigator.mediaDevices?.getUserMedia||typeof window.MediaRecorder!=="function"){reportComposerDictation("Микрофон недоступен.");return}
     const input=$("#messageInput");
-    const job={owner:current,screen:state.screen,privacy:Boolean($("#sessionTemporary")?.checked),draft:input.value,caret:input.selectionEnd??input.value.length,wasReadOnly:input.readOnly,phase:"permission",controller:new AbortController(),stream:null,recorder:null,chunks:[],bytes:0};
+    const job={owner:current,screen:state.screen,privacy:Boolean($("#sessionTemporary")?.checked),draft:input.value,caret:input.selectionEnd??input.value.length,wasReadOnly:input.readOnly,phase:"permission",controller:new AbortController(),stream:null,recorder:null,chunks:[],bytes:0,clickedAt};
     $("#dictationLanguage").value="auto";lastDictationTiming=null;
     dictationJob=job;input.readOnly=true;closePopovers();reportComposerDictation("Ожидается разрешение на использование микрофона.");resizeInput();
     job.permissionTimer=setTimeout(()=>finishComposerDictation(job,"Истекло время ожидания разрешения микрофона.",true),30000);
@@ -6522,7 +6538,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         if(!job.approved){finishComposerDictation(job,"Микрофон отключён. Запись не отправлена.",true);return}
         job.transcribing=true;void transcribeComposerDictation(job);
       };
-      recorder.start(1000);job.phase="recording";job.started=Date.now();startDictationMeter(job);
+      recorder.start(1000);job.recordingAt=performance.now();job.phase="recording";job.started=Date.now();startDictationMeter(job);
       job.tick=setInterval(()=>{if(ownsDictation(job))renderComposerDictation()},250);
       job.recordTimer=setTimeout(()=>stopComposerDictation(job),59000);
       reportComposerDictation("Идёт запись...");

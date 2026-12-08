@@ -1858,7 +1858,7 @@ async function handleMedia(request,env,url){
       if(p.language!==undefined&&!["kk","ru","en"].includes(p.language))return codeError("INVALID_REQUEST","Неподдерживаемый язык распознавания.",400);
       if(p.dictation!==undefined&&p.dictation!==true)return codeError("INVALID_REQUEST","Некорректный режим диктовки.",400);
       // Voice activity filtering is opt-in for inline dictation only. Keep file/video/voice tools unchanged.
-      opts={audio:binary?encodeMediaBytes(bytes):p.data,task:"transcribe",...(p.language!==undefined?{language:p.language}:{}),...(p.dictation===true?{vad_filter:true,beam_size:3}:{})};
+      opts={...(binary?{}:{audio:p.data}),task:"transcribe",...(p.language!==undefined?{language:p.language}:{}),...(p.dictation===true?{vad_filter:true,beam_size:3}:{})};
     }
   }
   if(typeof env.KAZ_AI_ACCESS_KEY!=="string"||env.KAZ_AI_ACCESS_KEY.length<24||env.KAZ_AI_ACCESS_KEY.length>1000||(kind==="pdf"?typeof env.AI?.toMarkdown!=="function":typeof env.AI?.run!=="function")||typeof env.CHAT_IP_LIMITER?.limit!=="function"||typeof env.CHAT_GLOBAL_LIMITER?.limit!=="function")
@@ -1883,6 +1883,8 @@ async function handleMedia(request,env,url){
       if(converted.data.length>8000)return codeError("INVALID_REQUEST","Текст PDF длиннее 8000 символов. Разделите документ.",413);
       return json({kind,text:converted.data});
     }
+    // Encode only validated binary audio admitted by both quota gates.
+    if(binary)opts.audio=encodeMediaBytes(binaryBytes);
     const providerStarted=performance.now();
     const result=await withStageDeadline(()=>env.AI.run(MEDIA_MODELS[kind],opts),90000,request.signal);
     const providerMs=Math.max(0,Math.round(performance.now()-providerStarted));

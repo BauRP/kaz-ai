@@ -4259,7 +4259,7 @@ async function installVoiceFixture(page){
     window.MediaRecorder=class{
       constructor(){this.state="inactive";this.mimeType="audio/wav"}
       start(){this.state="recording"}
-      stop(){if(this.state!=="recording")return;this.state="inactive";queueMicrotask(()=>{if(!fixture.empty){const payload=bytes.slice();if(fixture.nonCanonical){const view=new DataView(payload.buffer);view.setUint32(24,32000,true);view.setUint32(28,64000,true)}this.ondataavailable?.({data:new Blob([payload],{type:"audio/wav"})})}this.onstop?.()})}
+      stop(){if(this.state!=="recording")return;this.state="inactive";queueMicrotask(()=>{if(!fixture.empty){const payload=bytes.slice();if(fixture.nonCanonical){const view=new DataView(payload.buffer);view.setUint32(24,32000,true);view.setUint32(28,64000,true)}if(fixture.stereo){const view=new DataView(payload.buffer);view.setUint16(22,2,true);view.setUint32(28,64000,true);view.setUint16(32,4,true);for(let i=44;i<payload.length;i+=4){view.setInt16(i,8192,true);view.setInt16(i+2,0,true)}}this.ondataavailable?.({data:new Blob([payload],{type:"audio/wav"})})}this.onstop?.()})}
     };
     window.SpeechSynthesisUtterance=class{constructor(text){this.text=text}};
     Object.defineProperty(window,"speechSynthesis",{configurable:true,value:{
@@ -4292,6 +4292,8 @@ test("composer microphone starts directly, transcribes on stop, preserves the dr
     assert.equal(await input.evaluate(el=>el.readOnly),false);
     assert.equal(await page.locator("#dictationInline").isVisible(),false);
     const timing=await page.evaluate(()=>window.KazSession.dictationTiming());assert.equal(timing.providerMs,25);assert.ok(timing.preparationMs>=0&&timing.responseMs>=0&&timing.totalMs>=timing.preparationMs);
+    for(const key of ["startupMs","recorderFlushMs","audioPreparationMs"])assert.ok(Number.isFinite(timing[key])&&timing[key]>=0,key);
+    assert.ok(Math.abs(timing.preparationMs-timing.recorderFlushMs-timing.audioPreparationMs)<=1);
     assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
     await page.evaluate(()=>{window.voiceFixture.empty=true});
     await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");await mic.click();
@@ -4361,26 +4363,27 @@ test("inline dictation avoids redundant WAV decoding and offline resampling",asy
       window.OfflineAudioContext=class{constructor(){window.dictationOfflineCount++;throw Error("Unexpected offline render")}};
     });
     const mic=page.locator(".mic-button"),input=page.locator("#messageInput");
-    for(const nonCanonical of [false,true]){
-      await page.evaluate(value=>{window.voiceFixture.nonCanonical=value},nonCanonical);
+    for(const [nonCanonical,stereo] of [[false,false],[true,false],[false,true]]){
+      await page.evaluate(([rate,channels])=>{window.voiceFixture.nonCanonical=rate;window.voiceFixture.stereo=channels},[nonCanonical,stereo]);
       await input.fill("");
       await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");
       const created=await page.evaluate(()=>window.dictationContextCount);
-      assert.equal(created,nonCanonical?2:1);
+      assert.equal(created,stereo?3:nonCanonical?2:1);
       await mic.click();await page.waitForFunction(()=>document.querySelector("#messageInput").value==="Сәлем");
       assert.equal(await page.evaluate(()=>window.dictationContextCount),created,"No new decoder after Stop");
       assert.equal(await page.evaluate(()=>window.dictationCloseCount),created);
-      assert.equal(await page.evaluate(()=>window.dictationDecodeCount),nonCanonical?1:0);
+      assert.equal(await page.evaluate(()=>window.dictationDecodeCount),stereo?2:nonCanonical?1:0);
       assert.equal(await page.evaluate(()=>window.dictationOfflineCount),0);
       const wav=requests.at(-1);assert.equal(wav.readUInt32LE(24),16000);assert.equal(wav.readUInt16LE(22),1);
-      assert.equal(wav.length,nonCanonical?1644:3244);
+      assert.equal(wav.length,nonCanonical||stereo?1644:3244);
+      if(stereo){for(let offset=44;offset<wav.length;offset+=2)assert.equal(wav.readInt16LE(offset),4095,"Stereo speaker downmix");}
     }
-    assert.equal(requests.length,2);
+    assert.equal(requests.length,3);
     await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");
     await page.locator("#dictationCancel").click();
-    assert.equal(await page.evaluate(()=>window.dictationContextCount),3);
-    assert.equal(await page.evaluate(()=>window.dictationCloseCount),3);
-    assert.equal(requests.length,2,"Cancel must never send audio");
+    assert.equal(await page.evaluate(()=>window.dictationContextCount),4);
+    assert.equal(await page.evaluate(()=>window.dictationCloseCount),4);
+    assert.equal(requests.length,3,"Cancel must never send audio");
   });
 });
 test("composer dictation cancels pending permission and late transcription without changing text",async()=>{

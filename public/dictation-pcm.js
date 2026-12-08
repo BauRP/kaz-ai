@@ -4,6 +4,7 @@ class KazDictationPcm extends AudioWorkletProcessor {
   constructor(){
     super();
     this.startFrame=null;this.stopFrame=null;this.nextFrame=null;this.count=0;this.closed=false;
+    this.previewIndex=0;this.previewEnabled=false;
     this.bytes=new Uint8Array(44+960000*2);this.view=new DataView(this.bytes.buffer);
     // The node is connected only after microphone permission. Retain at most
     // 128 ms locally to cover message-port scheduling, never prepend audio.
@@ -12,6 +13,7 @@ class KazDictationPcm extends AudioWorkletProcessor {
       if(this.closed)return;
       if(data?.type==="start"&&this.startFrame===null&&Number.isSafeInteger(data.frame)&&data.frame>=0){
         this.startFrame=this.nextFrame=data.frame;
+        this.previewEnabled=data.preview===true;
         const end=this.pendingEnd;
         if(end!==null&&data.frame<end){
           if(data.frame<this.pendingStart){this.fail();return}
@@ -41,15 +43,30 @@ class KazDictationPcm extends AudioWorkletProcessor {
     for(let frame=Math.max(currentFrame,end-this.pending.length);frame<end;frame++)this.pending[frame%this.pending.length]=samples[frame-currentFrame];
     this.pendingEnd=end;this.pendingStart=Math.max(this.pendingStart,end-this.pending.length);
   }
-  finish(){
-    if(this.closed)return;
-    const n=this.stopFrame-this.startFrame;
-    if(n<=0||n>this.count||n>960000){this.fail();return}
+  // Produce an independent, canonical WAV of exactly the captured prefix.
+  wav(n){
+    if(!Number.isInteger(n)||n<=0||n>this.count||n>960000)return null;
     const bytes=this.bytes.slice(0,44+n*2),v=new DataView(bytes.buffer);
     const label=(offset,value)=>{for(let i=0;i<value.length;i++)bytes[offset+i]=value.charCodeAt(i)};
     label(0,"RIFF");v.setUint32(4,bytes.length-8,true);label(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);
     v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);label(36,"data");v.setUint32(40,n*2,true);
-    this.closed=true;this.bytes=null;this.view=null;this.port.postMessage({type:"wav",raw:bytes.buffer},[bytes.buffer]);
+    return bytes.buffer;
+  }
+  emitPreview(){
+    if(!this.previewEnabled||this.stopFrame!==null)return;
+    // Three cumulative prefixes maximum: 4 + 12 + 24 seconds. The
+    // full final recording is independent, never stitched from previews.
+    const thresholds=[64000,192000,384000];
+    while(this.previewIndex<thresholds.length&&this.count>=thresholds[this.previewIndex]){
+      const frames=thresholds[this.previewIndex++],raw=this.wav(frames);
+      this.port.postMessage({type:"preview",frames,raw},[raw]);
+    }
+  }
+  finish(){
+    if(this.closed)return;
+    const raw=this.wav(this.stopFrame-this.startFrame);
+    if(!raw){this.fail();return}
+    this.closed=true;this.bytes=null;this.view=null;this.port.postMessage({type:"wav",raw},[raw]);
   }
   process(inputs){
     if(this.closed)return false;
@@ -64,6 +81,7 @@ class KazDictationPcm extends AudioWorkletProcessor {
       if(!this.append(samples[frame-currentFrame])){this.fail();return false}
     }
     this.nextFrame=until;
+    this.emitPreview();
     if(this.stopFrame!==null&&this.nextFrame>=this.stopFrame){this.finish();return false}
     return true;
   }

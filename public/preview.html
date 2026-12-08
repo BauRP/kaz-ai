@@ -6391,11 +6391,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   function reportComposerDictation(text){dictationStatus=text;renderComposerDictation()}
   // Warm the optional local PCM processor during permission acquisition, never
   // delay recorder.start() for a module download. The old path is always recorded.
+  // Release gate: do not enable before owner approval of before-Stop audio,
+  // quota impact and user disclosure/consent. No UI or network path is active.
+  const DICTATION_LIVE_PREVIEW_APPROVED=false;
   function prepareDictationPcm(job){
     const Audio=window.AudioContext||window.webkitAudioContext;
     if(!Audio||typeof window.AudioWorkletNode!=="function"||!("audioWorklet" in Audio.prototype))return;
     // A native WAV recorder is already a lossless fast path.
-    try{if(typeof MediaRecorder.isTypeSupported==="function"&&MediaRecorder.isTypeSupported("audio/wav"))return}catch{}
+    try{if(!job.previewPump&&typeof MediaRecorder.isTypeSupported==="function"&&MediaRecorder.isTypeSupported("audio/wav"))return}catch{}
     let context;
     try{
       context=new Audio({sampleRate:16000});
@@ -6410,6 +6413,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     }catch{if(context){job.preparedAudio=null;try{void context.close().catch(()=>{})}catch{}}}
   }
   function closeDictationPcm(job){
+    job.previewPump?.cancel();
     const capture=job.pcmCapture;job.pcmCapture=null;
     if(capture){
       capture.node.port.onmessage=null;
@@ -6435,6 +6439,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       context.addEventListener?.("statechange",capture.onStateChange);
       node.port.onmessage=({data})=>{
         if(!ownsDictation(job)||job.pcmCapture!==capture)return;
+        if(data?.type==="preview"){
+          if(!capture.invalid&&job.phase==="recording")void job.previewPump?.offer(data);
+          return;
+        }
         if(!capture.invalid&&data?.type==="wav"&&capture.stopFrame!==null&&data.raw instanceof ArrayBuffer){
           const n=capture.stopFrame-capture.startFrame;
           // Reject incomplete or malformed results; no guessing missing samples.
@@ -6446,7 +6454,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       };
       source.connect(node);
       capture.startAt=performance.now();capture.startFrame=Math.round(context.currentTime*16000);
-      node.port.postMessage({type:"start",frame:capture.startFrame});
+      node.port.postMessage({type:"start",frame:capture.startFrame,...(job.previewPump?{preview:true}:{})});
     }catch{
       closeDictationPcm(job);
       try{source?.disconnect()}catch{}try{node?.port.close()}catch{}try{node?.disconnect()}catch{}
@@ -6579,6 +6587,38 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       cancel(){phase="closed";live.cancel();final.cancel()}
     };
   }
+  // Candidate same-Whisper preview transport, disabled by release gate.
+  // Never accumulate requests, retry, or trust a claimed frame count.
+  function createDictationPreviewPump({active,language,send,onPartial}){
+    const framesAllowed=[64000,192000,384000];
+    let closed=false,lastFrame=0,sequence=0,inFlight=null;
+    function cancel(){closed=true;inFlight?.abort()}
+    async function offer(data){
+      if(closed||!active()||data?.type!=="preview"||!framesAllowed.includes(data.frames)||data.frames<=lastFrame||
+        !(data.raw instanceof ArrayBuffer)||data.raw.byteLength!==44+data.frames*2)return false;
+      const wav=directDictationWav(data.raw);
+      if(!wav||wav.byteLength!==44+data.frames*2)return false;
+      lastFrame=data.frames;
+      if(inFlight)return false; // no backlog; the next prefix already includes earlier speech
+      const selected=language(),controller=new AbortController();inFlight=controller;
+      try{
+        const text=await send(wav,selected,controller.signal);
+        if(closed||controller.signal.aborted||!active()||language()!==selected)return false;
+        if(typeof text!=="string"||text.length>24000||text.includes("\0"))throw Error("Invalid preview text");
+        if(!text.trim())return false;
+        onPartial({seq:++sequence,type:"partial",text});return true;
+      }catch{cancel();return false} // keep the complete post-Stop route; no retry
+      finally{if(inFlight===controller)inFlight=null}
+    }
+    return {offer,cancel};
+  }
+  async function requestDictationPreview(wav,language,signal){
+    const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"content-type":"audio/wav",accept:"application/json",...(["kk","ru","en"].includes(language)?{"x-kaz-ai-dictation-language":language}:{})},credentials:"same-origin",cache:"no-store",redirect:"error",body:wav,signal}),signal);
+    if(!response.ok)throw Error("Preview unavailable");
+    const result=await mediaResponse(response,signal);
+    if(result?.kind!=="audio")throw Error("Invalid preview result");
+    return result.text;
+  }
   // Fixed numeric allowlist; accept old servers reporting only whisper.
   function parseDictationServerTiming(header){
     const fields={whisper:"providerMs",wavread:"workerReadMs",validate:"workerValidationMs",quota:"workerQuotaMs",encode:"workerEncodeMs",worker:"workerTotalMs"};
@@ -6701,6 +6741,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const choice=$("#dictationLanguage").value;
     job.language=["kk","ru","en"].includes(choice)?choice:null;
     job.stoppedAt=performance.now();
+    job.previewPump?.cancel();job.previewText="";
     job.transcript.approve();job.phase="processing";job.approved=true;
     clearTimeout(job.recordTimer);clearInterval(job.tick);job.recordTimer=job.tick=null;
     try{
@@ -6734,6 +6775,11 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       job.previewText=snapshot.text;renderComposerDictation();
     })};
     $("#dictationLanguage").value="auto";lastDictationTiming=null;
+    if(DICTATION_LIVE_PREVIEW_APPROVED)job.previewPump=createDictationPreviewPump({
+      active:()=>ownsDictation(job)&&job.phase==="recording"&&!job.pcmCapture?.invalid,
+      language:()=>$("#dictationLanguage").value,
+      send:requestDictationPreview,onPartial:event=>job.transcript.acceptLive(event)
+    });
     dictationJob=job;input.readOnly=true;closePopovers();reportComposerDictation("Ожидается разрешение на использование микрофона.");resizeInput();
     job.permissionTimer=setTimeout(()=>finishComposerDictation(job,"Истекло время ожидания разрешения микрофона.",true),30000);
     try{

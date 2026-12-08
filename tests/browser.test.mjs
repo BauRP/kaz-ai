@@ -5111,7 +5111,7 @@ test("local PCM capture uses the original microphone and falls back without wait
           if(name!=="kaz-dictation-pcm"||options.numberOfOutputs!==0)throw Error("unexpected node");
           f.ports++;let start;
           this.port={onmessage:null,close(){f.portClosed++},postMessage:(data)=>{
-            if(data.type==="start"){start=data.frame;return}
+            if(data.type==="start"){if(data.preview===true)throw Error("Unapproved preview activation");start=data.frame;return}
             if(data.type!=="stop"||f.mode==="missing")return;
             const n=data.frame-start;
             const bytes=new Uint8Array(44+n*2),v=new DataView(bytes.buffer),label=(o,s)=>{for(let i=0;i<s.length;i++)bytes[o+i]=s.charCodeAt(i)};

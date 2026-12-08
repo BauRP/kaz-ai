@@ -423,3 +423,52 @@ test('dictation flow gates live previews and authoritative results by recording,
   assert.equal(timing('whisper;dur=-1, quota;dur=999999, secret;dur=4').workerQuotaMs,null);
   assert.equal(timing('x'.repeat(1025)).providerMs,null);
 });
+
+
+test('PCM preview candidate is opt-in, bounded to three exact prefixes and preserves the independent final',()=>{
+  const source=readFileSync('public/dictation-pcm.js','utf8');
+  let Processor;const context={currentFrame:0,Uint8Array,DataView,Float32Array,Number,Math,
+    AudioWorkletProcessor:class{constructor(){this.messages=[];this.port={postMessage:data=>this.messages.push(data)}}},
+    registerProcessor:(name,ctor)=>{assert.equal(name,'kaz-dictation-pcm');Processor=ctor}
+  };
+  const vm=runInNewContext(source+'\n({setFrame:frame=>{globalThis.currentFrame=frame}})',context);
+  const feed=(p,frame,n,value)=>{vm.setFrame(frame);p.process([[new Float32Array(n).fill(value)]])};
+  const begin=(p,preview)=>p.port.onmessage({data:{type:'start',frame:0,...(preview?{preview:true}:{})}});
+  const stop=(p,frame)=>p.port.onmessage({data:{type:'stop',frame}});
+  const disabled=new Processor();begin(disabled,false);feed(disabled,0,64000,.5);assert.equal(disabled.messages.length,0);stop(disabled,64000);assert.equal(disabled.messages[0].type,'wav');
+  const p=new Processor();begin(p,true);feed(p,0,63999,.5);assert.equal(p.messages.length,0);feed(p,63999,1,-.5);
+  feed(p,64000,128000,.25);feed(p,192000,192000,-.25);feed(p,384000,16000,1);
+  assert.deepEqual(Array.from(p.messages,m=>m.frames),[64000,192000,384000]);
+  for(const m of p.messages){assert.equal(m.type,'preview');const v=new DataView(m.raw);assert.equal(v.getUint32(40,true),m.frames*2);assert.equal(v.getInt16(44,true),16383);assert.equal(v.getInt16(44+63999*2,true),-16384)}
+  stop(p,400000);const final=p.messages.at(-1);assert.equal(final.type,'wav');assert.equal(final.raw.byteLength,800044);assert.equal(new DataView(final.raw).getInt16(44+399999*2,true),32767);
+  const short=new Processor();begin(short,true);feed(short,0,63999,.25);stop(short,63999);assert.equal(short.messages.length,1);assert.equal(short.messages[0].type,'wav');
+});
+
+test('candidate preview pump enforces one in-flight request, exact WAV, language freshness, and cancellation',async()=>{
+  const session=readFileSync('public/session.js','utf8');
+  assert.match(session,/const DICTATION_LIVE_PREVIEW_APPROVED=false;/);
+  const a=session.indexOf('  function directDictationWav(raw){'),b=session.indexOf('  async function mediaAudio(',a);
+  const start=session.indexOf('  function createDictationPreviewPump('),end=session.indexOf('  async function requestDictationPreview(',start);
+  const make=runInNewContext(session.slice(a,b)+'\n'+session.slice(start,end)+'\ncreateDictationPreviewPump',{Uint8Array,DataView,ArrayBuffer,AbortController});
+  function data(frames){
+    const bytes=new Uint8Array(44+frames*2),v=new DataView(bytes.buffer);
+    const label=(o,t)=>{for(let i=0;i<t.length;i++)bytes[o+i]=t.charCodeAt(i)};
+    label(0,"RIFF");v.setUint32(4,bytes.length-8,true);label(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);label(36,"data");v.setUint32(40,frames*2,true);return {type:'preview',frames,raw:bytes.buffer};
+  }
+  let active=true,lang='kk',calls=[],shown=[];
+  const send=(wav,language,signal)=>new Promise(resolve=>calls.push({wav,language,signal,resolve}));
+  const p=make({active:()=>active,language:()=>lang,send,onPartial:x=>shown.push(x)});
+  const invalid=data(64000);new DataView(invalid.raw).setUint32(24,8000,true);
+  assert.equal(await p.offer(invalid),false);assert.equal(await p.offer(data(1)),false);
+  const first=p.offer(data(64000));assert.equal(calls.length,1);assert.equal(calls[0].language,'kk');
+  assert.equal(await p.offer(data(192000)),false);assert.equal(calls.length,1);
+  calls[0].resolve('Сәлем');assert.equal(await first,true);assert.equal(shown[0].text,'Сәлем');assert.equal(shown[0].seq,1);
+  assert.equal(await p.offer(data(192000)),false);
+  const last=p.offer(data(384000));assert.equal(calls.length,2);lang='ru';calls[1].resolve('stale');assert.equal(await last,false);assert.equal(shown.length,1);
+  assert.equal(await p.offer(data(384000)),false);p.cancel();
+  lang='en';const q=make({active:()=>active,language:()=>lang,send,onPartial:x=>shown.push(x)});
+  const pending=q.offer(data(64000));assert.equal(calls.length,3);q.cancel();assert.equal(calls[2].signal.aborted,true);calls[2].resolve('late');assert.equal(await pending,false);assert.equal(await q.offer(data(192000)),false);
+  const failed=make({active:()=>active,language:()=>lang,send:async()=>{throw Error('rate limit')},onPartial:x=>shown.push(x)});
+  assert.equal(await failed.offer(data(64000)),false);assert.equal(await failed.offer(data(192000)),false);
+  active=false;const stopped=make({active:()=>active,language:()=>lang,send,onPartial:x=>shown.push(x)});assert.equal(await stopped.offer(data(64000)),false);assert.equal(calls.length,3);
+});

@@ -5080,3 +5080,63 @@ test("dictation shows real partial snapshots separately from the draft and commi
     assert.equal(await page.evaluate(()=>window.KazSession.dictationTiming()),null);
   });
 });
+
+test("local PCM capture uses the original microphone and falls back without waiting or sending extra requests",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),requests=[];
+    await page.route("https://kaz-ai.test/**",route=>{
+      if(new URL(route.request().url()).pathname==="/api/media"){
+        requests.push(route.request().postDataBuffer());return route.fulfill({json:{kind:"audio",text:"Сәлем"}});
+      }
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");await installVoiceFixture(page);
+    await page.evaluate(()=>{
+      const nativeGet=navigator.mediaDevices.getUserMedia;
+      window.pcmFixture={contexts:0,closed:0,ports:0,portClosed:0,permissions:0,mode:"complete"};
+      const f=window.pcmFixture;
+      navigator.mediaDevices.getUserMedia=async(...args)=>{f.permissions++;await new Promise(r=>setTimeout(r,30));return nativeGet(...args)};
+      window.AudioContext=class extends EventTarget{
+        constructor(){super();this.sampleRate=16000;this.state="running";this.epoch=performance.now();f.contexts++}
+        get currentTime(){return (performance.now()-this.epoch)/1000}
+        get audioWorklet(){return {addModule:async path=>{if(path!=="./dictation-pcm.js")throw Error("unexpected module")}}}
+        createMediaStreamSource(){return {connect(){},disconnect(){}}}
+        createAnalyser(){return {fftSize:256,getByteTimeDomainData(a){a.fill(128)},disconnect(){}}}
+        decodeAudioData(){throw Error("Unexpected compressed decode")}
+        close(){this.state="closed";f.closed++;return Promise.resolve()}
+      };
+      window.AudioWorkletNode=class{
+        constructor(context,name,options){
+          if(name!=="kaz-dictation-pcm"||options.numberOfOutputs!==0)throw Error("unexpected node");
+          f.ports++;let start;
+          this.port={onmessage:null,close(){f.portClosed++},postMessage:(data)=>{
+            if(data.type==="start"){start=data.frame;return}
+            if(data.type!=="stop"||f.mode==="missing")return;
+            const n=data.frame-start;
+            const bytes=new Uint8Array(44+n*2),v=new DataView(bytes.buffer),label=(o,s)=>{for(let i=0;i<s.length;i++)bytes[o+i]=s.charCodeAt(i)};
+            label(0,"RIFF");v.setUint32(4,bytes.length-8,true);label(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);label(36,"data");v.setUint32(40,n*2,true);v.setInt16(44,12345,true);
+            if(f.mode==="invalid")v.setUint32(40,n*2+2,true);
+            queueMicrotask(()=>this.port.onmessage?.({data:{type:"wav",raw:bytes.buffer}}));
+          }};
+        }
+        disconnect(){}
+      };
+    });
+    const mic=page.locator(".mic-button"),input=page.locator("#messageInput");
+    for(const mode of ["complete","missing","invalid"]){
+      await page.evaluate(mode=>window.pcmFixture.mode=mode,mode);await input.fill("");
+      const before=requests.length;
+      await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");
+      assert.equal(requests.length,before);
+      await mic.click();await page.waitForFunction(()=>document.querySelector("#messageInput").value==="Сәлем");
+      assert.equal(requests.length,before+1);
+      const timing=await page.evaluate(()=>window.KazSession.dictationTiming());
+      assert.equal(timing.localPcm,mode==="complete");
+      assert.equal(requests.at(-1).readInt16LE(44),mode==="complete"?12345:0);
+    }
+    await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");
+    await page.locator("#dictationCancel").click();assert.equal(requests.length,3);
+    const counts=await page.evaluate(()=>window.pcmFixture);
+    assert.equal(counts.permissions,4);assert.equal(counts.contexts,4);assert.equal(counts.closed,4);assert.equal(counts.ports,4);assert.equal(counts.portClosed,4);
+  });
+});

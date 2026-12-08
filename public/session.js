@@ -4009,6 +4009,78 @@
     if(clock.textContent!==value)clock.textContent=value;
   }
   function reportComposerDictation(text){dictationStatus=text;renderComposerDictation()}
+  // Warm the optional local PCM processor during permission acquisition, never
+  // delay recorder.start() for a module download. The old path is always recorded.
+  function prepareDictationPcm(job){
+    const Audio=window.AudioContext||window.webkitAudioContext;
+    if(!Audio||typeof window.AudioWorkletNode!=="function"||!("audioWorklet" in Audio.prototype))return;
+    // A native WAV recorder is already a lossless fast path.
+    try{if(typeof MediaRecorder.isTypeSupported==="function"&&MediaRecorder.isTypeSupported("audio/wav"))return}catch{}
+    let context;
+    try{
+      context=new Audio({sampleRate:16000});
+      job.preparedAudio=context;
+      if(context.sampleRate!==16000||!context.audioWorklet)return;
+      Promise.resolve(context.audioWorklet.addModule("./dictation-pcm.js")).then(()=>{
+        if(ownsDictation(job)&&job.preparedAudio===context)job.pcmReady=true;
+      }).catch(()=>{});
+    }catch{if(context){job.preparedAudio=null;try{void context.close().catch(()=>{})}catch{}}}
+  }
+  function closeDictationPcm(job){
+    const capture=job.pcmCapture;job.pcmCapture=null;
+    if(capture){
+      capture.node.port.onmessage=null;
+      try{capture.context.removeEventListener("statechange",capture.onStateChange)}catch{}
+      try{capture.node.port.close()}catch{}
+      try{capture.source.disconnect()}catch{}
+      try{capture.node.disconnect()}catch{}
+      capture.wav=null;
+    }
+    const context=job.preparedAudio;job.preparedAudio=null;
+    try{context?.close()?.catch(()=>{})}catch{}
+  }
+  function startDictationPcm(job){
+    const context=job.preparedAudio;
+    if(!job.pcmReady||!context||context.state!=="running"||context.sampleRate!==16000)return;
+    let source,node;
+    try{
+      source=context.createMediaStreamSource(job.stream);
+      // Zero outputs: a local analysis sink, no connection to speakers.
+      node=new AudioWorkletNode(context,"kaz-dictation-pcm",{numberOfInputs:1,numberOfOutputs:0,channelCount:1,channelCountMode:"explicit",channelInterpretation:"speakers"});
+      const capture={context,source,node,startFrame:null,stopFrame:null,wav:null,invalid:false};job.pcmCapture=capture;
+      capture.onStateChange=()=>{if(context.state!=="running")capture.invalid=true};
+      context.addEventListener?.("statechange",capture.onStateChange);
+      node.port.onmessage=({data})=>{
+        if(!ownsDictation(job)||job.pcmCapture!==capture)return;
+        if(!capture.invalid&&data?.type==="wav"&&capture.stopFrame!==null&&data.raw instanceof ArrayBuffer){
+          const n=capture.stopFrame-capture.startFrame;
+          // Reject incomplete or malformed results; no guessing missing samples.
+          if(n>0&&n<=960000&&data.raw.byteLength===44+n*2){
+            const audio=directDictationWav(data.raw);
+            if(audio?.byteLength===44+n*2)capture.wav=audio;
+          }
+        }
+      };
+      source.connect(node);
+      capture.startAt=performance.now();capture.startFrame=Math.round(context.currentTime*16000);
+      node.port.postMessage({type:"start",frame:capture.startFrame});
+    }catch{
+      closeDictationPcm(job);
+      try{source?.disconnect()}catch{}try{node?.port.close()}catch{}try{node?.disconnect()}catch{}
+    }
+  }
+  function stopDictationPcm(job){
+    const capture=job.pcmCapture;
+    if(!capture)return;
+    try{
+      capture.stopFrame=Math.round(capture.context.currentTime*16000);
+      const audioMs=(capture.stopFrame-capture.startFrame)/16,wallMs=job.stoppedAt-capture.startAt;
+      // A suspended or throttled audio clock can hide a gap even if samples
+      // are contiguous in audio time. Fall back to the complete native recording.
+      if(capture.context.state!=="running"||capture.invalid||audioMs<=0||Math.abs(audioMs-wallMs)>40){capture.invalid=true;return}
+      capture.node.port.postMessage({type:"stop",frame:capture.stopFrame});
+    }catch{closeDictationPcm(job)}
+  }
   // Meter observes the SAME stream locally. It never connects to speakers,
   // stores samples, opens another microphone or sends sound separately.
   function startDictationMeter(job){
@@ -4017,7 +4089,8 @@
       const Audio=window.AudioContext||window.webkitAudioContext;
       if(!Audio)return;
       // Prepare the decoder at recording start, not after pressing Stop.
-      try{context=new Audio({sampleRate:16000})}catch{context=new Audio()}
+      context=job.preparedAudio;job.preparedAudio=null;
+      if(!context){try{context=new Audio({sampleRate:16000})}catch{context=new Audio()}}
       source=context.createMediaStreamSource(job.stream);
       analyser=context.createAnalyser();analyser.fftSize=256;
       source.connect(analyser);
@@ -4045,7 +4118,7 @@
       meter.frame=requestAnimationFrame(draw);
     }catch{
       try{source?.disconnect()}catch{}try{analyser?.disconnect()}catch{}
-      try{context?.close()?.catch(()=>{})}catch{}job.meter=null;
+      closeDictationPcm(job);try{context?.close()?.catch(()=>{})}catch{}job.meter=null;
     }
   }
   function closeDictationDecoder(job){
@@ -4078,7 +4151,7 @@
     dictationJob=null;job.controller.abort();clearTimeout(job.requestTimer);clearTimeout(job.stopTimer);clearTimeout(job.permissionTimer);
     const recorder=job.recorder;job.recorder=null;
     if(recorder){recorder.ondataavailable=null;recorder.onstop=null;recorder.onerror=null;try{if(recorder.state==="recording")recorder.stop()}catch{}}
-    releaseDictationTracks(job);closeDictationDecoder(job);job.chunks.length=0;job.transcript.cancel();job.previewText="";
+    closeDictationPcm(job);releaseDictationTracks(job);closeDictationDecoder(job);job.chunks.length=0;job.transcript.cancel();job.previewText="";
     const input=$("#messageInput");input.readOnly=job.wasReadOnly;
     reportComposerDictation(message);resizeInput();
     if(focus&&["chat","welcome"].includes(state.screen))input.focus({preventScroll:true});
@@ -4155,16 +4228,19 @@
   async function transcribeComposerDictation(job){
     if(!ownsDictation(job))return;
     const flushedAt=performance.now();
-    clearTimeout(job.stopTimer);releaseDictationTracks(job);
+    // If the optional processor has already delivered the exact frame range,
+    // bypass compressed-audio decode. Do not wait for it: use the recorder otherwise.
+    const pcm=job.pcmCapture&&!job.pcmCapture.invalid?job.pcmCapture.wav:null;
+    closeDictationPcm(job);clearTimeout(job.stopTimer);releaseDictationTracks(job);
     // Stop already switched the composer to processing.
     job.phase="processing";
     const blob=job.bytes>0&&job.bytes<=8*1024*1024?new Blob(job.chunks,{type:job.recorder?.mimeType||"audio/webm"}):null;
     job.chunks.length=0;
-    if(!blob){finishComposerDictation(job,"Запись пуста или слишком большая.",true);return}
+    if(!blob&&!pcm){finishComposerDictation(job,"Запись пуста или слишком большая.",true);return}
     const signal=job.controller.signal;
     job.requestTimer=setTimeout(()=>finishComposerDictation(job,"Превышено время ожидания запроса.",true),120000);
     try{
-      const audio=await mediaAudio(blob,signal,null,true,job);
+      const audio=pcm||await mediaAudio(blob,signal,null,true,job);
       closeDictationDecoder(job); // canonical WAV may not have needed the context.
       if(!ownsDictation(job))return;
       // The same-origin Worker validates raw WAV; avoid client Base64 and JSON overhead.
@@ -4191,7 +4267,7 @@
       input.dispatchEvent(new Event("input",{bubbles:true}));resizeInput();
       // A single tab-local diagnostic record; no audio, transcript, identifiers or network telemetry.
       const metric=/(?:^|,\s*)whisper;dur=(\d+(?:\.\d+)?)(?:,|$)/.exec(response.headers.get("server-timing")||"");
-      lastDictationTiming={startupMs:Math.max(0,Math.round(job.recordingAt-job.clickedAt)),recorderFlushMs:Math.max(0,Math.round(flushedAt-job.stoppedAt)),audioPreparationMs:Math.max(0,Math.round(sentAt-flushedAt)),preparationMs:Math.max(0,Math.round(sentAt-job.stoppedAt)),responseMs:Math.max(0,Math.round(receivedAt-sentAt)),providerMs:metric?Number(metric[1]):null,firstPartialMs:job.firstPartialAt===undefined?null:Math.max(0,Math.round(job.firstPartialAt-job.stoppedAt)),totalMs:Math.max(0,Math.round(performance.now()-job.stoppedAt))};
+      lastDictationTiming={startupMs:Math.max(0,Math.round(job.recordingAt-job.clickedAt)),recorderFlushMs:Math.max(0,Math.round(flushedAt-job.stoppedAt)),audioPreparationMs:Math.max(0,Math.round(sentAt-flushedAt)),preparationMs:Math.max(0,Math.round(sentAt-job.stoppedAt)),responseMs:Math.max(0,Math.round(receivedAt-sentAt)),providerMs:metric?Number(metric[1]):null,localPcm:Boolean(pcm),firstPartialMs:job.firstPartialAt===undefined?null:Math.max(0,Math.round(job.firstPartialAt-job.stoppedAt)),totalMs:Math.max(0,Math.round(performance.now()-job.stoppedAt))};
     }catch{if(ownsDictation(job))finishComposerDictation(job,"Не удалось распознать речь.",true)}
   }
   function stopComposerDictation(job){
@@ -4207,7 +4283,7 @@
       job.stopTimer=setTimeout(()=>finishComposerDictation(job,"Не удалось записать аудио.",true),5000);
       // Ask the native recorder to flush immediately, before UI work.
       // Keep tracks alive until its final data and stop events have arrived.
-      job.recorder.stop();
+      stopDictationPcm(job);job.recorder.stop();
       if(ownsDictation(job)){stopDictationMeter(job,true);reportComposerDictation("Распознавание речи...")}
     }catch{finishComposerDictation(job,"Не удалось записать аудио.",true)}
   }
@@ -4233,7 +4309,9 @@
     job.permissionTimer=setTimeout(()=>finishComposerDictation(job,"Истекло время ожидания разрешения микрофона.",true),30000);
     try{
       // Prefer clean microphone input without requiring support for optional constraints.
-      const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:{ideal:1},echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true}}});
+      const permission=navigator.mediaDevices.getUserMedia({audio:{channelCount:{ideal:1},echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true}}});
+      prepareDictationPcm(job);
+      const stream=await permission;
       if(!ownsDictation(job)){for(const track of stream.getTracks())try{track.stop()}catch{};return}
       clearTimeout(job.permissionTimer);job.permissionTimer=null;
       job.stream=stream;job.tracks=stream.getTracks();
@@ -4253,6 +4331,7 @@
         if(!job.approved){finishComposerDictation(job,"Микрофон отключён. Запись не отправлена.",true);return}
         job.transcribing=true;void transcribeComposerDictation(job);
       };
+      startDictationPcm(job);
       recorder.start(1000);job.recordingAt=performance.now();job.phase="recording";job.started=Date.now();startDictationMeter(job);
       job.tick=setInterval(()=>updateDictationClock(job),250);
       job.recordTimer=setTimeout(()=>stopComposerDictation(job),59000);

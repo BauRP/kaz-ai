@@ -335,3 +335,26 @@ test('dictation NDJSON reader handles chunked UTF-8, malformed sequences and mis
   const cancelled=new AbortController();cancelled.abort();
   await assert.rejects(read(response(JSON.stringify(events[0])),cancelled.signal,make(),()=>{}),e=>e.name==='AbortError');
 });
+
+test('local dictation PCM worklet preserves exact frame boundaries and rejects missing frames',()=>{
+  const source=readFileSync('public/dictation-pcm.js','utf8');
+  let Processor;const context={currentFrame:0,Uint8Array,DataView,Number,Math,
+    AudioWorkletProcessor:class{constructor(){this.messages=[];this.port={postMessage:data=>this.messages.push(data)}}},
+    registerProcessor:(name,ctor)=>{assert.equal(name,'kaz-dictation-pcm');Processor=ctor}
+  };
+  const vm=runInNewContext(source+'\n({setFrame:frame=>{globalThis.currentFrame=frame}})',context);
+  const p=new Processor();
+  p.port.onmessage({data:{type:'start',frame:2}});
+  vm.setFrame(0);assert.equal(p.process([[new Float32Array([0,0,.5,-.5])]]),true);
+  vm.setFrame(4);p.process([[new Float32Array([1,-1,.25,0])]]);
+  p.port.onmessage({data:{type:'stop',frame:6}});
+  const wav=p.messages[0];assert.equal(wav.type,'wav');assert.equal(wav.raw.byteLength,52);
+  const view=new DataView(wav.raw);assert.equal(view.getUint32(24,true),16000);assert.equal(view.getUint32(40,true),8);
+  assert.deepEqual([44,46,48,50].map(offset=>view.getInt16(offset,true)),[16383,-16384,32767,-32768]);
+  const missing=new Processor();missing.port.onmessage({data:{type:'start',frame:0}});
+  vm.setFrame(4);assert.equal(missing.process([[new Float32Array([1])]]),false);assert.equal(missing.messages[0].type,'fallback');
+  const tail=new Processor();tail.port.onmessage({data:{type:'start',frame:10}});
+  vm.setFrame(10);tail.process([[new Float32Array([.25,.5])]]);tail.port.onmessage({data:{type:'stop',frame:13}});
+  assert.equal(tail.messages.length,0);vm.setFrame(12);assert.equal(tail.process([[new Float32Array([-.25,1])]]),false);
+  assert.equal(tail.messages[0].raw.byteLength,50);assert.equal(new DataView(tail.messages[0].raw).getInt16(48,true),-8192);
+});

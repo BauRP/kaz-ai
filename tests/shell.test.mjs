@@ -472,3 +472,29 @@ test('candidate preview pump enforces one in-flight request, exact WAV, language
   assert.equal(await failed.offer(data(64000)),false);assert.equal(await failed.offer(data(192000)),false);
   active=false;const stopped=make({active:()=>active,language:()=>lang,send,onPartial:x=>shown.push(x)});assert.equal(await stopped.offer(data(64000)),false);assert.equal(calls.length,3);
 });
+
+
+test('dictation PCM normalizes safe WAV metadata without decoding or dropping a sample',()=>{
+  const session=readFileSync('public/session.js','utf8');
+  const a=session.indexOf('  function directDictationWav(raw){'),b=session.indexOf('  async function mediaAudio(',a);
+  const normalize=runInNewContext(session.slice(a,b)+'\ndirectDictationWav',{Uint8Array,DataView});
+  const chunk=(id,payload)=>{
+    const x=new Uint8Array(8+payload.length+payload.length%2),v=new DataView(x.buffer);
+    for(let i=0;i<4;i++)x[i]=id.charCodeAt(i);v.setUint32(4,payload.length,true);x.set(payload,8);return x;
+  };
+  const format=(channels=1,extended=false)=>{
+    const x=new Uint8Array(extended?18:16),v=new DataView(x.buffer);v.setUint16(0,1,true);v.setUint16(2,channels,true);v.setUint32(4,16000,true);v.setUint32(8,32000*channels,true);v.setUint16(12,2*channels,true);v.setUint16(14,16,true);return chunk('fmt ',x);
+  };
+  const audio=(samples)=>{const x=new Uint8Array(samples.length*2),v=new DataView(x.buffer);samples.forEach((s,i)=>v.setInt16(i*2,s,true));return chunk('data',x)};
+  const riff=(...parts)=>{const x=new Uint8Array(12+parts.reduce((n,p)=>n+p.length,0)),v=new DataView(x.buffer);x.set([82,73,70,70],0);v.setUint32(4,x.length-8,true);x.set([87,65,86,69],8);let at=12;for(const p of parts){x.set(p,at);at+=p.length}return x.buffer};
+  const samples=[-32768,-123,0,123,32767],canonical=riff(format(),audio(samples));
+  assert.equal(normalize(canonical).buffer,canonical);
+  const meta=chunk('JUNK',Uint8Array.of(1,2,3)),info=chunk('LIST',Uint8Array.of(73,78,70,79));
+  for(const input of [riff(meta,format(),audio(samples),info),riff(format(1,true),info,audio(samples)),riff(format(),audio(samples),meta)]){
+    const output=normalize(input);assert.deepEqual(Array.from(output),Array.from(new Uint8Array(canonical)));
+  }
+  const stereo=normalize(riff(meta,format(2),audio([8192,0,-32768,-32768]),info));
+  const v=new DataView(stereo.buffer);assert.equal(stereo.length,48);assert.equal(v.getInt16(44,true),4095);assert.equal(v.getInt16(46,true),-32768);
+  for(const invalid of [riff(format(),audio(samples),audio(samples)),riff(format(),format(),audio(samples)),riff(audio(samples),format()),riff(format(),chunk('LIST',Uint8Array.of(119,97,118,108)),audio(samples)),riff(format(),chunk('xxxx',Uint8Array.of(0)),audio(samples)),riff(format(),chunk('data',Uint8Array.of(1,2,3))),riff(format(),chunk('data',new Uint8Array(1920002))),riff(format(),...Array.from({length:127},()=>meta),audio(samples))])assert.equal(normalize(invalid),null);
+  const malformed=riff(format(),meta,audio(samples));new DataView(malformed).setUint32(40,0xffffffff,true);assert.equal(normalize(malformed),null);
+});

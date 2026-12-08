@@ -282,3 +282,32 @@ test('history and projects safely support all added interface languages',()=>{
   assert.match(session,/uiText\("Переписок в текущей вкладке:"\)/);
   assert.match(settings,/language:"auto",mode:"dark"/);
 });
+
+test('dictation transcript snapshots replace partials, finalize exactly once and discard cancellation',()=>{
+  const session=readFileSync('public/session.js','utf8');
+  const start=session.indexOf('  function createDictationTranscript(){');
+  const end=session.indexOf('  async function transcribeComposerDictation(job){',start);
+  assert.ok(start>=0&&end>start);
+  const make=runInNewContext(session.slice(start,end)+'\ncreateDictationTranscript');
+  for(const [first,partial,final] of [
+    ['Сә','Сәлем','Сәлем, әлем!'],['При','Привет','Привет, мир!'],['Hel','Hello','Hello, world!']
+  ]){
+    const s=make();
+    assert.equal(s.accept({seq:1,type:'partial',text:first}).text,first);
+    assert.equal(s.accept({seq:2,type:'partial',text:partial}).text,partial);
+    assert.throws(()=>s.accept({seq:2,type:'partial',text:'stale'}),/Invalid transcript/);
+    assert.throws(()=>s.accept({seq:4,type:'final',text:final}),/Invalid transcript/);
+    assert.equal(s.snapshot().text,partial);
+    const result=s.accept({seq:3,type:'final',text:final});
+    assert.equal(result.text,final);assert.equal(result.final,true);
+    assert.throws(()=>s.accept({seq:4,type:'final',text:final}),/closed/);
+    s.cancel();assert.equal(s.snapshot().text,'');assert.equal(s.snapshot().cancelled,true);
+  }
+  const s=make();
+  for(const event of [null,[],{seq:1,type:'unknown',text:'x'},{seq:1,type:'partial',text:1},{seq:1,type:'partial',text:'a\0b'},{seq:1,type:'partial',text:'a'.repeat(24001)}])assert.throws(()=>s.accept(event),/Invalid transcript/);
+  assert.equal(s.snapshot().seq,0);
+  s.accept({seq:1,type:'partial',text:'discard'});
+  s.cancel();assert.equal(s.snapshot().text,'');
+  assert.throws(()=>s.accept({seq:2,type:'final',text:'late'}),/closed/);
+  const batch=make();assert.equal(batch.accept({seq:1,type:'final',text:''}).final,true);
+});

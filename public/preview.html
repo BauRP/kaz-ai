@@ -6454,7 +6454,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     dictationJob=null;job.controller.abort();clearTimeout(job.requestTimer);clearTimeout(job.stopTimer);clearTimeout(job.permissionTimer);
     const recorder=job.recorder;job.recorder=null;
     if(recorder){recorder.ondataavailable=null;recorder.onstop=null;recorder.onerror=null;try{if(recorder.state==="recording")recorder.stop()}catch{}}
-    releaseDictationTracks(job);closeDictationDecoder(job);job.chunks.length=0;
+    releaseDictationTracks(job);closeDictationDecoder(job);job.chunks.length=0;job.transcript.cancel();
     const input=$("#messageInput");input.readOnly=job.wasReadOnly;
     reportComposerDictation(message);resizeInput();
     if(focus&&["chat","welcome"].includes(state.screen))input.focus({preventScroll:true});
@@ -6462,6 +6462,24 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   function cancelComposerDictation(message="",focus=false){
     if(dictationJob)finishComposerDictation(dictationJob,message,focus);
     else if(!message&&dictationStatus)reportComposerDictation("");
+  }
+  // Provider-independent transcript snapshots. A partial replaces the prior
+  // partial; the final replaces all partials. Only the final may be inserted
+  // in the composer. No provider, network request or storage is owned here.
+  function createDictationTranscript(){
+    let seq=0,text="",final=false,cancelled=false;
+    const snapshot=()=>({seq,text,final,cancelled});
+    function accept(event){
+      if(cancelled||final)throw Error("Dictation transcript closed");
+      if(!event||typeof event!=="object"||Array.isArray(event)||
+        !Number.isSafeInteger(event.seq)||event.seq!==seq+1||
+        !["partial","final"].includes(event.type)||typeof event.text!=="string"||
+        event.text.length>24000||event.text.includes("\0"))throw Error("Invalid transcript");
+      seq=event.seq;text=event.text;final=event.type==="final";
+      return snapshot();
+    }
+    function cancel(){cancelled=true;text=""}
+    return {accept,cancel,snapshot};
   }
   async function transcribeComposerDictation(job){
     if(!ownsDictation(job))return;
@@ -6485,8 +6503,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const receivedAt=performance.now();
       if(!ownsDictation(job))return;
       if(!response.ok){finishComposerDictation(job,response.status===429?"Лимит распознавания исчерпан. Попробуйте позже.":"Не удалось распознать речь.",true);return}
-      if(result?.kind!=="audio"||typeof result.text!=="string"||result.text.length>24000||result.text.includes("\0"))throw Error("Invalid transcript");
-      const text=result.text.trim(),input=$("#messageInput");
+      if(result?.kind!=="audio")throw Error("Invalid transcript");
+      const transcript=job.transcript.accept({type:"final",seq:1,text:result.text});
+      const text=transcript.text.trim(),input=$("#messageInput");
       if(!hasVisibleName(text)){finishComposerDictation(job,"Речь не распознана.",true);return}
       if(input.value!==job.draft||composerComposing){finishComposerDictation(job,"Черновик изменился. Запись не вставлена.",true);return}
       const left=job.draft.slice(0,job.caret),right=job.draft.slice(job.caret);
@@ -6534,7 +6553,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     if(!allowRemote()){reportComposerDictation("В автономном предпросмотре ИИ недоступен.");return}
     if(!navigator.mediaDevices?.getUserMedia||typeof window.MediaRecorder!=="function"){reportComposerDictation("Микрофон недоступен.");return}
     const input=$("#messageInput");
-    const job={owner:current,screen:state.screen,privacy:Boolean($("#sessionTemporary")?.checked),draft:input.value,caret:input.selectionEnd??input.value.length,wasReadOnly:input.readOnly,phase:"permission",controller:new AbortController(),stream:null,recorder:null,chunks:[],bytes:0,clickedAt};
+    const job={owner:current,screen:state.screen,privacy:Boolean($("#sessionTemporary")?.checked),draft:input.value,caret:input.selectionEnd??input.value.length,wasReadOnly:input.readOnly,phase:"permission",controller:new AbortController(),stream:null,recorder:null,chunks:[],bytes:0,clickedAt,transcript:createDictationTranscript()};
     $("#dictationLanguage").value="auto";lastDictationTiming=null;
     dictationJob=job;input.readOnly=true;closePopovers();reportComposerDictation("Ожидается разрешение на использование микрофона.");resizeInput();
     job.permissionTimer=setTimeout(()=>finishComposerDictation(job,"Истекло время ожидания разрешения микрофона.",true),30000);

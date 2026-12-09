@@ -536,3 +536,34 @@ test('dictation native failure after approved Stop may use only exact independen
   const later=make();assert.equal(fail(later),true);invalidate(later,later.pcmCapture);assert.equal(later.closed,true);assert.equal(sent.length,1);
   const native=make();invalidate(native,native.pcmCapture);assert.equal(native.closed,undefined);native.recorderFlushed=true;assert.equal(start(native),true);assert.equal(sent.length,2);
 });
+
+test('PCM direct stores and final transfer preserve exact bytes, wrapped start and independent previews',()=>{
+  const source=readFileSync('public/dictation-pcm.js','utf8');
+  let Processor;const context={currentFrame:0,Uint8Array,Uint16Array,Int16Array,DataView,Float32Array,Number,Math,
+    AudioWorkletProcessor:class{constructor(){this.messages=[];this.port={postMessage:data=>this.messages.push(data)}}},
+    registerProcessor:(_name,ctor)=>{Processor=ctor}
+  };
+  const vm=runInNewContext(source+'\n({setFrame:frame=>{globalThis.currentFrame=frame}})',context);
+  const feed=(p,frame,values)=>{vm.setFrame(frame);return p.process([[values]])};
+  const run=fallback=>{
+    const p=new Processor();if(fallback)p.pcm=null;
+    const pending=Float32Array.from({length:2100},(_,i)=>Math.sin(i));
+    feed(p,0,pending);p.port.onmessage({data:{type:'start',frame:2046,preview:true}});
+    const samples=Float32Array.from({length:64000},(_,i)=>Math.sin(i*.17)*1.2);
+    for(let i=0;i<samples.length;i+=128)feed(p,2100+i,samples.subarray(i,i+128));
+    const preview=p.messages[0];assert.equal(preview.type,'preview');
+    const snapshot=new Uint8Array(preview.raw).slice();
+    const original=p.bytes.buffer;
+    p.port.onmessage({data:{type:'stop',frame:66100}});
+    assert.equal(p.messages.length,2);assert.equal(p.messages[1].type,'wav');
+    assert.equal(p.messages[1].raw.byteLength,44+64054*2);
+    assert.deepEqual(new Uint8Array(preview.raw),snapshot);
+    assert.deepEqual(new Uint8Array(p.messages[1].raw).subarray(44,44+64000*2),snapshot.subarray(44));
+    const view=new DataView(p.messages[1].raw);
+    for(let i=0;i<54;i++){const s=pending[2046+i];assert.equal(view.getInt16(44+i*2,true),Math.trunc(s<0?s*32768:s*32767))}
+    if(typeof original.transferToFixedLength==='function')assert.equal(original.byteLength,0);
+    assert.equal(p.pcm,null);assert.equal(p.bytes,null);
+    return new Uint8Array(p.messages[1].raw);
+  };
+  assert.deepEqual(run(false),run(true));
+});

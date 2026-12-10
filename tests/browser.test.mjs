@@ -5128,7 +5128,7 @@ test("local PCM capture uses the original microphone and falls back without wait
     // Hold native stop; the complete PCM must not wait.
     await page.evaluate(()=>{
       const start=MediaRecorder.prototype.start,stop=MediaRecorder.prototype.stop;
-      MediaRecorder.prototype.start=function(...args){window.pcmFixture.native=this;return start.apply(this,args)};
+      MediaRecorder.prototype.start=function(...args){window.pcmFixture.native=this;if(window.pcmFixture.mode==="start-error")throw Error("Native recorder start failed");return start.apply(this,args)};
       MediaRecorder.prototype.stop=function(){
         const mode=window.pcmFixture.mode;
         if(["recorder-error","both-fail"].includes(mode)){this.state="inactive";throw Error("Native recorder stop failed")}
@@ -5139,7 +5139,7 @@ test("local PCM capture uses the original microphone and falls back without wait
       };
     });
     const mic=page.locator(".mic-button"),input=page.locator("#messageInput");
-    for(const mode of ["complete","missing","invalid","meter-failure","meter-runtime","meter-no-decoder","recorder-error","early-native-error","empty-native","corrupt-native"]){
+    for(const mode of ["complete","missing","invalid","meter-failure","meter-runtime","meter-no-decoder","recorder-error","early-native-error","empty-native","corrupt-native","start-error"]){
       await page.evaluate(mode=>window.pcmFixture.mode=mode,mode);await input.fill("");
       const before=requests.length;
       await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");
@@ -5152,21 +5152,21 @@ test("local PCM capture uses the original microphone and falls back without wait
       await mic.click();await page.waitForFunction(()=>document.querySelector("#messageInput").value==="Сәлем");
       assert.equal(requests.length,before+1);
       const timing=await page.evaluate(()=>window.KazSession.dictationTiming());
-      const fast=["complete","meter-failure","meter-runtime","meter-no-decoder","recorder-error","early-native-error","empty-native","corrupt-native"].includes(mode);
+      const fast=["complete","meter-failure","meter-runtime","meter-no-decoder","recorder-error","early-native-error","empty-native","corrupt-native","start-error"].includes(mode);
       assert.equal(timing.localPcm,fast);
       assert.ok(Number.isFinite(timing.captureReadyMs)&&timing.captureReadyMs>=0);
       assert.ok(Math.abs(timing.preparationMs-timing.captureReadyMs-timing.audioPreparationMs)<=1);
       if(mode==="corrupt-native")assert.ok(timing.captureReadyMs>=timing.recorderFlushMs);
-      if(fast&&mode!=="corrupt-native"){assert.equal(timing.recorderFlushMs,null);if(!["recorder-error","early-native-error","empty-native"].includes(mode))await page.evaluate(()=>window.pcmFixture.lateStop());assert.equal(requests.length,before+1)}
+      if(fast&&mode!=="corrupt-native"){assert.equal(timing.recorderFlushMs,null);if(!["recorder-error","early-native-error","empty-native","start-error"].includes(mode))await page.evaluate(()=>window.pcmFixture.lateStop());assert.equal(requests.length,before+1)}
       else assert.ok(Number.isFinite(timing.recorderFlushMs));
       assert.equal(requests.at(-1).readInt16LE(44),fast?12345:0);
     }
     await page.evaluate(()=>window.pcmFixture.mode="both-fail");await input.fill("Keep draft");
-    await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="idle");assert.equal(await input.inputValue(),"Keep draft");assert.equal(requests.length,10);
+    await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="idle");assert.equal(await input.inputValue(),"Keep draft");assert.equal(requests.length,11);
     await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");
-    await page.locator("#dictationCancel").click();assert.equal(requests.length,10);
+    await page.locator("#dictationCancel").click();assert.equal(requests.length,11);
     const counts=await page.evaluate(()=>window.pcmFixture);
-    assert.equal(counts.permissions,12);assert.equal(counts.contexts,12);assert.equal(counts.closed,12);assert.equal(counts.ports,12);assert.equal(counts.portClosed,12);assert.equal(counts.resumed,12);assert.equal(counts.earlyResume,12);
+    assert.equal(counts.permissions,13);assert.equal(counts.contexts,13);assert.equal(counts.closed,13);assert.equal(counts.ports,13);assert.equal(counts.portClosed,13);assert.equal(counts.resumed,13);assert.equal(counts.earlyResume,13);
   });
 });
 
@@ -5255,7 +5255,12 @@ test("gated live dictation preserves provisional text through Stop and ignores s
     assert.equal(await page.evaluate(()=>window.liveFixture.calls[3].signal.aborted),true);
     await page.evaluate(()=>window.liveFixture.calls[3].reply("Late cancellation"));
     assert.equal(await input.inputValue(),"Draft Hello, world!");
-    assert.equal(await page.locator("#dictationInline").isVisible(),false);
+    // Cancellation deliberately leaves the accessible inline status, not an active recorder.
+    assert.equal(await page.locator("#dictationInline").isVisible(),true);
+    assert.equal(await label.textContent(),"Запрос отменён.");
+    assert.equal(await mic.getAttribute("data-dictation-phase"),"idle");
+    assert.equal(await page.locator("#dictationCancel").isVisible(),false);
+    assert.equal(await input.evaluate(el=>el.readOnly),false);
     assert.equal(await page.evaluate(()=>window.liveFixture.calls.length),4);
     const counts=await page.evaluate(()=>({starts:window.liveFixture.starts,closed:window.liveFixture.closed,portClosed:window.liveFixture.portClosed,stops:window.voiceFixture.stops}));
     assert.deepEqual(counts,{starts:2,closed:2,portClosed:2,stops:2});

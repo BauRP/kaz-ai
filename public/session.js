@@ -4571,7 +4571,11 @@
         job.recorderFlushed=true;startApprovedDictationTranscription(job);
       };
       startDictationPcm(job);
-      recorder.start(1000);job.recordingAt=performance.now();job.phase="recording";job.transcript.begin();startDictationMeter(job);
+      // A failed native start must not discard a healthy independent PCM capture.
+      job.phase="recording";job.transcript.begin();
+      try{recorder.start(1000)}catch{if(!handleDictationRecorderFailure(job))return}
+      if(!ownsDictation(job))return;
+      job.recordingAt=performance.now();startDictationMeter(job);
       job.recordTimer=setTimeout(()=>stopComposerDictation(job),59000);
       reportComposerDictation("Идёт запись...");
     }catch{if(ownsDictation(job))finishComposerDictation(job,"Нет доступа к микрофону.",true)}

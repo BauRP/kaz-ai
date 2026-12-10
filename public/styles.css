@@ -1106,7 +1106,6 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .dictation-inline{display:flex;align-items:center;gap:8px;padding:2px 12px 4px;color:var(--muted);font-size:12px;min-width:0;flex-wrap:wrap}
 .dictation-inline[hidden],.dictation-inline [hidden]{display:none!important}
 .dictation-inline #dictationStatus{flex:1;min-width:100px;overflow-wrap:anywhere}
-.dictation-inline #dictationElapsed{font-variant-numeric:tabular-nums;white-space:nowrap}
 .dictation-inline #dictationCancel{flex:none;width:30px;height:30px}
 .dictation-indicator{width:8px;height:8px;flex:none;border-radius:50%;background:var(--accent);display:none}
 .dictation-inline[data-phase="recording"] .dictation-indicator{display:block;background:#ef4444;animation:kaz-dictation-pulse 1.2s ease-in-out infinite}
@@ -1119,6 +1118,3 @@ body[data-kaz-custom-colors] .session-input,body[data-kaz-custom-colors] .sessio
 .dictation-wave i{height:22px;flex:1;max-width:4px;background:currentColor;border-radius:3px;transform:scaleY(.12)}
 @media(max-width:390px){.dictation-wave{max-width:90px;gap:1px;min-width:45px}}
 
-/* Optional language hint stays in the recording row, never a start menu. */
-#dictationLanguage{flex:none;max-width:100%;min-height:30px;padding:3px 6px;border:1px solid var(--line);border-radius:7px;background:transparent;color:inherit;font:inherit;cursor:pointer}
-#dictationLanguage:focus-visible{outline:2px solid var(--accent);outline-offset:2px}

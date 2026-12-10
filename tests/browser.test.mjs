@@ -4284,7 +4284,7 @@ test("composer microphone starts directly, transcribes on stop, preserves the dr
     await input.fill("Before after");await input.evaluate(el=>el.setSelectionRange(7,7));
     await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");
     assert.equal(await page.locator("#modalOverlay").isVisible(),false);
-    assert.equal(await page.locator("#dictationElapsed").isVisible(),true);
+    assert.equal(await page.locator("#dictationElapsed, #dictationLanguage").count(),0);
     assert.equal(await input.evaluate(el=>el.readOnly),true);
     assert.equal(await page.locator("#sendButton").isDisabled(),true);assert.equal(requests,0);
     await mic.click();
@@ -4308,35 +4308,36 @@ test("composer microphone starts directly, transcribes on stop, preserves the dr
     assert.equal(await input.inputValue(),"Before Dictated after");assert.equal(await input.evaluate(el=>el.readOnly),false);
   });
 });
-test("inline microphone supports optional Kazakh Russian English hints and auto independent of UI language",async()=>{
+test("inline microphone always auto-detects language with no selector or elapsed clock",async()=>{
   await withDesignPreview(async page=>{
-    const html=readFileSync(resolve("public/preview.html"),"utf8"),requests=[],samples={kk:"Сәлем! Ә Ғ Қ Ң Ө Ұ Ү Һ І",ru:"Привет! Ёж",en:"Hello, world!"};
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),requests=[],samples={kk:"Сәлем! Ә Ғ Қ Ң Ө Ұ Ү Һ І",ru:"Привет! Ёж",en:"Hello, world!",es:"Hola, mundo!"};
     await page.route("https://kaz-ai.test/**",async route=>{
       const path=new URL(route.request().url()).pathname;
       if(path==="/api/media"){
         const headers=route.request().headers(),language=headers["x-kaz-ai-dictation-language"];requests.push({language});
         assert.equal(headers["content-type"],"audio/wav");assert.equal(route.request().postDataBuffer().subarray(0,4).toString(),"RIFF");
-        return route.fulfill({json:{kind:"audio",text:samples[language]||samples.kk}});
+        assert.equal(language,undefined,"Inline dictation must omit the language hint");
+        return route.fulfill({json:{kind:"audio",text:Object.values(samples)[requests.length-1]}});
       }
       assert.notEqual(path,"/api/chat");
       return route.fulfill({contentType:"text/html",body:html});
     });
     await page.goto("https://kaz-ai.test/");await installVoiceFixture(page);
-    const mic=page.locator(".mic-button"),input=page.locator("#messageInput"),language=page.locator("#dictationLanguage");
+    const mic=page.locator(".mic-button"),input=page.locator("#messageInput");
     await page.evaluate(()=>{const get=navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia=constraints=>{window.dictationConstraints=constraints;return get(constraints)}});
-    for(const [choice,locale] of [["kk","en"],["ru","kk"],["en","ru"],["auto","en"]]){
+    for(const [choice,locale] of [["kk","en"],["ru","kk"],["en","ru"],["es","en"]]){
       await page.evaluate(l=>window.KazI18n.set(l),locale);
       await input.fill("Start");await input.evaluate(el=>el.setSelectionRange(5,5));
-      assert.equal(await language.isVisible(),false);
+      assert.equal(await page.locator("#dictationLanguage, #dictationElapsed").count(),0);
       await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");
       assert.equal(await page.locator("#modalOverlay").isVisible(),false);
-      assert.equal(await language.inputValue(),"auto");
+      assert.equal(await page.locator("#dictationLanguage, #dictationElapsed").count(),0);
       assert.deepEqual(await page.evaluate(()=>window.dictationConstraints),{audio:{channelCount:{ideal:1},echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true}}});
-      assert.equal(await language.getAttribute("aria-label"),await page.evaluate(()=>window.KazI18n.translate("Язык распознавания")));
-      await language.selectOption(choice);await mic.click();
+      assert.equal(requests.length,Object.keys(samples).indexOf(choice),"No upload before Stop");
+      await mic.click();
       await page.waitForFunction(expected=>document.querySelector("#messageInput").value===expected,"Start "+(samples[choice]||samples.kk));
-      assert.equal(requests.at(-1).language,choice==="auto"?undefined:choice);
-      assert.equal(await language.isVisible(),false);
+      assert.equal(requests.at(-1).language,undefined);
+      assert.equal(await page.locator("#dictationLanguage, #dictationElapsed").count(),0);
       assert.equal(await input.evaluate(el=>el.readOnly),false);
     }
     assert.equal(requests.length,4);assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);

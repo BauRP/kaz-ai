@@ -4004,7 +4004,7 @@
   // Inline dictation owns its recorder, stream, timers and original draft.
   // Whisper transcribes a complete bounded recording, not live partial words.
   function renderComposerDictation(){
-    const button=$(".mic-button"),row=$("#dictationInline"),label=$("#dictationStatus"),clock=$("#dictationElapsed"),cancel=$("#dictationCancel");
+    const button=$(".mic-button"),row=$("#dictationInline"),label=$("#dictationStatus"),cancel=$("#dictationCancel");
     if(!button||!row)return;
     const phase=dictationJob?.phase||"idle";
     const key=phase==="recording"?"Остановить и распознать":phase==="permission"?"Ожидается разрешение на использование микрофона.":phase==="processing"?"Распознавание речи...":"Голосовой ввод";
@@ -4019,20 +4019,6 @@
     row.hidden=phase==="idle"&&!dictationStatus;row.dataset.phase=phase;
     cancel.hidden=phase==="idle";cancel.title=uiText("Отменить");cancel.setAttribute("aria-label",uiText("Отменить"));
     $("#dictationWave").hidden=phase!=="recording"||!dictationJob?.meter;
-    const language=$("#dictationLanguage");
-    language.hidden=phase!=="recording";language.disabled=phase!=="recording";
-    const languageLabel=uiText("Язык распознавания"),autoLabel=uiText("Автоматически");
-    if(language.title!==languageLabel)language.title=languageLabel;
-    if(language.getAttribute("aria-label")!==languageLabel)language.setAttribute("aria-label",languageLabel);
-    if(language.options[0].textContent!==autoLabel)language.options[0].textContent=autoLabel;
-    clock.hidden=phase!=="recording";
-    if(phase==="recording")updateDictationClock(dictationJob);else clock.textContent="";
-  }
-  function updateDictationClock(job){
-    if(!ownsDictation(job)||job.phase!=="recording")return;
-    const clock=$("#dictationElapsed"),seconds=Math.min(60,Math.max(0,Math.floor((performance.now()-job.recordingAt)/1000)));
-    const value=Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0")+" / 1:00";
-    if(clock.textContent!==value)clock.textContent=value;
   }
   function reportComposerDictation(text){dictationStatus=text;renderComposerDictation()}
   // Warm the optional local PCM processor during permission acquisition, never
@@ -4208,7 +4194,7 @@
     $("#dictationWave").hidden=true;
   }
   function releaseDictationTracks(job){
-    clearTimeout(job.recordTimer);clearInterval(job.tick);job.recordTimer=job.tick=null;
+    clearTimeout(job.recordTimer);job.recordTimer=null;
     stopDictationMeter(job);
     for(const track of job.tracks||[])track.removeEventListener?.("ended",job.onTrackEnded);
     job.tracks=[];
@@ -4391,7 +4377,7 @@
       if(!ownsDictation(job))return;
       // The same-origin Worker validates raw WAV; avoid client Base64 and JSON overhead.
       const sentAt=performance.now();
-      const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"content-type":"audio/wav",accept:"application/json, application/x-ndjson",...(job.language?{"x-kaz-ai-dictation-language":job.language}:{})},credentials:"same-origin",cache:"no-store",redirect:"error",body:audio,signal}),signal);
+      const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"content-type":"audio/wav",accept:"application/json, application/x-ndjson"},credentials:"same-origin",cache:"no-store",redirect:"error",body:audio,signal}),signal);
       if(!ownsDictation(job))return;
       if(!response.ok){finishComposerDictation(job,response.status===429?"Лимит распознавания исчерпан. Попробуйте позже.":"Не удалось распознать речь.",true);return}
       const transcript=await readDictationResponse(response,signal,job.transcript,snapshot=>{
@@ -4418,13 +4404,11 @@
   }
   function stopComposerDictation(job){
     if(!ownsDictation(job)||job.phase!=="recording")return;
-    // Language is independent of UI locale; freeze choice at stop.
-    const choice=$("#dictationLanguage").value;
-    job.language=["kk","ru","en"].includes(choice)?choice:null;
+    // Inline dictation always lets Whisper detect the spoken language.
     job.stoppedAt=performance.now();
     job.previewPump?.cancel();job.previewText="";
     job.transcript.approve();job.phase="processing";job.approved=true;
-    clearTimeout(job.recordTimer);clearInterval(job.tick);job.recordTimer=job.tick=null;
+    clearTimeout(job.recordTimer);job.recordTimer=null;
     try{
       job.stopTimer=setTimeout(()=>finishComposerDictation(job,"Не удалось записать аудио.",true),5000);
       // Authorize only after the user presses Stop; capture its exact boundary
@@ -4456,10 +4440,10 @@
       if(job.firstLiveAt===undefined&&snapshot.text.trim())job.firstLiveAt=performance.now();
       job.previewText=snapshot.text;renderComposerDictation();
     })};
-    $("#dictationLanguage").value="auto";lastDictationTiming=null;
+    lastDictationTiming=null;
     if(DICTATION_LIVE_PREVIEW_APPROVED)job.previewPump=createDictationPreviewPump({
       active:()=>ownsDictation(job)&&job.phase==="recording"&&!job.pcmCapture?.invalid,
-      language:()=>$("#dictationLanguage").value,
+      language:()=>"auto",
       send:requestDictationPreview,onPartial:event=>job.transcript.acceptLive(event)
     });
     dictationJob=job;input.readOnly=true;closePopovers();reportComposerDictation("Ожидается разрешение на использование микрофона.");resizeInput();
@@ -4490,7 +4474,6 @@
       };
       startDictationPcm(job);
       recorder.start(1000);job.recordingAt=performance.now();job.phase="recording";job.transcript.begin();startDictationMeter(job);
-      job.tick=setInterval(()=>updateDictationClock(job),250);
       job.recordTimer=setTimeout(()=>stopComposerDictation(job),59000);
       reportComposerDictation("Идёт запись...");
     }catch{if(ownsDictation(job))finishComposerDictation(job,"Нет доступа к микрофону.",true)}

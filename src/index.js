@@ -1748,7 +1748,9 @@ async function readDictationWav(request){
   const expected=declared!==null&&/^\d+$/.test(declared)?Number(declared):0;
   // Length is an allocation hint only; always enforce the actual bytes.
   const known=Number.isSafeInteger(expected)&&expected>0&&expected<=MAX_DICTATION_WAV;
-  let size=0,buffer=null;const chunks=[];
+  // Keep a single incoming chunk zero-copy. For fragmented uploads use
+  // one geometrically growing buffer rather than retaining every chunk.
+  let size=0,first=null,buffer=null;
   const cancel=()=>{try{void reader.cancel("dictation cancelled").catch(()=>{})}catch{}};
   signal.addEventListener("abort",cancel,{once:true});
   try{
@@ -1759,24 +1761,30 @@ async function readDictationWav(request){
       if(!value.byteLength)continue;
       const next=size+value.byteLength;
       if(next>MAX_DICTATION_WAV){cancel();return {tooLarge:true}}
-      if(buffer&&next>buffer.length){chunks.push(buffer.subarray(0,size));buffer=null}
-      if(!buffer&&chunks.length===1&&known&&next<=expected){
-        buffer=new Uint8Array(expected);buffer.set(chunks.pop());
+      if(size===0){first=value;size=next;continue}
+      if(!buffer||next>buffer.length){
+        // Bound speculative allocation even when a tiny upload advertises
+        // a large Content-Length. Actual bytes determine the hard limit.
+        const hint=known?Math.min(expected,next+65536):0;
+        const capacity=Math.min(MAX_DICTATION_WAV,Math.max(next,4096,hint,(buffer?.length??size)*2));
+        const grown=new Uint8Array(capacity);
+        grown.set(buffer?buffer.subarray(0,size):first);
+        buffer=grown;first=null;
       }
-      if(buffer)buffer.set(value,size);else chunks.push(value);
+      buffer.set(value,size);
       size=next;
     }
-    if(buffer)return {bytes:buffer.subarray(0,size)};
-    if(chunks.length===1)return {bytes:chunks[0]};
-    const bytes=new Uint8Array(size);let offset=0;
-    for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}
-    return {bytes};
+    return {bytes:buffer?buffer.subarray(0,size):first??new Uint8Array(0)};
   }catch(error){cancel();throw error}
   finally{signal.removeEventListener("abort",cancel);reader.releaseLock()}
 }
 function encodeMediaBytes(bytes){
   if(typeof bytes.toBase64==="function")return bytes.toBase64();
-  let raw="";for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(raw);
+  // Multiples of three prevent padding in intermediate Base64 blocks.
+  // Avoid building an additional full-size binary string on older runtimes.
+  const blocks=[];
+  for(let i=0;i<bytes.length;i+=8190)blocks.push(btoa(String.fromCharCode(...bytes.subarray(i,i+8190))));
+  return blocks.join("");
 }
 function mediaBytes(value,max){
   if(typeof value!=="string"||!value.length||value.length>Math.ceil(max/3)*4||value.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))return null;
@@ -1903,6 +1911,7 @@ async function handleMedia(request,env,url){
     }
     // Encode only validated binary audio admitted by both quota gates.
     if(binary)opts.audio=encodeMediaBytes(binaryBytes);
+    if(request.signal.aborted)return aborted();
     const providerStarted=performance.now();
     const result=await withStageDeadline(()=>env.AI.run(MEDIA_MODELS[kind],opts),90000,request.signal);
     const providerMs=Math.max(0,Math.round(performance.now()-providerStarted));

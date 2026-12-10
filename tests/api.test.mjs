@@ -2836,3 +2836,22 @@ test("PDF conversion validates input, shares limits and never returns scan or ov
   assert.equal((await worker.fetch(mediaPost({kind:"pdf",data:pdf}),env)).status,502);
   assert.equal(calls.length,0);
 });
+
+test("dictation fragmented WAV growth preserves all bytes and bounded rejection",async()=>{
+  const wav=Buffer.alloc(44+1920000);wav.write("RIFF",0);wav.writeUInt32LE(wav.length-8,4);wav.write("WAVEfmt ",8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write("data",36);wav.writeUInt32LE(wav.length-44,40);
+  for(let i=44;i<wav.length;i++)wav[i]=(i*73+Math.floor(i/17))&255;
+  const {env,calls}=envWithAI(async()=>({text:"Сәлем, привет, hello"}));
+  const post=(bytes,chunkSize,declared)=>{
+    let offset=0;
+    const stream=new ReadableStream({pull(c){if(offset===bytes.length){c.close();return}const end=Math.min(offset+chunkSize,bytes.length);c.enqueue(bytes.subarray(offset,end));offset=end}});
+    return new Request("https://private.example/api/media",{method:"POST",duplex:"half",headers:{"content-type":"audio/wav",origin:"https://private.example",...(declared===null?{}:{"content-length":declared})},body:stream});
+  };
+  const short=Buffer.from(wav.subarray(0,44+4096));short.writeUInt32LE(short.length-8,4);short.writeUInt32LE(short.length-44,40);
+  for(const [bytes,step,declared] of [[short,1,null],[short,19,"46"],[short,127,String(wav.length)],[wav,8191,null],[wav,65536,String(wav.length)]]){
+    const res=await worker.fetch(post(bytes,step,declared),env);
+    assert.equal(res.status,200);assert.deepEqual(await res.json(),{kind:"audio",text:"Сәлем, привет, hello"});
+    assert.equal(calls.at(-1)[1].audio,bytes.toString("base64"));
+  }
+  assert.equal((await worker.fetch(post(Buffer.concat([wav,Buffer.from([0])]),65536,"46"),env)).status,413);
+  assert.equal(calls.length,5);
+});

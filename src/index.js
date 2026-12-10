@@ -1740,6 +1740,15 @@ function streamedAIResponse(env,messages,effort,auditMode=null,incidentId=newInc
 const MEDIA_MODELS=Object.freeze(Object.fromEntries(["photo","image","audio"].map(task=>[task,TASK_MODELS[task].provider])));
 const MAX_MEDIA_BODY=3*1024*1024;
 const MAX_DICTATION_WAV=44+1920000;
+// Independent release gate: marked pre-Stop requests require explicit approval.
+const DICTATION_LIVE_SERVER_APPROVED=false;
+function dictationPreviewPolicy(request,binary){
+  const mode=request.headers.get("x-kaz-ai-dictation-preview");
+  if(mode===null)return null;
+  if(mode!=="1"||!binary||request.headers.has("x-kaz-ai-dictation-language"))return codeError("INVALID_REQUEST","Некорректный режим диктовки.",400);
+  if(!DICTATION_LIVE_SERVER_APPROVED)return codeError("ACCESS_REQUIRED","Предварительное распознавание отключено.",403);
+  return null;
+}
 // The binary path is bounded independently of the untrusted Content-Length.
 async function readDictationWav(request){
   if(!request.body)return {bytes:new Uint8Array(0)};
@@ -1840,6 +1849,8 @@ async function handleMedia(request,env,url){
   const type=request.headers.get("content-type")||"";
   const binary=/^audio\/wav(?:;|$)/i.test(type);
   if(!binary&&!/^application\/json(?:;|$)/i.test(type))return codeError("INVALID_REQUEST","Требуется JSON или WAV.",415);
+  const previewDenied=dictationPreviewPolicy(request,binary);if(previewDenied)return previewDenied;
+  const preview=request.headers.has("x-kaz-ai-dictation-preview");
   if(Number(request.headers.get("content-length")||0)>(binary?MAX_DICTATION_WAV:MAX_MEDIA_BODY))return codeError("INVALID_REQUEST","Слишком большой файл.",413);
   const mediaStarted=performance.now();
   let p,binaryBytes;
@@ -1848,7 +1859,9 @@ async function handleMedia(request,env,url){
       const language=request.headers.get("x-kaz-ai-dictation-language");
       if(language!==null&&!["kk","ru","en"].includes(language))return codeError("INVALID_REQUEST","Неподдерживаемый язык распознавания.",400);
       const body=await readDictationWav(request);if(body.tooLarge)return codeError("INVALID_REQUEST","Слишком большой файл.",413);
-      binaryBytes=body.bytes;p={kind:"audio",dictation:true,...(language!==null?{language}:{})};
+      binaryBytes=body.bytes;
+      if(preview&&![128044,384044,768044].includes(binaryBytes.byteLength))return codeError("INVALID_REQUEST","Некорректный размер предварительной записи.",400);
+      p={kind:"audio",dictation:true,...(language!==null?{language}:{})};
     }else{
       const body=await readLimitedBody(request,MAX_MEDIA_BODY);if(body.tooLarge)return codeError("INVALID_REQUEST","Слишком большой файл.",413);p=JSON.parse(body.raw);
     }

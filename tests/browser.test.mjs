@@ -5250,7 +5250,9 @@ test("gated live dictation preserves provisional text through Stop and ignores s
     await page.waitForFunction(()=>document.querySelector("#messageInput").value==="Draft Hello, world!");
     assert.equal(await page.locator("#dictationInline").isVisible(),false);
     assert.equal(await page.evaluate(()=>window.liveFixture.calls.every(c=>!("x-kaz-ai-dictation-language" in c.headers))),true);
+    assert.deepEqual(await page.evaluate(()=>window.liveFixture.calls.map(c=>c.headers["x-kaz-ai-dictation-preview"]??null)),["1","1",null]);
     await start();await page.evaluate(()=>window.liveFixture.emit(64000));await waitCalls(4);
+    assert.equal(await page.evaluate(()=>window.liveFixture.calls[3].headers["x-kaz-ai-dictation-preview"]),"1");
     await page.locator("#dictationCancel").click();
     assert.equal(await page.evaluate(()=>window.liveFixture.calls[3].signal.aborted),true);
     await page.evaluate(()=>window.liveFixture.calls[3].reply("Late cancellation"));

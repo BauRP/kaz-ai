@@ -2767,6 +2767,20 @@ test("audio language hints support Kazakh Russian English and preserve automatic
   }
   assert.equal(calls.length,8);
 });
+test("unapproved live dictation is rejected before body reading, quota and inference",async()=>{
+  const {env,calls}=envWithAI(async()=>({text:"unexpected"}));
+  let quota=0;
+  const limiter={limit:async()=>{quota++;return {success:true}}};
+  const guarded={...env,CHAT_IP_LIMITER:limiter,CHAT_GLOBAL_LIMITER:limiter};
+  const request=(mode,type="audio/wav",extra={})=>new Request("https://private.example/api/media",{method:"POST",headers:{origin:"https://private.example","content-type":type,"x-kaz-ai-dictation-preview":mode,...extra},body:"not a WAV"});
+  const pending=request("1");
+  assert.equal((await worker.fetch(pending,guarded)).status,403);
+  assert.equal(pending.bodyUsed,false);
+  for(const mode of ["","0","true","2"])assert.equal((await worker.fetch(request(mode),guarded)).status,400);
+  assert.equal((await worker.fetch(request("1","application/json"),guarded)).status,400);
+  assert.equal((await worker.fetch(request("1","audio/wav",{"x-kaz-ai-dictation-language":"kk"}),guarded)).status,400);
+  assert.equal(quota,0);assert.equal(calls.length,0);
+});
 test("binary microphone WAV preserves three languages, enforces limits, and exposes fixed stage durations",async()=>{
   const wav=Buffer.alloc(46);wav.write("RIFF",0);wav.writeUInt32LE(38,4);wav.write("WAVEfmt ",8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write("data",36);wav.writeUInt32LE(2,40);
   wav.writeInt16LE(-12345,44);

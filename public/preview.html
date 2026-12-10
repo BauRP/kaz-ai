@@ -6682,7 +6682,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     return {offer,cancel};
   }
   async function requestDictationPreview(wav,language,signal){
-    const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"content-type":"audio/wav",accept:"application/json",...(["kk","ru","en"].includes(language)?{"x-kaz-ai-dictation-language":language}:{})},credentials:"same-origin",cache:"no-store",redirect:"error",body:wav,signal}),signal);
+    if(language!=="auto")throw Error("Preview requires automatic language detection");
+    const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"content-type":"audio/wav",accept:"application/json","x-kaz-ai-dictation-preview":"1"},credentials:"same-origin",cache:"no-store",redirect:"error",body:wav,signal}),signal);
     if(!response.ok)throw Error("Preview unavailable");
     const result=await mediaResponse(response,signal);
     if(result?.kind!=="audio")throw Error("Invalid preview result");

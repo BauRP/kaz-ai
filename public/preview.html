@@ -5556,14 +5556,15 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     signal?.throwIfAborted();
     if(fastDictation&&!range){const pcm=directDictationWav(raw);if(pcm)return pcm}
     if(!Audio||(!Offline&&!fastDictation))throw Error("Обработка аудио не поддерживается.");
-    let ctx;
+    let ctx,borrowed=false;
     try{
       if(fastDictation){
         // Transfer ownership of the already warmed meter context only after
         // the input is read and cancellation checked. The decoder closes it.
         const warm=dictationOwner?.decodeContext;
         if(warm&&warm.state!=="closed"&&warm.sampleRate===16000&&typeof warm.decodeAudioData==="function"){
-          ctx=warm;dictationOwner.decodeContext=null;
+          ctx=warm;borrowed=dictationOwner.pcmCapture?.context===ctx;
+          if(!borrowed)dictationOwner.decodeContext=null;
         }else{try{ctx=new Audio({sampleRate:16000})}catch{ctx=new Audio()}}
       }else ctx=new Audio();
     }catch{throw Error("Обработка аудио не поддерживается.")}
@@ -5597,7 +5598,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);label(36,"data");v.setUint32(40,n*2,true);
       packMediaPcm(samples,rightChannel,v,n,fastDictation);
       return fastDictation?bytes:mediaEncode(bytes);
-    }finally{try{const closing=ctx.close();if(fastDictation||signal?.aborted)void closing.catch(()=>{});else await mediaAwait(closing,signal)}catch{}}
+    }finally{if(!borrowed)try{const closing=ctx.close();if(fastDictation||signal?.aborted)void closing.catch(()=>{});else await mediaAwait(closing,signal)}catch{}}
   }
   async function mediaResponse(response,signal){
     const reader=response.body?.getReader();if(!reader)throw Error("Пустой ответ.");
@@ -6436,6 +6437,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   }
   function closeDictationPcm(job,keepDecoder=false){
     job.previewPump?.cancel();
+    job.pcmFinalResolve?.(null);
     const capture=job.pcmCapture;job.pcmCapture=null;
     if(capture){
       capture.node.port.onmessage=null;
@@ -6474,7 +6476,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           // Reject incomplete or malformed results; no guessing missing samples.
           if(capture.stopFrame!==null&&data.raw instanceof ArrayBuffer&&n>0&&n<=960000&&data.raw.byteLength===44+n*2){
             const audio=directDictationWav(data.raw);
-            if(audio?.byteLength===44+n*2){capture.wav=audio;startApprovedDictationTranscription(job);return}
+            if(audio?.byteLength===44+n*2){capture.wav=audio;job.pcmFinalResolve?.(audio);startApprovedDictationTranscription(job);return}
           }
           invalidateDictationPcm(job,capture);
         }
@@ -6493,7 +6495,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   }
   function invalidateDictationPcm(job,capture){
     if(!ownsDictation(job)||job.pcmCapture!==capture)return;
-    capture.invalid=true;capture.wav=null;job.previewPump?.cancel();
+    capture.invalid=true;capture.wav=null;job.previewPump?.cancel();job.pcmFinalResolve?.(null);
     if(job.recorderFailed)finishComposerDictation(job,"Не удалось записать аудио.",true);
   }
   function canContinueDictationPcm(job){
@@ -6765,24 +6767,57 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     if(job.chunks.length===1&&first instanceof Blob&&first.size===job.bytes)return first;
     return new Blob(job.chunks,{type:job.recorder?.mimeType||"audio/webm"});
   }
+  // Both sources are local and already bounded by Stop. A native container
+  // is not usable until decoding succeeds. Keep independent exact PCM alive
+  // while preparing native audio, then use only the first usable result.
+  async function selectDictationAudio(job,blob){
+    const signal=job.controller.signal;
+    if(!canCompleteDictationPcm(job))return {audio:await mediaAudio(blob,signal,null,true,job),localPcm:false};
+    const nativeController=new AbortController(),abort=()=>nativeController.abort();
+    signal.addEventListener("abort",abort,{once:true});
+    if(signal.aborted)abort();
+    let settle,timer,finished=false;
+    const pcm=new Promise(resolve=>{
+      settle=resolve;job.pcmFinalResolve=resolve;
+      timer=setTimeout(()=>resolve(null),Math.max(0,5000-(performance.now()-job.stoppedAt)));
+    });
+    const waiting=mediaAwait(pcm,signal).then(audio=>{
+      if(audio)return {audio,localPcm:true};
+      if(!finished&&ownsDictation(job)){
+        // No exact PCM will arrive. Release its microphone immediately;
+        // a borrowed decoder remains owned by the job until native finishes.
+        closeDictationPcm(job,true);releaseDictationTracks(job);
+      }
+      throw Error("Independent PCM unavailable");
+    });
+    const native=mediaAudio(blob,nativeController.signal,null,true,job).then(audio=>({audio,localPcm:false}));
+    try{return await Promise.any([native,waiting])}
+    finally{
+      finished=true;clearTimeout(timer);job.pcmFinalResolve=null;settle(null);
+      signal.removeEventListener("abort",abort);nativeController.abort();
+    }
+  }
   async function transcribeComposerDictation(job){
     if(!ownsDictation(job))return;
     const flushedAt=performance.now();
-    // The first complete approved source wins; never wait for optional PCM.
+    // Preserve exact PCM only while a native source is being prepared.
     const pcm=job.pcmCapture&&!job.pcmCapture.invalid?job.pcmCapture.wav:null;
+    const pendingPcm=!pcm&&canCompleteDictationPcm(job);
     if(job.recorder){job.recorder.ondataavailable=null;job.recorder.onstop=null;job.recorder.onerror=null}
-    closeDictationPcm(job,!pcm);clearTimeout(job.stopTimer);releaseDictationTracks(job);
-    // Stop already switched the composer to processing.
-    job.phase="processing";
+    clearTimeout(job.stopTimer);
+    if(pendingPcm)stopDictationMeter(job,true);
+    else{closeDictationPcm(job,!pcm);releaseDictationTracks(job)}
+    job.phase="processing";reportComposerDictation("Распознавание речи...");
     const blob=completeDictationBlob(job,pcm);
     job.chunks.length=0;
     if(!blob&&!pcm){finishComposerDictation(job,"Запись пуста или слишком большая.",true);return}
     const signal=job.controller.signal;
     job.requestTimer=setTimeout(()=>finishComposerDictation(job,"Превышено время ожидания запроса.",true),120000);
     try{
-      const audio=pcm||await mediaAudio(blob,signal,null,true,job);
-      closeDictationDecoder(job); // canonical WAV may not have needed the context.
+      const selected=pcm?{audio:pcm,localPcm:true}:await selectDictationAudio(job,blob);
       if(!ownsDictation(job))return;
+      const audio=selected.audio;
+      closeDictationPcm(job);releaseDictationTracks(job);closeDictationDecoder(job);
       // The same-origin Worker validates raw WAV; avoid client Base64 and JSON overhead.
       const sentAt=performance.now();
       const response=await mediaAwait(fetch("/api/media",{method:"POST",headers:{"content-type":"audio/wav",accept:"application/json, application/x-ndjson"},credentials:"same-origin",cache:"no-store",redirect:"error",body:audio,signal}),signal);
@@ -6807,7 +6842,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       input.dispatchEvent(new Event("input",{bubbles:true}));resizeInput();
       // A single tab-local diagnostic record; no audio, transcript, identifiers or network telemetry.
       const serverTiming=parseDictationServerTiming(response.headers.get("server-timing"));
-      lastDictationTiming={startupMs:Math.max(0,Math.round(job.recordingAt-job.clickedAt)),recorderFlushMs:job.recorderFlushed?Math.max(0,Math.round(flushedAt-job.stoppedAt)):null,captureReadyMs:Math.max(0,Math.round(flushedAt-job.stoppedAt)),audioPreparationMs:Math.max(0,Math.round(sentAt-flushedAt)),preparationMs:Math.max(0,Math.round(sentAt-job.stoppedAt)),responseMs:Math.max(0,Math.round(receivedAt-sentAt)),...serverTiming,livePreviewMs:job.firstLiveAt===undefined?null:Math.max(0,Math.round(job.firstLiveAt-job.recordingAt)),localPcm:Boolean(pcm),firstPartialMs:job.firstPartialAt===undefined?null:Math.max(0,Math.round(job.firstPartialAt-job.stoppedAt)),totalMs:Math.max(0,Math.round(performance.now()-job.stoppedAt))};
+      lastDictationTiming={startupMs:Math.max(0,Math.round(job.recordingAt-job.clickedAt)),recorderFlushMs:job.recorderFlushed?Math.max(0,Math.round(flushedAt-job.stoppedAt)):null,captureReadyMs:Math.max(0,Math.round(flushedAt-job.stoppedAt)),audioPreparationMs:Math.max(0,Math.round(sentAt-flushedAt)),preparationMs:Math.max(0,Math.round(sentAt-job.stoppedAt)),responseMs:Math.max(0,Math.round(receivedAt-sentAt)),...serverTiming,livePreviewMs:job.firstLiveAt===undefined?null:Math.max(0,Math.round(job.firstLiveAt-job.recordingAt)),localPcm:selected.localPcm,firstPartialMs:job.firstPartialAt===undefined?null:Math.max(0,Math.round(job.firstPartialAt-job.stoppedAt)),totalMs:Math.max(0,Math.round(performance.now()-job.stoppedAt))};
     }catch{if(ownsDictation(job))finishComposerDictation(job,"Не удалось распознать речь.",true)}
   }
   function stopComposerDictation(job){

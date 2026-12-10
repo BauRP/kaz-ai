@@ -5118,7 +5118,8 @@ test("local PCM capture uses the original microphone and falls back without wait
             const bytes=new Uint8Array(44+n*2),v=new DataView(bytes.buffer),label=(o,s)=>{for(let i=0;i<s.length;i++)bytes[o+i]=s.charCodeAt(i)};
             label(0,"RIFF");v.setUint32(4,bytes.length-8,true);label(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);label(36,"data");v.setUint32(40,n*2,true);v.setInt16(44,12345,true);
             if(["invalid","both-fail"].includes(f.mode))v.setUint32(40,n*2+2,true);
-            queueMicrotask(()=>this.port.onmessage?.({data:{type:"wav",raw:bytes.buffer}}));
+            const deliver=()=>this.port.onmessage?.({data:{type:"wav",raw:bytes.buffer}});
+            if(f.mode==="corrupt-native")setTimeout(deliver,80);else queueMicrotask(deliver);
           }};
         }
         disconnect(){}
@@ -5132,12 +5133,13 @@ test("local PCM capture uses the original microphone and falls back without wait
         const mode=window.pcmFixture.mode;
         if(["recorder-error","both-fail"].includes(mode)){this.state="inactive";throw Error("Native recorder stop failed")}
         if(mode==="empty-native"){this.state="inactive";this.onstop?.();return}
+        if(mode==="corrupt-native"){this.state="inactive";this.ondataavailable?.({data:new Blob(["corrupt audio"],{type:"audio/webm"})});this.onstop?.();return}
         if(!["complete","meter-failure","meter-runtime","meter-no-decoder"].includes(mode))return stop.call(this);
         const late=this.onstop;window.pcmFixture.lateStop=()=>late?.();this.state="inactive";
       };
     });
     const mic=page.locator(".mic-button"),input=page.locator("#messageInput");
-    for(const mode of ["complete","missing","invalid","meter-failure","meter-runtime","meter-no-decoder","recorder-error","early-native-error","empty-native"]){
+    for(const mode of ["complete","missing","invalid","meter-failure","meter-runtime","meter-no-decoder","recorder-error","early-native-error","empty-native","corrupt-native"]){
       await page.evaluate(mode=>window.pcmFixture.mode=mode,mode);await input.fill("");
       const before=requests.length;
       await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");
@@ -5150,18 +5152,18 @@ test("local PCM capture uses the original microphone and falls back without wait
       await mic.click();await page.waitForFunction(()=>document.querySelector("#messageInput").value==="Сәлем");
       assert.equal(requests.length,before+1);
       const timing=await page.evaluate(()=>window.KazSession.dictationTiming());
-      const fast=["complete","meter-failure","meter-runtime","meter-no-decoder","recorder-error","early-native-error","empty-native"].includes(mode);
+      const fast=["complete","meter-failure","meter-runtime","meter-no-decoder","recorder-error","early-native-error","empty-native","corrupt-native"].includes(mode);
       assert.equal(timing.localPcm,fast);
       assert.ok(Number.isFinite(timing.captureReadyMs)&&timing.captureReadyMs>=0);
-      if(fast){assert.equal(timing.recorderFlushMs,null);if(!["recorder-error","early-native-error","empty-native"].includes(mode))await page.evaluate(()=>window.pcmFixture.lateStop());assert.equal(requests.length,before+1)}
+      if(fast&&mode!=="corrupt-native"){assert.equal(timing.recorderFlushMs,null);if(!["recorder-error","early-native-error","empty-native"].includes(mode))await page.evaluate(()=>window.pcmFixture.lateStop());assert.equal(requests.length,before+1)}
       else assert.ok(Number.isFinite(timing.recorderFlushMs));
       assert.equal(requests.at(-1).readInt16LE(44),fast?12345:0);
     }
     await page.evaluate(()=>window.pcmFixture.mode="both-fail");await input.fill("Keep draft");
-    await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="idle");assert.equal(await input.inputValue(),"Keep draft");assert.equal(requests.length,9);
+    await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="idle");assert.equal(await input.inputValue(),"Keep draft");assert.equal(requests.length,10);
     await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");
-    await page.locator("#dictationCancel").click();assert.equal(requests.length,9);
+    await page.locator("#dictationCancel").click();assert.equal(requests.length,10);
     const counts=await page.evaluate(()=>window.pcmFixture);
-    assert.equal(counts.permissions,11);assert.equal(counts.contexts,11);assert.equal(counts.closed,11);assert.equal(counts.ports,11);assert.equal(counts.portClosed,11);assert.equal(counts.resumed,11);assert.equal(counts.earlyResume,11);
+    assert.equal(counts.permissions,12);assert.equal(counts.contexts,12);assert.equal(counts.closed,12);assert.equal(counts.ports,12);assert.equal(counts.portClosed,12);assert.equal(counts.resumed,12);assert.equal(counts.earlyResume,12);
   });
 });

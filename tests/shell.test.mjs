@@ -613,3 +613,26 @@ test('independent dictation PCM survives native failure during recording and emp
   }
   assert.equal(sent,2);
 });
+
+test('dictation selects the first usable local audio, not the first container, with bounded fallback and cancellation',async()=>{
+  const source=readFileSync('public/session.js','utf8');
+  const a=source.indexOf('  async function selectDictationAudio('),b=source.indexOf('  async function transcribeComposerDictation(',a);
+  const make=()=>{
+    let resolveNative,rejectNative,deadline,closed=0,released=0,nativeSignal;
+    const native=new Promise((r,j)=>{resolveNative=r;rejectNative=j});
+    const mediaAwait=(promise,signal)=>new Promise((resolve,reject)=>{
+      const abort=()=>reject(Error('Aborted'));signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort();
+      Promise.resolve(promise).then(resolve,reject).finally(()=>signal.removeEventListener('abort',abort));
+    });
+    const select=runInNewContext(source.slice(a,b)+'\nselectDictationAudio',{AbortController,mediaAwait,mediaAudio:(_blob,signal)=>{nativeSignal=signal;return mediaAwait(native,signal)},canCompleteDictationPcm:j=>j.valid,ownsDictation:j=>!j.controller.signal.aborted,closeDictationPcm:()=>{closed++},releaseDictationTracks:()=>{released++},performance:{now:()=>0},setTimeout:fn=>{deadline=fn;return 1},clearTimeout:()=>{}});
+    const job={valid:true,controller:new AbortController(),stoppedAt:0};
+    return {job,select,resolveNative,rejectNative,deadline:()=>deadline(),stats:()=>({closed,released,aborted:nativeSignal?.aborted})};
+  };
+  let h=make(),p=h.select(h.job,{});h.resolveNative('native');let r=await p;assert.equal(r.audio,'native');assert.equal(r.localPcm,false);assert.equal(h.job.pcmFinalResolve,null);
+  h=make();p=h.select(h.job,{});h.rejectNative(Error('corrupt'));h.job.pcmFinalResolve('pcm');r=await p;assert.equal(r.audio,'pcm');assert.equal(r.localPcm,true);assert.equal(h.stats().aborted,true);
+  h=make();p=h.select(h.job,{});h.job.pcmFinalResolve('pcm');r=await p;assert.equal(r.audio,'pcm');assert.equal(h.stats().aborted,true);
+  h=make();p=h.select(h.job,{});h.deadline();await Promise.resolve();await Promise.resolve();h.resolveNative('native');r=await p;assert.equal(r.localPcm,false);assert.equal(h.stats().closed,1);assert.equal(h.stats().released,1);
+  h=make();p=h.select(h.job,{});h.rejectNative(Error('bad'));h.job.pcmFinalResolve(null);await assert.rejects(p);assert.equal(h.stats().released,1);
+  h=make();p=h.select(h.job,{});h.job.controller.abort();await assert.rejects(p);assert.equal(h.stats().aborted,true);assert.equal(h.job.pcmFinalResolve,null);
+  h=make();h.job.valid=false;p=h.select(h.job,{});h.resolveNative('native');r=await p;assert.equal(r.localPcm,false);
+});

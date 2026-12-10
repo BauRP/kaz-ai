@@ -20,7 +20,7 @@
     "verify:dictation:site": "node scripts/verify-site-dictation.mjs"
   },
   "devDependencies": {
-    "wrangler": "4.158.0",
+    "wrangler": "4.171.1",
     "playwright-core": "1.65.0"
   },
   "engines": {

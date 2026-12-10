@@ -59,3 +59,33 @@ test('site diagnostic recognizes complete CRLF streams but refuses preview-only,
     assert.ok(samples.every(s=>s.completed===expected),body);
   }
 });
+
+test('dictation benchmark measures word and character errors without losing Kazakh letters',async()=>{
+  const {scoreDictation}=await import('../scripts/verify-site-dictation.mjs');
+  assert.deepEqual(scoreDictation('Сәлем, Әлем!','сәлем әлем'),{wordErrors:0,referenceWords:2,characterErrors:0,referenceCharacters:9});
+  assert.deepEqual(scoreDictation('Қазақ тілі','Казак тили'),{wordErrors:2,referenceWords:2,characterErrors:4,referenceCharacters:9});
+  assert.equal(scoreDictation('one two','one').wordErrors,1);
+  assert.equal(scoreDictation('one','').wordErrors,1);
+  assert.throws(()=>scoreDictation('','one'));
+});
+test('dictation benchmark requires approval, validates all samples, uses one auto-language request per sample and hides text',async()=>{
+  const {verifyDictation}=await import('../scripts/verify-site-dictation.mjs');
+  const wav=Buffer.alloc(46);wav.write('RIFF',0);wav.writeUInt32LE(38,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(2,40);
+  const samples=['kk','ru','en'].map(language=>({language,reference:'Private reference',bytes:wav,authorized:true}));
+  let calls=0;
+  const fetchFn=async(url,opts)=>{
+    calls++;assert.equal(url,'https://kaz-ai.tengrize.workers.dev/api/media');assert.equal(opts.redirect,'error');
+    assert.deepEqual(opts.headers,{origin:'https://kaz-ai.tengrize.workers.dev','content-type':'audio/wav',accept:'application/json'});
+    return new Response(JSON.stringify({kind:'audio',text:'Private reference'}),{headers:{'server-timing':'whisper;dur=12, worker;dur=15'}});
+  };
+  await assert.rejects(verifyDictation({samples,fetchFn}),/approval/);
+  await assert.rejects(verifyDictation({samples:[...samples.slice(0,2),{...samples[2],authorized:false}],allowLive:true,fetchFn}),/permission/);
+  await assert.rejects(verifyDictation({samples:[...samples.slice(0,2),{...samples[2],bytes:new Uint8Array(10)}],allowLive:true,fetchFn}),/WAV/);
+  assert.equal(calls,0);
+  const report=await verifyDictation({samples,allowLive:true,fetchFn});
+  assert.equal(calls,3);assert.equal(report.complete,true);assert.ok(report.results.every(r=>r.metrics.wordErrors===0&&r.providerMs===12&&r.workerMs===15));
+  assert.doesNotMatch(JSON.stringify(report),/Private reference/);
+  calls=0;
+  const stopped=await verifyDictation({samples,allowLive:true,fetchFn:async()=>{calls++;return new Response('',{status:429})}});
+  assert.equal(calls,1);assert.equal(stopped.complete,false);
+});

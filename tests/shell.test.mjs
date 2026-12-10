@@ -594,3 +594,22 @@ test('dictation fallback reuses a single native Blob and packs exact PCM without
   }
   for(const fast of [false,true])assert.throws(()=>pack(new Float32Array([NaN]),null,new DataView(new ArrayBuffer(46)),1,fast));
 });
+
+test('independent dictation PCM survives native failure during recording and empty native final without early upload',()=>{
+  const source=readFileSync('public/session.js','utf8');
+  const a=source.indexOf('  function canCompleteDictationPcm('),b=source.indexOf('  function stopDictationPcm(',a);
+  const c=source.indexOf('  function startApprovedDictationTranscription('),d=source.indexOf('  function completeDictationBlob(',c);
+  let sent=0,stops=0;
+  const {canContinueDictationPcm:valid,handleDictationRecorderFailure:fail,invalidateDictationPcm:invalidate,startApprovedDictationTranscription:start}=runInNewContext(source.slice(a,b)+source.slice(c,d)+'\n({canContinueDictationPcm,handleDictationRecorderFailure,invalidateDictationPcm,startApprovedDictationTranscription})',{ownsDictation:j=>!j.closed,finishComposerDictation:j=>{j.closed=true},transcribeComposerDictation:()=>{sent++}});
+  const make=()=>({phase:'recording',approved:false,stopIssued:false,tracks:[{readyState:'live'}],recorder:{state:'recording',stop(){stops++;this.state='inactive'}},chunks:[1],bytes:10,pcmCapture:{startFrame:100,startAt:1,stopFrame:null,invalid:false,wav:null,context:{state:'running'}}});
+  const approve=j=>{j.phase='processing';j.approved=true;j.stopIssued=true;j.pcmCapture.stopFrame=200};
+  const j=make();assert.equal(valid(j),true);assert.equal(fail(j),true);assert.equal(stops,1);assert.equal(j.bytes,0);assert.equal(j.closed,undefined);assert.equal(sent,0);assert.equal(start(j),false);
+  approve(j);assert.equal(start(j),false);j.pcmCapture.wav=new Uint8Array(244);assert.equal(start(j),true);assert.equal(start(j),false);assert.equal(sent,1);
+  const empty=make();approve(empty);empty.bytes=0;assert.equal(fail(empty),true);assert.equal(start(empty),false);empty.pcmCapture.wav=new Uint8Array(244);assert.equal(start(empty),true);assert.equal(sent,2);
+  const broken=make();assert.equal(fail(broken),true);invalidate(broken,broken.pcmCapture);assert.equal(broken.closed,true);assert.equal(sent,2);
+  const cancelled=make();assert.equal(fail(cancelled),true);cancelled.closed=true;approve(cancelled);cancelled.pcmCapture.wav=new Uint8Array(244);assert.equal(start(cancelled),false);
+  for(const change of [j=>j.pcmCapture.invalid=true,j=>j.pcmCapture.context.state='suspended',j=>j.tracks[0].readyState='ended',j=>j.pcmCapture.startFrame=-1]){
+    const j=make();change(j);assert.equal(valid(j),false);assert.equal(fail(j),false);assert.equal(j.closed,true);
+  }
+  assert.equal(sent,2);
+});

@@ -6496,17 +6496,29 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     capture.invalid=true;capture.wav=null;job.previewPump?.cancel();
     if(job.recorderFailed)finishComposerDictation(job,"Не удалось записать аудио.",true);
   }
+  function canContinueDictationPcm(job){
+    const capture=job.pcmCapture;
+    return Boolean(capture&&!capture.invalid&&capture.context?.state==="running"&&
+      Number.isSafeInteger(capture.startFrame)&&capture.startFrame>=0&&Number.isFinite(capture.startAt)&&
+      capture.stopFrame===null&&job.tracks?.some(track=>track.readyState!=="ended"));
+  }
   function handleDictationRecorderFailure(job){
     if(!ownsDictation(job)||job.transcribing)return false;
-    // Before Stop, a failed recorder cannot authorize any upload. After Stop,
-    // allow only an exact independent PCM recording, never broken native data.
-    if(job.phase!=="processing"||!job.approved||!job.stopIssued||!canCompleteDictationPcm(job)){
+    // An independent PCM capture may outlive a failed native recorder.
+    // While recording, keep listening locally; never authorize an upload.
+    const recording=job.phase==="recording"&&!job.approved&&canContinueDictationPcm(job);
+    const processing=job.phase==="processing"&&job.approved&&job.stopIssued&&canCompleteDictationPcm(job);
+    if(!recording&&!processing){
       finishComposerDictation(job,"Не удалось записать аудио.",true);return false;
     }
     job.recorderFailed=true;job.recorderFlushed=false;
-    if(job.recorder){job.recorder.ondataavailable=null;job.recorder.onstop=null;job.recorder.onerror=null}
+    if(job.recorder){
+      job.recorder.ondataavailable=null;job.recorder.onstop=null;job.recorder.onerror=null;
+      // Do not stop shared microphone tracks while PCM still owns them.
+      if(recording)try{if(job.recorder.state==="recording")job.recorder.stop()}catch{}
+    }
     job.chunks.length=0;job.bytes=0;
-    startApprovedDictationTranscription(job);
+    if(processing)startApprovedDictationTranscription(job);
     return true;
   }
   function stopDictationPcm(job){
@@ -6809,9 +6821,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       job.stopTimer=setTimeout(()=>finishComposerDictation(job,"Не удалось записать аудио.",true),5000);
       // Authorize only after the user presses Stop; capture its exact boundary
       // before a native recorder error can discard the independent PCM path.
-      stopDictationPcm(job);job.stopIssued=true;
-      try{if(job.recorder?.state!=="recording")throw Error("Recorder unavailable");job.recorder.stop()}
-      catch{if(!handleDictationRecorderFailure(job))return}
+      stopDictationPcm(job);if(!ownsDictation(job))return;
+      job.stopIssued=true;
+      if(job.recorderFailed){
+        if(!canCompleteDictationPcm(job)){finishComposerDictation(job,"Не удалось записать аудио.",true);return}
+      }else{
+        try{if(job.recorder?.state!=="recording")throw Error("Recorder unavailable");job.recorder.stop()}
+        catch{if(!handleDictationRecorderFailure(job))return}
+      }
       if(ownsDictation(job)&&!job.transcribing){stopDictationMeter(job,true);reportComposerDictation("Распознавание речи...");startApprovedDictationTranscription(job)}
     }catch{finishComposerDictation(job,"Не удалось записать аудио.",true)}
   }
@@ -6857,15 +6874,25 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       for(const track of job.tracks)track.addEventListener?.("ended",job.onTrackEnded);
       const recorder=createDictationRecorder(stream);job.recorder=recorder;
       recorder.ondataavailable=event=>{
-        if(!ownsDictation(job)||!event.data?.size)return;
+        if(!ownsDictation(job)||job.recorderFailed||!event.data?.size)return;
         job.bytes+=event.data.size;
-        if(job.bytes>8*1024*1024){finishComposerDictation(job,"Запись пуста или слишком большая.",true);return}
+        if(job.bytes>8*1024*1024){
+          if(canContinueDictationPcm(job)||(job.approved&&job.stopIssued&&canCompleteDictationPcm(job)))handleDictationRecorderFailure(job);
+          else finishComposerDictation(job,"Запись пуста или слишком большая.",true);
+          return;
+        }
         job.chunks.push(event.data);
       };
       recorder.onerror=()=>handleDictationRecorderFailure(job);
       recorder.onstop=()=>{
         if(!ownsDictation(job)||job.transcribing||job.recorderFailed)return;
-        if(!job.approved){finishComposerDictation(job,"Микрофон отключён. Запись не отправлена.",true);return}
+        if(!job.approved){
+          if(canContinueDictationPcm(job))handleDictationRecorderFailure(job);
+          else finishComposerDictation(job,"Микрофон отключён. Запись не отправлена.",true);
+          return;
+        }
+        // A flushed but empty native result must not preempt valid PCM.
+        if(job.bytes===0&&canCompleteDictationPcm(job)){handleDictationRecorderFailure(job);return}
         job.recorderFlushed=true;startApprovedDictationTranscription(job);
       };
       startDictationPcm(job);

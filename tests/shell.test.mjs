@@ -649,3 +649,17 @@ test('dictation diagnostics attribute preparation time to the winning audio sour
   assert.deepEqual(result({stoppedAt:100,recorderFlushed:false},true,109,110),[null,9,1,10]);
   assert.deepEqual(result({stoppedAt:100,recorderFlushed:false,pcmFinalAt:999},true,110,120),[null,20,0,20]);
 });
+
+test('approved Stop freezes provisional display but never promotes it into the final transcript',()=>{
+  const source=readFileSync('public/session.js','utf8');
+  const a=source.indexOf('  function stopComposerDictation('),b=source.indexOf('  // Use native lossless PCM',a);
+  let stopped=0,cancelled=0,approved=0,rendered=0;
+  const stop=runInNewContext(source.slice(a,b)+'\nstopComposerDictation',{
+    ownsDictation:()=>true,performance:{now:()=>100},clearTimeout:()=>{},setTimeout:()=>1,
+    stopDictationPcm:()=>{},canCompleteDictationPcm:()=>true,finishComposerDictation:()=>{throw Error('Unexpected failure')},
+    stopDictationMeter:()=>{},reportComposerDictation:()=>{rendered++},startApprovedDictationTranscription:()=>{}
+  });
+  const job={phase:'recording',previewText:'Сәлем',previewPump:{cancel(){cancelled++}},transcript:{approve(){approved++}},recorder:{state:'recording',stop(){stopped++}}};
+  stop(job);assert.equal(job.previewText,'Сәлем');assert.equal(job.phase,'processing');assert.equal(job.approved,true);
+  assert.equal(cancelled,1);assert.equal(approved,1);assert.equal(stopped,1);assert.equal(rendered,1);
+});

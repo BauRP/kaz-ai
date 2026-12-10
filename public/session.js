@@ -4462,7 +4462,8 @@
       if(!response.ok){finishComposerDictation(job,response.status===429?"Лимит распознавания исчерпан. Попробуйте позже.":"Не удалось распознать речь.",true);return}
       const transcript=await readDictationResponse(response,signal,job.transcript,snapshot=>{
         if(!ownsDictation(job))return;
-        if(job.firstPartialAt===undefined&&snapshot.text.trim())job.firstPartialAt=performance.now();
+        if(!snapshot.text.trim())return; // empty progress cannot erase visible speech
+        if(job.firstPartialAt===undefined)job.firstPartialAt=performance.now();
         job.previewText=snapshot.text;renderComposerDictation();
       });
       const receivedAt=performance.now();
@@ -4486,7 +4487,9 @@
     if(!ownsDictation(job)||job.phase!=="recording")return;
     // Inline dictation always lets Whisper detect the spoken language.
     job.stoppedAt=performance.now();
-    job.previewPump?.cancel();job.previewText="";
+    // Freeze the last displayed live snapshot through Stop. It is only a
+    // visual placeholder; the final transcript is still a separate authority.
+    job.previewPump?.cancel();
     job.transcript.approve();job.phase="processing";job.approved=true;
     clearTimeout(job.recordTimer);job.recordTimer=null;
     try{

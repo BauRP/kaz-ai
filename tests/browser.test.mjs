@@ -5169,3 +5169,95 @@ test("local PCM capture uses the original microphone and falls back without wait
     assert.equal(counts.permissions,12);assert.equal(counts.contexts,12);assert.equal(counts.closed,12);assert.equal(counts.ports,12);assert.equal(counts.portClosed,12);assert.equal(counts.resumed,12);assert.equal(counts.earlyResume,12);
   });
 });
+
+test("gated live dictation preserves provisional text through Stop and ignores stale results",async()=>{
+  await withDesignPreview(async page=>{
+    const original=readFileSync(resolve("public/preview.html"),"utf8");
+    const gate="const DICTATION_LIVE_PREVIEW_APPROVED=false;";
+    assert.equal(original.split(gate).length,2);
+    // Only this intercepted test document enables the candidate. No real provider.
+    const html=original.replace(gate,"const DICTATION_LIVE_PREVIEW_APPROVED=true;");
+    await page.route("https://kaz-ai.test/**",route=>{
+      assert.notEqual(new URL(route.request().url()).pathname,"/api/media","All provider calls must be mocked in the page");
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");await installVoiceFixture(page);
+    await page.evaluate(()=>{
+      const get=navigator.mediaDevices.getUserMedia;
+      navigator.mediaDevices.getUserMedia=async()=>{await new Promise(r=>setTimeout(r,30));return get()};
+      const f=window.liveFixture={calls:[],contexts:0,closed:0,portClosed:0,starts:0};
+      const wav=n=>{const bytes=new Uint8Array(44+n*2),v=new DataView(bytes.buffer);
+        for(const [o,text] of [[0,"RIFF"],[8,"WAVEfmt "],[36,"data"]])for(let i=0;i<text.length;i++)bytes[o+i]=text.charCodeAt(i);
+        v.setUint32(4,bytes.length-8,true);v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+        v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);v.setUint32(40,n*2,true);
+        return bytes.buffer;
+      };
+      window.AudioContext=class extends EventTarget{
+        constructor(){super();this.sampleRate=16000;this.state="running";this.epoch=performance.now();f.contexts++}
+        get currentTime(){return (performance.now()-this.epoch)/1000}
+        get audioWorklet(){return {addModule:async()=>{}}}
+        createMediaStreamSource(){return {connect(){},disconnect(){}}}
+        createAnalyser(){return {fftSize:256,getByteTimeDomainData(a){a.fill(128)},disconnect(){}}}
+        decodeAudioData(){throw Error("Unexpected decode")}
+        close(){this.state="closed";f.closed++;return Promise.resolve()}
+      };
+      window.AudioWorkletNode=class{
+        constructor(){let start;
+          this.port={onmessage:null,close(){f.portClosed++},postMessage:data=>{
+            if(data.type==="start"){if(!data.preview)throw Error("Candidate not enabled in test");start=data.frame;f.starts++;return}
+            if(data.type==="stop"){const n=data.frame-start;queueMicrotask(()=>this.port.onmessage?.({data:{type:"wav",raw:wav(n)}}))}
+          }};
+          f.emit=frames=>this.port.onmessage?.({data:{type:"preview",frames,raw:wav(frames)}});
+        }
+        disconnect(){}
+      };
+      const nativeFetch=window.fetch.bind(window);
+      window.fetch=(url,options)=>{
+        if(url!=="/api/media")return nativeFetch(url,options);
+        const call={headers:options.headers,bytes:options.body.byteLength,signal:options.signal};
+        f.calls.push(call);
+        return new Promise(resolve=>{call.reply=text=>resolve(new Response(JSON.stringify({kind:"audio",text}),{headers:{"content-type":"application/json"}}));
+          call.stream=()=>{const encoder=new TextEncoder();resolve(new Response(new ReadableStream({start(controller){
+            call.push=event=>controller.enqueue(encoder.encode(JSON.stringify(event)+"\n"));call.end=()=>controller.close();
+          }}),{headers:{"content-type":"application/x-ndjson"}}))};
+        });
+      };
+    });
+    const mic=page.locator(".mic-button"),input=page.locator("#messageInput"),label=page.locator("#dictationStatus");
+    const waitCalls=n=>page.waitForFunction(n=>window.liveFixture.calls.length===n,n);
+    const start=async()=>{await mic.click();await page.waitForFunction(()=>document.querySelector(".mic-button").dataset.dictationPhase==="recording");};
+    await input.fill("Draft");await input.evaluate(el=>el.setSelectionRange(5,5));
+    await start();
+    assert.equal(await page.evaluate(()=>window.liveFixture.calls.length),0);
+    assert.equal(await page.locator("#dictationLanguage, #dictationElapsed").count(),0);
+    await page.evaluate(()=>window.liveFixture.emit(64000));await waitCalls(1);
+    assert.equal(await page.evaluate(()=>window.liveFixture.calls[0].bytes),128044);
+    await page.evaluate(()=>window.liveFixture.calls[0].reply("Сәлем"));await page.waitForFunction(()=>document.querySelector("#dictationStatus").textContent==="Сәлем");
+    assert.equal(await input.inputValue(),"Draft");
+    await page.evaluate(()=>window.liveFixture.emit(192000));await waitCalls(2);
+    await page.evaluate(()=>window.liveFixture.emit(384000));assert.equal(await page.evaluate(()=>window.liveFixture.calls.length),2,"No overlapping preview");
+    await mic.click();await waitCalls(3);
+    assert.equal(await label.textContent(),"Сәлем");
+    assert.equal(await page.evaluate(()=>window.liveFixture.calls[1].signal.aborted),true);
+    await page.evaluate(()=>{const f=window.liveFixture;f.calls[1].reply("Stale");f.calls[2].stream()});
+    await page.waitForFunction(()=>typeof window.liveFixture.calls[2].push==="function");
+    await page.evaluate(()=>window.liveFixture.calls[2].push({seq:1,type:"partial",text:""}));
+    assert.equal(await label.textContent(),"Сәлем");
+    await page.evaluate(()=>window.liveFixture.calls[2].push({seq:2,type:"partial",text:"Привет"}));
+    await page.waitForFunction(()=>document.querySelector("#dictationStatus").textContent==="Привет");
+    assert.equal(await input.inputValue(),"Draft");
+    await page.evaluate(()=>{const c=window.liveFixture.calls[2];c.push({seq:3,type:"final",text:"Hello, world!"});c.end()});
+    await page.waitForFunction(()=>document.querySelector("#messageInput").value==="Draft Hello, world!");
+    assert.equal(await page.locator("#dictationInline").isVisible(),false);
+    assert.equal(await page.evaluate(()=>window.liveFixture.calls.every(c=>!("x-kaz-ai-dictation-language" in c.headers))),true);
+    await start();await page.evaluate(()=>window.liveFixture.emit(64000));await waitCalls(4);
+    await page.locator("#dictationCancel").click();
+    assert.equal(await page.evaluate(()=>window.liveFixture.calls[3].signal.aborted),true);
+    await page.evaluate(()=>window.liveFixture.calls[3].reply("Late cancellation"));
+    assert.equal(await input.inputValue(),"Draft Hello, world!");
+    assert.equal(await page.locator("#dictationInline").isVisible(),false);
+    assert.equal(await page.evaluate(()=>window.liveFixture.calls.length),4);
+    const counts=await page.evaluate(()=>({starts:window.liveFixture.starts,closed:window.liveFixture.closed,portClosed:window.liveFixture.portClosed,stops:window.voiceFixture.stops}));
+    assert.deepEqual(counts,{starts:2,closed:2,portClosed:2,stops:2});
+  });
+});

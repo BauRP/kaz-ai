@@ -5536,6 +5536,17 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     else for(let i=0;i<n;i++){const at=data.offset+i*4,sample=(v.getInt16(at,true)+v.getInt16(at+2,true))/65536;out.setInt16(44+i*2,sample<0?sample*32768:sample*32767,true)}
     return bytes;
   }
+  function packMediaPcm(samples,rightChannel,view,n,fastDictation){
+    const direct=fastDictation&&new Uint8Array(new Uint16Array([1]).buffer)[0]===1;
+    const pcm=direct?new Int16Array(view.buffer,view.byteOffset+44,n):null;
+    for(let i=0;i<n;i++){
+      const left=samples[i],right=rightChannel?rightChannel[i]:left;
+      if(!Number.isFinite(left)||!Number.isFinite(right))throw Error("Не удалось подготовить аудио для распознавания.");
+      const sample=rightChannel?left*.5+right*.5:left,s=Math.max(-1,Math.min(1,sample));
+      const value=s<0?s*32768:s*32767;
+      if(pcm)pcm[i]=value;else view.setInt16(44+i*2,value,true);
+    }
+  }
   async function mediaAudio(file,signal,range=null,fastDictation=false,dictationOwner=null){
     signal?.throwIfAborted();
     if(!file||!file.size||file.size>8*1024*1024)throw Error("Аудиофайл должен быть не больше 8 МБ.");
@@ -5584,12 +5595,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const label=(o,t)=>{for(let i=0;i<t.length;i++)bytes[o+i]=t.charCodeAt(i)};
       label(0,"RIFF");v.setUint32(4,bytes.length-8,true);label(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);
       v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);label(36,"data");v.setUint32(40,n*2,true);
-      for(let i=0;i<n;i++){
-        const left=samples[i],right=rightChannel?rightChannel[i]:left;
-        if(!Number.isFinite(left)||!Number.isFinite(right))throw Error("Не удалось подготовить аудио для распознавания.");
-        const sample=rightChannel?left*.5+right*.5:left,s=Math.max(-1,Math.min(1,sample));
-        v.setInt16(44+i*2,s<0?s*32768:s*32767,true);
-      }
+      packMediaPcm(samples,rightChannel,v,n,fastDictation);
       return fastDictation?bytes:mediaEncode(bytes);
     }finally{try{const closing=ctx.close();if(fastDictation||signal?.aborted)void closing.catch(()=>{});else await mediaAwait(closing,signal)}catch{}}
   }
@@ -6418,6 +6424,16 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       }).catch(()=>{});
     }catch{if(context){job.preparedAudio=null;try{void context.close().catch(()=>{})}catch{}}}
   }
+  // A visual meter is optional. Retain a shared PCM context until capture
+  // completes, and reuse a valid warmed decoder even if the meter failed.
+  function retainDictationContext(job,context){
+    if(!context||context.state==="closed")return false;
+    if(context.sampleRate===16000&&typeof context.decodeAudioData==="function"){
+      job.decodeContext=context;return true;
+    }
+    if(job.pcmCapture?.context===context){job.preparedAudio=context;return true}
+    return false;
+  }
   function closeDictationPcm(job,keepDecoder=false){
     job.previewPump?.cancel();
     const capture=job.pcmCapture;job.pcmCapture=null;
@@ -6431,8 +6447,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       capture.wav=null;
     }
     const context=job.preparedAudio;job.preparedAudio=null;
-    if(keepDecoder&&context&&context.state!=="closed"&&context.sampleRate===16000&&typeof context.decodeAudioData==="function")job.decodeContext=context;
-    else try{context?.close()?.catch(()=>{})}catch{}
+    if(!(keepDecoder&&retainDictationContext(job,context)))try{context?.close()?.catch(()=>{})}catch{}
   }
   function startDictationPcm(job){
     const context=job.preparedAudio;
@@ -6504,7 +6519,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       // are contiguous in audio time. Fall back to the complete native recording.
       if(capture.context.state!=="running"||capture.invalid||audioMs<=0||Math.abs(audioMs-wallMs)>40){invalidateDictationPcm(job,capture);return}
       capture.node.port.postMessage({type:"stop",frame:capture.stopFrame});
-    }catch{closeDictationPcm(job)}
+    }catch{closeDictationPcm(job,true)}
   }
   // Meter observes the SAME stream locally. It never connects to speakers,
   // stores samples, opens another microphone or sends sound separately.
@@ -6542,14 +6557,15 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         meter.frame=requestAnimationFrame(draw);
       };
       // A restricted WebAudio implementation must not break recording.
-      if(context.state==="suspended")Promise.resolve(context.resume()).catch(()=>{if(job.meter===meter){stopDictationMeter(job);renderComposerDictation()}});
+      if(context.state==="suspended")Promise.resolve(context.resume()).catch(()=>{if(job.meter===meter){stopDictationMeter(job,true);renderComposerDictation()}});
       meter.frame=requestAnimationFrame(draw);
     }catch{
       try{source?.disconnect()}catch{}try{analyser?.disconnect()}catch{}
       // A visual meter failure must not destroy the independent capture.
       // Keep ownership of its context so Stop/cancel still releases it.
-      if(job.pcmCapture&&job.pcmCapture.context===context)job.preparedAudio=context;
-      else{closeDictationPcm(job);try{context?.close()?.catch(()=>{})}catch{}}
+      if(!retainDictationContext(job,context)){
+        closeDictationPcm(job);try{context?.close()?.catch(()=>{})}catch{}
+      }
       job.meter=null;
     }
   }
@@ -6561,9 +6577,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const meter=job.meter;job.meter=null;if(!meter)return;
     if(meter.frame!==null)cancelAnimationFrame(meter.frame);
     try{meter.source.disconnect()}catch{}try{meter.analyser.disconnect()}catch{}
-    if(keepDecoder&&meter.context.state!=="closed"&&meter.context.sampleRate===16000&&typeof meter.context.decodeAudioData==="function"){
-      job.decodeContext=meter.context;
-    }else{try{meter.context.close().catch(()=>{})}catch{}}
+    if(!(keepDecoder&&retainDictationContext(job,meter.context)))try{meter.context.close().catch(()=>{})}catch{}
     for(const bar of $("#dictationWave").children)bar.style.removeProperty("transform");
     $("#dictationWave").hidden=true;
   }
@@ -6731,6 +6745,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     void transcribeComposerDictation(job);
     return true;
   }
+  function completeDictationBlob(job,pcm){
+    if(pcm||job.bytes<=0||job.bytes>8*1024*1024)return null;
+    const first=job.chunks[0];
+    // A single complete native Blob is already the exact input. No wrapper
+    // or second allocation is needed; decoding inspects the file bytes.
+    if(job.chunks.length===1&&first instanceof Blob&&first.size===job.bytes)return first;
+    return new Blob(job.chunks,{type:job.recorder?.mimeType||"audio/webm"});
+  }
   async function transcribeComposerDictation(job){
     if(!ownsDictation(job))return;
     const flushedAt=performance.now();
@@ -6740,7 +6762,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     closeDictationPcm(job,!pcm);clearTimeout(job.stopTimer);releaseDictationTracks(job);
     // Stop already switched the composer to processing.
     job.phase="processing";
-    const blob=!pcm&&job.bytes>0&&job.bytes<=8*1024*1024?new Blob(job.chunks,{type:job.recorder?.mimeType||"audio/webm"}):null;
+    const blob=completeDictationBlob(job,pcm);
     job.chunks.length=0;
     if(!blob&&!pcm){finishComposerDictation(job,"Запись пуста или слишком большая.",true);return}
     const signal=job.controller.signal;

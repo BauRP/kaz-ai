@@ -567,3 +567,30 @@ test('PCM direct stores and final transfer preserve exact bytes, wrapped start a
   };
   assert.deepEqual(run(false),run(true));
 });
+
+test('dictation meter failure retains a usable decoder or independent PCM context',()=>{
+  const session=readFileSync('public/session.js','utf8');
+  const part=(a,b)=>session.slice(session.indexOf('  function '+a+'('),session.indexOf('  '+b,session.indexOf('  function '+a+'(')));
+  const {retainDictationContext:retain,stopDictationMeter:stop}=runInNewContext(part('retainDictationContext','function closeDictationPcm(')+part('stopDictationMeter','function releaseDictationTracks(')+'\n({retainDictationContext,stopDictationMeter})',{cancelAnimationFrame:()=>{},$:()=>({children:[],hidden:false})});
+  const make=(decoder=true)=>({state:'running',sampleRate:16000,...(decoder?{decodeAudioData(){}}:{}),closed:0,close(){this.closed++;this.state='closed';return Promise.resolve()}});
+  for(const decoder of [true,false])for(const capture of [true,false])for(const keep of [true,false]){
+    const c=make(decoder),job={meter:{context:c,frame:1,source:{disconnect(){}},analyser:{disconnect(){}}},...(capture?{pcmCapture:{context:c}}:{})};
+    stop(job,keep);assert.equal(job.meter,null);assert.equal(c.closed,keep&&(decoder||capture)?0:1);
+    if(keep&&decoder)assert.equal(job.decodeContext,c);
+    if(keep&&!decoder&&capture)assert.equal(job.preparedAudio,c);
+  }
+  const closed=make();closed.state='closed';assert.equal(retain({},closed),false);
+});
+test('dictation fallback reuses a single native Blob and packs exact PCM without affecting other media',()=>{
+  const session=readFileSync('public/session.js','utf8');
+  const part=(a,b)=>session.slice(session.indexOf('  function '+a+'('),session.indexOf('  '+b,session.indexOf('  function '+a+'(')));
+  const {packMediaPcm:pack,completeDictationBlob:blob}=runInNewContext(part('packMediaPcm','async function mediaAudio(')+part('completeDictationBlob','async function transcribeComposerDictation(')+'\n({packMediaPcm,completeDictationBlob})',{Blob,Uint8Array,Uint16Array,Int16Array,DataView,Number,Math});
+  const a=new Blob([new Uint8Array(46)]);assert.equal(blob({bytes:46,chunks:[a]},null),a);
+  assert.equal(blob({bytes:92,chunks:[a,a]},null).size,92);assert.equal(blob({bytes:46,chunks:[a]},true),null);
+  assert.equal(blob({bytes:0,chunks:[]},null),null);assert.equal(blob({bytes:9*1024*1024,chunks:[a]},null),null);
+  for(const stereo of [false,true]){
+    const n=960000,left=Float32Array.from({length:n},(_,i)=>Math.sin(i*.137)*1.3),right=stereo?Float32Array.from({length:n},(_,i)=>Math.cos(i*.231)*1.2):null;
+    const a=new Uint8Array(44+n*2),b=a.slice();pack(left,right,new DataView(a.buffer),n,false);pack(left,right,new DataView(b.buffer),n,true);assert.deepEqual(a,b);
+  }
+  for(const fast of [false,true])assert.throws(()=>pack(new Float32Array([NaN]),null,new DataView(new ArrayBuffer(46)),1,fast));
+});

@@ -460,6 +460,9 @@ test('PCM preview candidate is opt-in, bounded to three exact prefixes and prese
   for(const m of p.messages){assert.equal(m.type,'preview');const v=new DataView(m.raw);assert.equal(v.getUint32(40,true),m.frames*2);assert.equal(v.getInt16(44,true),16383);assert.equal(v.getInt16(44+63999*2,true),-16384)}
   stop(p,400000);const final=p.messages.at(-1);assert.equal(final.type,'wav');assert.equal(final.raw.byteLength,800044);assert.equal(new DataView(final.raw).getInt16(44+399999*2,true),32767);
   const short=new Processor();begin(short,true);feed(short,0,63999,.25);stop(short,63999);assert.equal(short.messages.length,1);assert.equal(short.messages[0].type,'wav');
+  const silence=new Processor();begin(silence,true);feed(silence,0,384000,0);assert.equal(silence.messages.length,0);stop(silence,384000);assert.equal(silence.messages.length,1);assert.equal(silence.messages[0].type,'wav');assert.equal(silence.messages[0].raw.byteLength,768044);
+  const quiet=new Processor();begin(quiet,true);feed(quiet,0,64000,0);assert.equal(quiet.messages.length,0);feed(quiet,64000,127999,0);feed(quiet,191999,1,1/16384);assert.deepEqual(Array.from(quiet.messages,m=>m.frames),[192000]);feed(quiet,192000,192000,0);assert.deepEqual(Array.from(quiet.messages,m=>m.frames),[192000,384000]);stop(quiet,384000);assert.equal(new DataView(quiet.messages.at(-1).raw).getInt16(44+191999*2,true),1);
+  const portable=new Processor();portable.pcm=null;begin(portable,true);feed(portable,0,64000,0);assert.equal(portable.messages.length,0);feed(portable,64000,128000,-1/32768);assert.equal(portable.messages[0].frames,192000);stop(portable,192000);assert.equal(new DataView(portable.messages.at(-1).raw).getInt16(44+64000*2,true),-1);
 });
 
 test('candidate preview pump enforces one in-flight request, exact WAV, language freshness, and cancellation',async()=>{

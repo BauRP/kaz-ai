@@ -6,7 +6,7 @@ class KazDictationPcm extends AudioWorkletProcessor {
   constructor(){
     super();
     this.startFrame=null;this.stopFrame=null;this.nextFrame=null;this.count=0;this.closed=false;
-    this.previewIndex=0;this.previewEnabled=false;
+    this.previewIndex=0;this.previewEnabled=false;this.previewCheckedFrames=0;this.previewHasSignal=false;
     this.bytes=new Uint8Array(44+960000*2);this.view=new DataView(this.bytes.buffer);
     this.pcm=PCM_NATIVE_LE?new Int16Array(this.bytes.buffer,44):null;
     // The node is connected only after microphone permission. Retain at most
@@ -93,7 +93,17 @@ class KazDictationPcm extends AudioWorkletProcessor {
     // full final recording is independent, never stitched from previews.
     const thresholds=[64000,192000,384000];
     while(this.previewIndex<thresholds.length&&this.count>=thresholds[this.previewIndex]){
-      const frames=thresholds[this.previewIndex++],raw=this.wav(frames);
+      const frames=thresholds[this.previewIndex++];
+      // Suppress only exact digital silence in the encoded PCM, not quiet speech.
+      // Scan each newly eligible range once, only in the gated path.
+      if(!this.previewHasSignal){
+        for(let i=this.previewCheckedFrames;i<frames;i++){
+          if((this.pcm?this.pcm[i]:this.view.getInt16(44+i*2,true))!==0){this.previewHasSignal=true;break}
+        }
+        this.previewCheckedFrames=frames;
+      }
+      if(!this.previewHasSignal)continue;
+      const raw=this.wav(frames);
       this.port.postMessage({type:"preview",frames,raw},[raw]);
     }
   }

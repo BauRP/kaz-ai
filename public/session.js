@@ -4102,7 +4102,7 @@
           // Reject incomplete or malformed results; no guessing missing samples.
           if(capture.stopFrame!==null&&data.raw instanceof ArrayBuffer&&n>0&&n<=960000&&data.raw.byteLength===44+n*2){
             const audio=directDictationWav(data.raw);
-            if(audio?.byteLength===44+n*2){capture.wav=audio;job.pcmFinalResolve?.(audio);startApprovedDictationTranscription(job);return}
+            if(audio?.byteLength===44+n*2){capture.wav=audio;job.pcmFinalAt=performance.now();job.pcmFinalResolve?.(audio);startApprovedDictationTranscription(job);return}
           }
           invalidateDictationPcm(job,capture);
         }
@@ -4423,6 +4423,15 @@
       signal.removeEventListener("abort",abort);nativeController.abort();
     }
   }
+  function dictationPreparationTiming(job,selected,flushedAt,sentAt){
+    // Capture-ready means the winning source, not the first native event.
+    const ready=selected.localPcm?(job.pcmFinalAt??flushedAt):flushedAt;
+    const captureAt=Math.min(sentAt,Math.max(job.stoppedAt,ready));
+    const ms=(end,start)=>Math.max(0,Math.round(end-start));
+    return {recorderFlushMs:job.recorderFlushed?ms(flushedAt,job.stoppedAt):null,
+      captureReadyMs:ms(captureAt,job.stoppedAt),
+      audioPreparationMs:ms(sentAt,captureAt),preparationMs:ms(sentAt,job.stoppedAt)};
+  }
   async function transcribeComposerDictation(job){
     if(!ownsDictation(job))return;
     const flushedAt=performance.now();
@@ -4431,8 +4440,10 @@
     const pendingPcm=!pcm&&canCompleteDictationPcm(job);
     if(job.recorder){job.recorder.ondataavailable=null;job.recorder.onstop=null;job.recorder.onerror=null}
     clearTimeout(job.stopTimer);
-    if(pendingPcm)stopDictationMeter(job,true);
-    else{closeDictationPcm(job,!pcm);releaseDictationTracks(job)}
+    // A synchronous native onstop may reach here before the Stop handler
+    // transfers the warmed meter decoder. Preserve it before releasing tracks.
+    stopDictationMeter(job,true);
+    if(!pendingPcm){closeDictationPcm(job,!pcm);releaseDictationTracks(job)}
     job.phase="processing";reportComposerDictation("Распознавание речи...");
     const blob=completeDictationBlob(job,pcm);
     job.chunks.length=0;
@@ -4468,7 +4479,7 @@
       input.dispatchEvent(new Event("input",{bubbles:true}));resizeInput();
       // A single tab-local diagnostic record; no audio, transcript, identifiers or network telemetry.
       const serverTiming=parseDictationServerTiming(response.headers.get("server-timing"));
-      lastDictationTiming={startupMs:Math.max(0,Math.round(job.recordingAt-job.clickedAt)),recorderFlushMs:job.recorderFlushed?Math.max(0,Math.round(flushedAt-job.stoppedAt)):null,captureReadyMs:Math.max(0,Math.round(flushedAt-job.stoppedAt)),audioPreparationMs:Math.max(0,Math.round(sentAt-flushedAt)),preparationMs:Math.max(0,Math.round(sentAt-job.stoppedAt)),responseMs:Math.max(0,Math.round(receivedAt-sentAt)),...serverTiming,livePreviewMs:job.firstLiveAt===undefined?null:Math.max(0,Math.round(job.firstLiveAt-job.recordingAt)),localPcm:selected.localPcm,firstPartialMs:job.firstPartialAt===undefined?null:Math.max(0,Math.round(job.firstPartialAt-job.stoppedAt)),totalMs:Math.max(0,Math.round(performance.now()-job.stoppedAt))};
+      lastDictationTiming={startupMs:Math.max(0,Math.round(job.recordingAt-job.clickedAt)),...dictationPreparationTiming(job,selected,flushedAt,sentAt),responseMs:Math.max(0,Math.round(receivedAt-sentAt)),...serverTiming,livePreviewMs:job.firstLiveAt===undefined?null:Math.max(0,Math.round(job.firstLiveAt-job.recordingAt)),localPcm:selected.localPcm,firstPartialMs:job.firstPartialAt===undefined?null:Math.max(0,Math.round(job.firstPartialAt-job.stoppedAt)),totalMs:Math.max(0,Math.round(performance.now()-job.stoppedAt))};
     }catch{if(ownsDictation(job))finishComposerDictation(job,"Не удалось распознать речь.",true)}
   }
   function stopComposerDictation(job){

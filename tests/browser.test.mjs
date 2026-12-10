@@ -5155,6 +5155,8 @@ test("local PCM capture uses the original microphone and falls back without wait
       const fast=["complete","meter-failure","meter-runtime","meter-no-decoder","recorder-error","early-native-error","empty-native","corrupt-native"].includes(mode);
       assert.equal(timing.localPcm,fast);
       assert.ok(Number.isFinite(timing.captureReadyMs)&&timing.captureReadyMs>=0);
+      assert.ok(Math.abs(timing.preparationMs-timing.captureReadyMs-timing.audioPreparationMs)<=1);
+      if(mode==="corrupt-native")assert.ok(timing.captureReadyMs>=timing.recorderFlushMs);
       if(fast&&mode!=="corrupt-native"){assert.equal(timing.recorderFlushMs,null);if(!["recorder-error","early-native-error","empty-native"].includes(mode))await page.evaluate(()=>window.pcmFixture.lateStop());assert.equal(requests.length,before+1)}
       else assert.ok(Number.isFinite(timing.recorderFlushMs));
       assert.equal(requests.at(-1).readInt16LE(44),fast?12345:0);

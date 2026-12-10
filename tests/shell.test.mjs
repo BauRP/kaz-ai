@@ -636,3 +636,16 @@ test('dictation selects the first usable local audio, not the first container, w
   h=make();p=h.select(h.job,{});h.job.controller.abort();await assert.rejects(p);assert.equal(h.stats().aborted,true);assert.equal(h.job.pcmFinalResolve,null);
   h=make();h.job.valid=false;p=h.select(h.job,{});h.resolveNative('native');r=await p;assert.equal(r.localPcm,false);
 });
+
+test('dictation diagnostics attribute preparation time to the winning audio source',()=>{
+  const session=readFileSync('public/session.js','utf8');
+  const a=session.indexOf('  function dictationPreparationTiming('),b=session.indexOf('  async function transcribeComposerDictation(',a);
+  const timing=runInNewContext(session.slice(a,b)+'\n dictationPreparationTiming',{Math});
+  const result=(job,winner,first,sent)=>Object.values(timing(job,{localPcm:winner},first,sent));
+  assert.deepEqual(result({stoppedAt:100,recorderFlushed:true,pcmFinalAt:180},true,110,185),[10,80,5,85]);
+  assert.deepEqual(result({stoppedAt:100,recorderFlushed:true,pcmFinalAt:180},false,110,185),[10,10,75,85]);
+  assert.deepEqual(result({stoppedAt:100,recorderFlushed:false,pcmFinalAt:112},true,113,115),[null,12,3,15]);
+  assert.deepEqual(result({stoppedAt:100,recorderFlushed:true},false,107,111),[7,7,4,11]);
+  assert.deepEqual(result({stoppedAt:100,recorderFlushed:false},true,109,110),[null,9,1,10]);
+  assert.deepEqual(result({stoppedAt:100,recorderFlushed:false,pcmFinalAt:999},true,110,120),[null,20,0,20]);
+});

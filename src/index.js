@@ -1447,7 +1447,7 @@ function streamedAIResponse(env,messages,effort,auditMode=null,incidentId=newInc
   let detachAbort=()=>{};
   let collected="",sseTail="",upstreamBytesSeen=false,receivedBytes=0,receivedChunks=0;
   let modelCompleted=false,modelIncomplete=false,providerDone=false,responseTerminal=false;
-  let firstVisible=false,terminalAt=null;
+  let lastVisibleAt=null,terminalAt=null;
   let phase="model_connect";
   let activeStage=verifyProof?"Готовлю решение":"ИИ отвечает";
   const startedAt=Date.now();
@@ -1520,7 +1520,7 @@ function streamedAIResponse(env,messages,effort,auditMode=null,incidentId=newInc
             }
             upstreamBytesSeen=true;
             receivedBytes=encoder.encode(collected).byteLength;receivedChunks=1;
-            firstVisible=true;diagnostic("first_visible_answer");
+            lastVisibleAt=Date.now();diagnostic("first_visible_answer");
             if(completionState(result)==="incomplete"){
               // Incomplete drafts may be shown temporarily, never archived as completed.
               write("event: preview\ndata: "+JSON.stringify({text:markIncomplete(collected)})+"\n\n");
@@ -1550,13 +1550,15 @@ function streamedAIResponse(env,messages,effort,auditMode=null,incidentId=newInc
               throw new Error("Workers AI did not provide an SSE stream");
             upstreamReader=upstream.getReader();
             while(!closed){
-              // Reasoning-only frames must not renew the first visible answer budget.
+              // Hidden reasoning/keepalive frames do not renew the visible
+              // output deadline, either before the first text or mid-answer.
               const now=Date.now();
               const remaining=terminalAt!==null?terminalAt+STREAM_TERMINAL_GRACE_MS-now:
-                firstVisible?STREAM_IDLE_DEADLINE_MS:Math.min(STREAM_IDLE_DEADLINE_MS,startedAt+DRAFT_DEADLINE_MS-now);
+                lastVisibleAt!==null?lastVisibleAt+STREAM_IDLE_DEADLINE_MS-now:
+                Math.min(STREAM_IDLE_DEADLINE_MS,startedAt+DRAFT_DEADLINE_MS-now);
               if(remaining<=0){
                 if(terminalAt!==null){sseTail+=decodeChunk();sseTail=sseTail.replace(/\r\n?/g,"\n");break}
-                const error=new Error("No visible answer before stage deadline");error.code="AI_STAGE_TIMEOUT";throw error;
+                const error=new Error("No visible answer progress before stage deadline");error.code="AI_STAGE_TIMEOUT";throw error;
               }
               let read;
               try{read=await withStageDeadline(()=>upstreamReader.read(),remaining,stageAbort.signal)}
@@ -1654,8 +1656,10 @@ function streamedAIResponse(env,messages,effort,auditMode=null,incidentId=newInc
                 }
                 if(piece){
                   collected+=piece;
-                  if(!firstVisible&&hasVisibleAnswer(piece)){
-                    firstVisible=true;diagnostic("first_visible_answer");
+                  if(hasVisibleAnswer(piece)){
+                    const first=lastVisibleAt===null;
+                    lastVisibleAt=Date.now();
+                    if(first)diagnostic("first_visible_answer");
                   }
                 }
                 if(collected.length>MAX_DISPLAY_CHARS){

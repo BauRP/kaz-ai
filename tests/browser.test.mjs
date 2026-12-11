@@ -317,7 +317,7 @@ test('real browser: failed GPT answer retry preserves original reply until new r
   }finally{await browser.close()}
 });
 
-test('all three reasoning levels stream long answers without any client deadline',async()=>{
+test('all three reasoning levels keep generating after the connection deadline has been cleared',async()=>{
   const chromePath=['/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium'].find(existsSync);
   const browser=await chromium.launch({...(chromePath?{executablePath:chromePath}:{channel:'chrome'}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
   try{
@@ -328,12 +328,19 @@ test('all three reasoning levels stream long answers without any client deadline
     await page.addInitScript(()=>{
       const originalFetch=window.fetch.bind(window);
       const originalTimer=window.setTimeout.bind(window);
-      let fake45Seconds=0;
+      const originalClear=window.clearTimeout.bind(window);
+      const activeHeaderTimers=new Set();
+      let headerTimers=0;
       window.setTimeout=(cb,ms,...args)=>{
-        if(ms===45000){fake45Seconds++;return originalTimer(cb,600,...args)}
+        if(ms===45000){
+          headerTimers++;
+          const id=originalTimer(()=>{activeHeaderTimers.delete(id);cb(...args)},600);
+          activeHeaderTimers.add(id);return id;
+        }
         return originalTimer(cb,ms,...args);
       };
-      window.__legacy45SecondTimers=()=>fake45Seconds;
+      window.clearTimeout=id=>{activeHeaderTimers.delete(id);return originalClear(id)};
+      window.__chatHeaderTimers=()=>({created:headerTimers,pending:activeHeaderTimers.size});
       window.__efforts=[];
       window.fetch=(url,options)=>{
         if(url!=="/api/chat")return originalFetch(url,options);
@@ -364,6 +371,7 @@ test('all three reasoning levels stream long answers without any client deadline
       await page.locator('#sendButton').click();
       await page.waitForFunction(()=>document.querySelector('#sessionStop')?.hidden===false);
       await page.waitForTimeout(650);
+      assert.equal(await page.evaluate(()=>window.__chatHeaderTimers().pending),0,'Header timer must be cleared during active generation at '+effort);
       assert.equal(await page.locator('#sessionRetry').isVisible(),false,'No timeout-based Retry at '+effort);
       assert.equal(await page.locator('#sessionStop').isVisible(),true,'Still generating at '+effort);
       await page.waitForFunction(level=>
@@ -371,7 +379,7 @@ test('all three reasoning levels stream long answers without any client deadline
       await page.waitForFunction(()=>document.querySelector('#sessionStop')?.hidden===true);
     }
     assert.deepEqual(await page.evaluate(()=>window.__efforts),['low','medium','high']);
-    assert.equal(await page.evaluate(()=>window.__legacy45SecondTimers()),0);
+    assert.deepEqual(await page.evaluate(()=>window.__chatHeaderTimers()),{created:3,pending:0});
     assert.deepEqual(errors,[]);
   }finally{await browser.close()}
 });

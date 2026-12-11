@@ -2914,3 +2914,30 @@ test('ordinary chat reports actual elapsed waiting without exposing private reas
     assert.equal(calls[0][1].reasoning_effort,'medium');assert.equal(calls[0][1].max_tokens,12288);
   }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
 });
+
+
+test('hidden provider traffic cannot indefinitely extend a stalled visible answer', {timeout:5000},async(t)=>{
+  let now=Date.now();
+  t.mock.method(Date,'now',()=>now);
+  const encoder=new TextEncoder();let upstream,cancelled=false;
+  const {env,calls}=envWithAI(async()=>new ReadableStream({
+    start(c){upstream=c;c.enqueue(encoder.encode('data: {"response":"Partial answer"}\n\n'))},
+    cancel(){cancelled=true}
+  }));
+  const response=await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),env);
+  const reader=response.body.getReader(),decoder=new TextDecoder();
+  let body="";
+  try{
+    while(!body.includes('Partial answer')){
+      const {done,value}=await reader.read();assert.equal(done,false);body+=decoder.decode(value,{stream:true});
+    }
+    now+=120001;
+    upstream.enqueue(encoder.encode('data: {"type":"response.reasoning.delta","delta":"private fixture"}\n\n'));
+    while(true){
+      const {done,value}=await reader.read();if(done)break;body+=decoder.decode(value,{stream:true});
+    }
+    assert.match(body,/"code":"AI_STAGE_TIMEOUT"/);
+    assert.doesNotMatch(body,/private fixture|event: done/);
+    assert.equal(cancelled,true);assert.equal(calls.length,1);
+  }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+});

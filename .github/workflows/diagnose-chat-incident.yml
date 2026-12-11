@@ -78,3 +78,85 @@ jobs:
           console.log(JSON.stringify(report));
           if(!report.completed)process.exitCode=1;
           NODE
+
+  browser:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' &&
+      github.event.head_commit.message == 'Diagnose Kaz AI production browser incident 2026-12-11'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: Install existing pinned browser driver
+        run: npm install --ignore-scripts --package-lock=false --no-audit --no-fund
+      - name: Exercise actual published site in Chrome with one normal question
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { chromium } from 'playwright-core';
+          import { existsSync } from 'node:fs';
+          const origin='https://kaz-ai.tengrize.workers.dev';
+          const executablePath=['/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium'].find(existsSync);
+          const report={pageStatus:null,requests:0,chatStatus:null,effort:null,errorCode:null,incidentId:null,answerVisible:false,completed:false,sendEnabled:false,pageErrors:0,requestFailed:false,elapsedMs:null,failure:null};
+          let browser,page,bodyDone=false,readTask;
+          const safeCode=c=>typeof c==='string'&&/^(AI_[A-Z_]{2,48}|ACCESS_REQUIRED|INVALID_REQUEST|ORIGIN_MISMATCH|METHOD_NOT_ALLOWED)$/.test(c)?c:null;
+          try{
+            browser=await chromium.launch({...(executablePath?{executablePath}:{channel:'chrome'}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+            page=await browser.newPage({viewport:{width:1400,height:900}});
+            page.on('pageerror',()=>report.pageErrors++);
+            page.on('requestfailed',r=>{if(r.url()===origin+'/api/chat')report.requestFailed=true});
+            page.on('request',r=>{
+              if(r.url()!==origin+'/api/chat'||r.method()!=='POST')return;
+              report.requests++;
+              try{const e=r.postDataJSON().effort;if(['low','medium','high'].includes(e))report.effort=e}catch{}
+            });
+            page.on('response',r=>{
+              if(r.url()!==origin+'/api/chat'||r.request().method()!=='POST')return;
+              report.chatStatus=r.status();
+              const id=r.headers()['x-kaz-ai-request-id'];
+              if(/^[a-f0-9]{12}$/.test(id||''))report.incidentId=id;
+              readTask=(async()=>{
+                try{
+                  const data=await r.text();
+                  if(data.length>1024*1024)return;
+                  if((r.headers()['content-type']||'').includes('text/event-stream')){
+                    for(const frame of data.replace(/\r\n|\r/g,'\n').split('\n\n')){
+                      const lines=frame.split('\n'),event=lines.find(l=>l.startsWith('event:'))?.slice(6).trim();
+                      if(event!=='error')continue;
+                      const raw=lines.filter(l=>l.startsWith('data:')).map(l=>l.slice(5).trimStart()).join('\n');
+                      try{const p=JSON.parse(raw);report.errorCode=safeCode(p.code)||safeCode(p.error?.code)}catch{}
+                    }
+                  }else{
+                    try{const p=JSON.parse(data);report.errorCode=safeCode(p.code)||safeCode(p.error?.code)}catch{}
+                  }
+                }catch{}finally{bodyDone=true}
+              })();
+            });
+            const nav=await page.goto(origin+'/',{waitUntil:'domcontentloaded',timeout:30000});
+            report.pageStatus=nav?.status()??null;
+            if(report.pageStatus!==200)throw Error('page unavailable');
+            const input=page.locator('#messageInput'),send=page.locator('#sendButton');
+            await input.fill('Сколько будет 2+2? Ответь одним числом.');
+            report.sendEnabled=await send.isEnabled();
+            if(!report.sendEnabled)throw Error('send button disabled');
+            const start=Date.now();
+            await send.click({timeout:10000});
+            try{
+              await page.waitForFunction(()=>Array.from(document.querySelectorAll('#chatMessages .message-assistant')).some(el=>!el.querySelector('.session-stream-answer')&&el.innerText.replace('Kaz AI','').trim().length>0),null,{timeout:120000});
+              report.answerVisible=true;
+            }catch{
+              report.answerVisible=await page.locator('#chatMessages .message-assistant').count()>0;
+              report.failure='no_confirmed_final_bubble';
+            }
+            report.elapsedMs=Date.now()-start;
+            if(readTask)await Promise.race([readTask,new Promise(r=>setTimeout(r,1000))]);
+            report.completed=report.answerVisible&&!report.failure&&report.requests===1&&report.chatStatus===200&&bodyDone&&!report.errorCode;
+          }catch(e){report.failure=e?.name==='TimeoutError'?'browser_timeout':'browser_or_interface_error'}
+          finally{await browser?.close().catch(()=>{})}
+          console.log(JSON.stringify(report));
+          if(!report.completed)process.exitCode=1;
+          NODE

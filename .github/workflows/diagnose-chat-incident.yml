@@ -1,0 +1,80 @@
+name: Diagnose production Kaz AI chat incident
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/diagnose-chat-incident.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      github.event.head_commit.message == 'Diagnose Kaz AI production chat incident 2026-12-11')
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Check public chat with one synthetic request, no secrets or deployment
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          const origin='https://kaz-ai.tengrize.workers.dev';
+          const safeCode=c=>typeof c==='string'&&/^(AI_[A-Z_]{2,48}|ACCESS_REQUIRED|INVALID_REQUEST|ORIGIN_MISMATCH|METHOD_NOT_ALLOWED)$/.test(c)?c:null;
+          const report={staticStatus:null,chatStatus:null,contentType:null,code:null,incidentId:null,completed:false,visibleText:false,elapsedMs:null,failure:null};
+          try{
+            const r=await fetch(origin+'/robots.txt',{redirect:'error',signal:AbortSignal.timeout(15000)});
+            report.staticStatus=r.status;
+            await r.body?.cancel();
+          }catch(e){report.staticFailure=e?.name==='TimeoutError'?'timeout':'network_or_redirect'}
+          const start=Date.now();
+          try{
+            const r=await fetch(origin+'/api/chat',{method:'POST',redirect:'error',
+              headers:{'Content-Type':'application/json','Accept':'text/event-stream','Origin':origin},
+              body:JSON.stringify({messages:[{role:'user',content:'Сколько будет 2+2? Ответь одним числом.'}],effort:'low'}),
+              signal:AbortSignal.timeout(90000)});
+            report.chatStatus=r.status;
+            const ct=r.headers.get('content-type')||'';
+            report.contentType=ct.includes('text/event-stream')?'sse':ct.includes('application/json')?'json':'other';
+            const id=r.headers.get('x-kaz-ai-request-id');
+            if(/^[a-f0-9]{12}$/.test(id||''))report.incidentId=id;
+            let size=0,body='';
+            const decoder=new TextDecoder('utf-8');
+            for await(const chunk of r.body||[]){
+              size+=chunk.byteLength;
+              if(size>1024*1024)throw Error('bounded response exceeded');
+              body+=decoder.decode(chunk,{stream:true});
+            }
+            body+=decoder.decode();
+            const extractCode=p=>safeCode(p?.code)||safeCode(p?.error?.code)||safeCode(p?.error);
+            if(report.contentType==='json'){
+              const p=JSON.parse(body);
+              report.code=extractCode(p);
+              report.visibleText=typeof p?.text==='string'&&Boolean(p.text.trim());
+              report.completed=r.ok&&!report.code&&!p?.error&&!p?.incomplete&&report.visibleText;
+            }else if(report.contentType==='sse'){
+              let done=false,error=false;
+              for(const frame of body.replace(/\r\n|\r/g,'\n').split('\n\n')){
+                const lines=frame.split('\n');
+                const event=lines.find(l=>l.startsWith('event:'))?.slice(6).trim()||'message';
+                const data=lines.filter(l=>l.startsWith('data:')).map(l=>l.slice(5).trimStart()).join('\n');
+                if(event==='error'){error=true;try{report.code=extractCode(JSON.parse(data))}catch{};continue}
+                if(!data)continue;
+                if(data==='[DONE]'){done=true;continue}
+                const p=JSON.parse(data);
+                if(p.error||p.incomplete===true){error=true;report.code=extractCode(p)||report.code}
+                if(event==='done')done=true;
+                if(event==='message'||event==='final'){
+                  const t=p.response??p.text??p.choices?.[0]?.delta?.content;
+                  if(typeof t==='string'&&t.trim())report.visibleText=true;
+                }
+              }
+              report.completed=r.ok&&done&&!error&&report.visibleText;
+              if(error&&!report.code)report.failure='unclassified_sse_error';
+            }else report.failure='unexpected_content_type';
+          }catch(e){report.failure=e?.name==='TimeoutError'||e?.name==='AbortError'?'timeout':e?.name==='SyntaxError'?'invalid_response':'network_or_invalid_body'}
+          report.elapsedMs=Date.now()-start;
+          console.log(JSON.stringify(report));
+          if(!report.completed)process.exitCode=1;
+          NODE

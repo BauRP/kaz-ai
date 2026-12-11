@@ -2869,3 +2869,48 @@ test("dictation fragmented WAV growth preserves all bytes and bounded rejection"
   assert.equal((await worker.fetch(post(Buffer.concat([wav,Buffer.from([0])]),65536,"46"),env)).status,413);
   assert.equal(calls.length,5);
 });
+
+
+test('a completed GPT-OSS stream does not wait for a provider that leaves its connection open', {timeout:5000},async()=>{
+  const encoder=new TextEncoder();
+  for(const frame of [
+    'data: {"response":"5/14"}\n\ndata: [DONE]\n\n',
+    'event: response.completed\ndata: {"type":"response.completed","response":{"status":"completed","output_text":"5/14"}}\n\n'
+  ]){
+    let cancelled=false;
+    const {env,calls}=envWithAI(async()=>new ReadableStream({
+      start(c){c.enqueue(encoder.encode(frame))},cancel(){cancelled=true}
+    }));
+    const body=await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),env)).text();
+    assert.match(body,/5\/14/);assert.match(body,/event: done/);
+    assert.doesNotMatch(body,/event: error/);assert.equal(cancelled,true);assert.equal(calls.length,1);
+  }
+});
+
+test('an open provider stream with a truncated suffix after DONE is not marked complete', {timeout:4000},async()=>{
+  let cancelled=false;
+  const {env}=envWithAI(async()=>new ReadableStream({
+    start(c){c.enqueue(new TextEncoder().encode('data: {"response":"Partial"}\n\ndata: [DONE]\n\ndata: {"response":'))},
+    cancel(){cancelled=true}
+  }));
+  const body=await (await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),env)).text();
+  assert.match(body,/"code":"AI_STREAM_INVALID"/);assert.doesNotMatch(body,/event: done/);assert.equal(cancelled,true);
+});
+
+test('ordinary chat reports actual elapsed waiting without exposing private reasoning or starting another inference', {timeout:12000},async()=>{
+  let controller;
+  const {env,calls}=envWithAI(async()=>new ReadableStream({start(c){controller=c;c.enqueue(new TextEncoder().encode('data: {"type":"response.reasoning.delta","delta":"private fixture"}\n\n'))}}));
+  const response=await worker.fetch(post(good,TOKEN,{Accept:'text/event-stream'}),env);
+  const reader=response.body.getReader();const decoder=new TextDecoder();let body="";
+  try{
+    while(!body.includes('event: progress')){
+      const {done,value}=await reader.read();assert.equal(done,false);body+=decoder.decode(value,{stream:true});
+    }
+    assert.match(body,/ИИ отвечает… [0-9]+ с/);assert.doesNotMatch(body,/private fixture/);
+    controller.enqueue(new TextEncoder().encode('data: {"response":"4"}\n\ndata: [DONE]\n\n'));controller.close();
+    while(true){const {done,value}=await reader.read();if(done)break;body+=decoder.decode(value,{stream:true})}
+    assert.match(body,/event: done/);assert.equal(calls.length,1);
+    assert.match(calls[0][1].messages[0].content,/Простую числовую дробь в кратком ответе записывай обычным текстом a\/b/);
+    assert.equal(calls[0][1].reasoning_effort,'medium');assert.equal(calls[0][1].max_tokens,12288);
+  }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+});

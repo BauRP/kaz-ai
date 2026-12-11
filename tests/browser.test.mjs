@@ -4174,17 +4174,24 @@ test("generated image can be explicitly saved in a session chat and downloaded a
     await page.route("**/api/image/edit",async route=>{
       if(route.request().method()==="GET")return route.fulfill({json:{enabled:true}});
       editPosts++;const body=route.request().postDataJSON();
-      assert.deepEqual(body,{confirmed:true,prompt:"Make the sky blue",data:png.toString("base64")});
-      return route.fulfill({json:{mime:"image/png",data:edited}});
+      assert.deepEqual(body,editPosts===1?{confirmed:true,prompt:"Make the sky blue",data:png.toString("base64")}:{confirmed:true,prompt:"Make the sky green",data:edited});
+      return route.fulfill({json:{mime:"image/png",data:editPosts===1?edited:png.toString("base64")}});
     });
     await page.locator("#mediaEditSend").click();
     await page.locator("#mediaDownload").waitFor({state:"visible"});
     assert.equal(editPosts,1);assert.equal(calls,3);
     assert.equal(await page.locator("#mediaEditReady").isVisible(),false);
+    await page.locator("#mediaNextEdit").click();
+    await page.waitForFunction(data=>document.querySelector("#mediaPhotoPreview").src==="data:image/png;base64,"+data&&!document.querySelector("#mediaRun").disabled,edited);
+    assert.equal(await page.locator("#mediaTool textarea").first().inputValue(),"");
+    assert.equal(editPosts,1);assert.equal(await page.locator("#mediaEditReady").isVisible(),false);
     await page.locator("#mediaTool textarea").first().fill("Make the sky green");
     assert.equal(await page.locator("#mediaEditReady").isVisible(),false);
     await page.locator("#mediaRun").click();
     assert.equal(await page.locator("#mediaEditReady").isVisible(),true);
+    await page.locator("#mediaEditSend").click();await page.locator("#mediaDownload").waitFor({state:"visible"});
+    assert.equal(editPosts,2);assert.equal(calls,3);
+    await page.locator("#mediaTool textarea").first().fill("More changes");await page.locator("#mediaRun").click();
     await page.locator("#mediaClearFile").click();assert.equal(await page.locator("#mediaEditReady").isVisible(),false);
     await page.locator("#modalOverlay .modal-ok").click();
     assert.equal(await page.locator("#chatMediaResults .chat-media-card").count(),1);
@@ -4780,6 +4787,8 @@ test("research plan requires confirmation, never sends to an unavailable service
     assert.ok((await page.locator('#researchResults [data-research-step="empty"]').textContent()).includes("other"));
     assert.equal(await page.locator("#researchResults a").getAttribute("href"),"https://example.test/source");
     assert.equal(await page.locator("#researchResults b,#researchResults img").count(),0);
+    await page.locator('[data-research-citation="S1"]').click();
+    assert.equal(await page.evaluate(()=>document.activeElement?.dataset.researchSource),"S1");assert.equal(posts.length,1);
     invalid=true;await page.locator("#researchSend").click();
     await page.waitForFunction(()=>document.querySelector("#researchStatus").textContent.includes("недоступен")||document.querySelector("#researchStatus").textContent.includes("unavailable"));
     assert.equal(await page.locator("#researchResults a").getAttribute("href"),"https://example.test/source");
@@ -4812,6 +4821,13 @@ test("automatic model recommendation classifies local multilingual intent withou
       await input.fill(text);assert.ok((await hint.textContent()).includes(model));
     }
     await input.fill("Нарисуй лес и расшифруй аудио");assert.equal(await hint.textContent(),"Выберите тип задачи.");
+    for(const text of ["Отредактируй фото","Edit this image","Суретті өңде"]){await input.fill(text);assert.equal(await hint.textContent(),"Подготовить редактирование")}
+    await input.fill("Нарисуй лес и измени фото");assert.equal(await hint.textContent(),"Выберите тип задачи.");
+    await input.fill("Edit this image");await page.locator('#modelChooser [data-model-task="edit"]').click();
+    assert.equal(await page.locator("#mediaTool textarea").first().inputValue(),"Edit this image");
+    assert.equal(await page.evaluate(()=>window.KazSession.usageSnapshot().requestsAttempted),0);
+    await page.locator("#modalOverlay .modal-ok").click();
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-21"]').click();
     await input.fill("Нарисуй лес");await page.locator('#modelChooser [data-model-task="image"]').click();
     assert.equal(await page.locator("#mediaTool textarea").first().inputValue(),"Нарисуй лес");
     assert.equal(await page.evaluate(()=>window.KazSession.usageSnapshot().requestsAttempted),0);

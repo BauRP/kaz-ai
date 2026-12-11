@@ -93,6 +93,18 @@ test('bounded research retrieval handles real adapter results, duplicates, parti
   await Promise.resolve();await Promise.resolve();assert.equal(started,true);controller.abort();
   await assert.rejects(pending,/Search cancelled/);
 });
+test('research evidence gives each confirmed query a fair share of the global source budget',async()=>{
+  const calls=[];
+  const result=await runRetrievedSearch(["first","second","third"],async query=>{
+    calls.push(query);
+    return Array.from({length:8},(_,i)=>({url:"https://example.test/"+query+"/"+i,title:query+" "+i,snippet:"Evidence"}));
+  });
+  assert.deepEqual(calls,["first","second","third"]);
+  assert.equal(result.sources.length,12);
+  assert.deepEqual(result.sources.slice(0,3).map(x=>x.title),["first 0","second 0","third 0"]);
+  for(const query of calls)assert.equal(result.sources.filter(x=>x.title.startsWith(query+" ")).length,4);
+  assert.deepEqual(result.sources.map(x=>x.id),Array.from({length:12},(_,i)=>"S"+(i+1)));
+});
 function accountStoreFixture(){
   const rows=new Map();
   return {rows,async putIfAbsent(key,value){if(rows.has(key))return false;rows.set(key,structuredClone(value));return true},

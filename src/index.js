@@ -556,7 +556,7 @@ export async function runRetrievedSearch(queries,adapter,signal){
     if(typeof value!=="string"||value.length>500||/[\x00-\x1f\x7f]/.test(value)||!value.trim())throw Error("Invalid search query");
     const query=value.trim();if(!plan.some(x=>x.toLowerCase()===query.toLowerCase()))plan.push(query);
   }
-  const records=[],steps=[];
+  const batches=[],steps=[];
   for(const query of plan){
     if(signal?.aborted)throw Error("Search cancelled");
     const controller=new AbortController(),cancel=()=>controller.abort();
@@ -566,12 +566,15 @@ export async function runRetrievedSearch(queries,adapter,signal){
       const result=await withStageDeadline(()=>adapter(query,{signal:controller.signal,limit:8}),15000,controller.signal);
       if(signal?.aborted)throw Error("Search cancelled");
       if(!Array.isArray(result))throw Error("Invalid search response");
-      const accepted=normalizeRetrievedSources(result.slice(0,8));records.push(...accepted);steps.push({query,status:accepted.length?"ok":"empty",count:accepted.length});
+      const accepted=normalizeRetrievedSources(result.slice(0,8));batches.push(accepted);steps.push({query,status:accepted.length?"ok":"empty",count:accepted.length});
     }catch{
       if(signal?.aborted)throw Error("Search cancelled");
       steps.push({query,status:"unavailable",count:0});
     }finally{signal?.removeEventListener("abort",cancel);controller.abort()}
   }
+  // Interleave ranks so a broad query cannot exhaust the entire evidence budget.
+  const records=[];
+  for(let rank=0;rank<8;rank++)for(const batch of batches)if(batch[rank])records.push(batch[rank]);
   const sources=normalizeRetrievedSources(records);
   return {steps,sources,status:steps.every(s=>s.status==="unavailable")?"unavailable":steps.some(s=>s.status==="unavailable")?"partial":sources.length?"complete":"empty"};
 }

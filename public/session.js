@@ -22,6 +22,7 @@
   let welcomeEditor=null,editorOpen=null;
   const mediaResults=new WeakMap(); // Only explicitly saved results, scoped to one in-memory chat.
   const projects=[];
+  const restoredAccountSnapshots=new Set(); // Tab-only, confirmed account context and revision.
   const drafts=new Map();
   // A rejected paste belongs to its draft, never to another conversation.
   const rejectedComposerDrafts=new Set();
@@ -5199,6 +5200,20 @@
     }
     return data;
   }
+  // Restore independent copies; do not overwrite local IDs, drafts or responses.
+  function restoreAccountSnapshot(data){
+    validateAccountSnapshot(data);
+    const ids=new Map(),addedProjects=data.projects.map(p=>{
+      const id=nextId();ids.set(p.id,id);return {id,name:p.name};
+    });
+    const addedChats=data.chats.map(c=>({id:nextId(),title:c.title,pinned:c.pinned,
+      projectId:c.projectId===null?null:ids.get(c.projectId),temporary:false,
+      messages:c.messages.map(m=>({id:nextId(),role:m.role,content:m.content}))}));
+    projects.push(...addedProjects);
+    for(const chat of [...addedChats].reverse())touchChat(chat);
+    threads.unshift(...addedChats);
+    renderSessionHistory();renderSessionProjects();
+  }
   function openAccountTool(kind="account"){
     if(mediaCleanup){const clean=mediaCleanup;mediaCleanup=null;clean()}
     featureModal(kind==="memory"?"Память ИИ":kind==="history"?"Постоянное хранение переписок":"Вход через Google",
@@ -5211,7 +5226,7 @@
     let alive=true,controller=null,context=null,record=null,authenticated=false,confirmation=null;
     const report=text=>{if(alive)status.textContent=uiText(text)};
     const clear=()=>{context=null;record=null;authenticated=false;confirmation=null;content.replaceChildren()};
-    function busy(value){for(const el of panel.querySelectorAll("button,textarea,input"))el.disabled=value}
+    function busy(value){for(const el of panel.querySelectorAll("button,textarea,input"))el.disabled=value||el.dataset.accountUnavailable==="true"}
     async function request(path,method,signal,body,sessionContext){
       const headers={accept:"application/json"};
       if(body!==undefined)headers["content-type"]="application/json";
@@ -5306,6 +5321,25 @@
           if(!data.chats.length&&!data.projects.length){report("Нет переписок для сохранения.");return}
           confirm("Заменить облачную историю текущими текстовыми переписками?",signal=>changeHistory("PUT",data,signal));
         });
+        const restore=control("historyRestore","Восстановить переписки",()=>{
+          const revision=record?.revision,sessionContext=context;
+          if(!authenticated||!sessionContext||!Number.isSafeInteger(revision)||restoredAccountSnapshots.has(sessionContext+":"+revision))return;
+          confirm("Добавить копии облачных переписок, не изменяя текущие?",async signal=>{
+            if(abort||dictationJob){report("Дождитесь завершения текущего запроса.");return}
+            const response=await request("/api/account/history","GET",signal,undefined,sessionContext);
+            if(!alive||signal.aborted)return;
+            if(!authenticated||context!==sessionContext)throw Error("AUTH_REQUIRED");
+            const latest=checkedRecord(response.data);
+            if(latest.revision!==revision)throw Error("REVISION_CONFLICT");
+            const key=sessionContext+":"+revision;
+            if(restoredAccountSnapshots.has(key))return;
+            if(abort||dictationJob){report("Дождитесь завершения текущего запроса.");return}
+            restoreAccountSnapshot(latest.data);restoredAccountSnapshots.add(key);
+            record=latest;renderData();report("Переписки восстановлены.");
+          });
+        });
+        restore.disabled=(!record.data.chats.length&&!record.data.projects.length)||restoredAccountSnapshots.has(context+":"+record.revision);
+        restore.dataset.accountUnavailable=String(restore.disabled);
         control("historyDelete","Удалить облачную историю",()=>confirm("Удалить сохранённую историю аккаунта? Текущая вкладка не изменится.",signal=>changeHistory("DELETE",undefined,signal)));
       }
       window.KazI18n?.translateRoot?.(content);

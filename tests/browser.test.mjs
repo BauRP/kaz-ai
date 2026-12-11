@@ -4659,6 +4659,34 @@ test("account memory requires authenticated context and explicit confirmation be
   });
 });
 
+test("cloud history restores confirmed copies without a cloud write",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),context="a".repeat(43);
+    const data={version:1,projects:[{id:"cloud-p",name:"Cloud folder"}],chats:[{id:"cloud-c",title:"Cloud chat",pinned:true,projectId:"cloud-p",temporary:false,messages:[{id:"cloud-m1",role:"user",content:"Cloud question"},{id:"cloud-m2",role:"assistant",content:"Cloud answer"}]}]};
+    let reads=0,writes=0;
+    await page.route("https://kaz-ai.test/**",async route=>{
+      const req=route.request(),path=new URL(req.url()).pathname;
+      if(path==="/api/account/session")return route.fulfill({headers:{"x-kaz-account-context":context},json:{authenticated:true}});
+      if(path==="/api/account/history"){
+        assert.equal(req.headers()["x-kaz-account-context"],context);
+        if(req.method()!=="GET")writes++;else reads++;
+        return route.fulfill({json:{revision:1,data}});
+      }
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-52"]').click();
+    await page.locator("#accountRefresh").click();await page.locator("#historyRestore").waitFor();
+    await page.locator("#historyRestore").click();
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
+    await page.locator("#accountConfirm").click();
+    await page.waitForFunction(()=>window.KazSession.snapshot().threads.length===1);
+    assert.equal(reads,2);assert.equal(writes,0);
+    assert.equal(await page.locator("#historyRestore").isDisabled(),true);
+    const restored=await page.evaluate(()=>window.KazSession.snapshot().threads[0]);
+    assert.equal(restored.title,"Cloud chat");assert.notEqual(restored.id,"cloud-c");
+  });
+});
 test("research plan requires confirmation, never sends to an unavailable service and renders only validated source links",async()=>{
   await withDesignPreview(async page=>{
     const html=readFileSync(resolve("public/preview.html"),"utf8"),posts=[];let enabled=false,invalid=false;

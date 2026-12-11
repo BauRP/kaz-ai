@@ -105,5 +105,6 @@ test('voice speed has a separate scope and only direction 54 is active while the
   assert.equal(speed.criteria.reduce((sum,c)=>sum+c.weight,0),100);
   assert.equal(speed.now,speed.criteria.filter(c=>c.done).reduce((sum,c)=>sum+c.weight,0));
   if(d.active_direction_id===54){assert.equal(speed.work_state,'active');assert.deepEqual(d.paused_ids,d.items.filter(i=>i.id!==54).map(i=>i.id));assert.ok(d.items.filter(i=>i.id!==54).every(i=>i.work_state==='paused'));}
+  if(d.active_direction_id==="all"){assert.deepEqual(d.active_direction_ids,d.items.map(i=>i.id));assert.deepEqual(d.paused_ids,[]);assert.ok(d.items.every(i=>i.work_state==="active"));}
   if(d.active_direction_id===null){assert.deepEqual(d.paused_ids,d.items.map(i=>i.id));assert.ok(d.items.every(i=>i.work_state==='paused'));}
 });

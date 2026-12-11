@@ -1702,7 +1702,7 @@
       requestsAttempted++;activeAttempts.add(controller);
       window.KazInternalSettings?.refreshUsage?.();
       const response=await waitForChatIO(()=>fetch("/api/chat",{
-        method:"POST",headers:{"content-type":"application/json","accept":"text/event-stream",...(memoryContext?{"x-kaz-memory-context":memoryContext,"x-kaz-chat-temporary":"false"}:{})},
+        method:"POST",headers:{"content-type":"application/json","accept":"text/event-stream",...(memoryContext?{"x-kaz-memory-context":memoryContext,"x-kaz-chat-temporary":"false","x-kaz-memory-revision":String(approvedMemory.revision),"x-kaz-memory-ids":approvedMemory.ids.join(",")}:{})},
         credentials:"same-origin",signal:controller.signal,
         body:JSON.stringify(chatPayload(history,effort,instructions,selectedTextModel))
       }),controller.signal,CHAT_HEADER_WAIT_MS,late=>{
@@ -5307,7 +5307,7 @@
     async function loadData(signal){
       const response=await request("/api/account/"+kind,"GET",signal,undefined,context);
       if(!alive||signal.aborted)return;
-      record=checkedRecord(response.data);if(kind==="memory"&&(!record.enabled||!memoryChatEnabled))nextChatMemory=null;renderData();report("Данные получены.");
+      record=checkedRecord(response.data);if(kind==="memory"&&(!record.enabled||!memoryChatEnabled||nextChatMemory&&nextChatMemory.revision!==record.revision))nextChatMemory=null;renderData();report("Данные получены.");
     }
     async function changeMemory(action,signal){
       const revision=record?.revision;
@@ -5335,12 +5335,36 @@
           if(memoryChatEnabled&&selected()&&!selected().temporary&&!$("#sessionTemporary")?.checked){
             const chat=selected();
             if(nextChatMemory?.chat===chat)control("memoryChatOnce","Не использовать память в следующем ответе",()=>{nextChatMemory=null;renderData();report("Изменения сохранены.")});
-            else control("memoryChatOnce","Использовать память в следующем ответе",()=>confirm("Передать сохранённые записи памяти ИИ для одного ответа?",async signal=>{
-              const checked=await request("/api/account/session","GET",signal);
-              if(!alive||signal.aborted)return;
-              if(checked.context!==context||checked.data?.authenticated!==true||checked.data?.memoryChatEnabled!==true||selected()!==chat||chat.temporary||$("#sessionTemporary")?.checked)throw Error("AUTH_REQUIRED");
-              nextChatMemory={chat,context};renderData();report("Изменения сохранены.");
-            }));
+            else if(record.items.length)control("memoryChatOnce","Использовать память в следующем ответе",()=>{
+              const snapshot=record,choices=[];
+              const chosen=()=>choices.filter(({box})=>box.checked).map(({item})=>item);
+              const withinLimit=items=>items.length>0&&items.length<=8&&requestEncoder.encode(JSON.stringify(items.map(item=>item.text))).byteLength<=4000;
+              confirm("Передать сохранённые записи памяти ИИ для одного ответа?",async signal=>{
+                const items=chosen();
+                if(record!==snapshot||!withinLimit(items))throw Error("AUTH_REQUIRED");
+                const checked=await request("/api/account/session","GET",signal);
+                if(!alive||signal.aborted)return;
+                if(checked.context!==context||checked.data?.authenticated!==true||checked.data?.memoryChatEnabled!==true||selected()!==chat||chat.temporary||$("#sessionTemporary")?.checked)throw Error("AUTH_REQUIRED");
+                nextChatMemory={chat,context,revision:snapshot.revision,ids:items.map(item=>item.id)};
+                renderData();report("Изменения сохранены.");
+              });
+              const target=confirmation,confirmButton=target.querySelector("#accountConfirm");
+              const count=make("p","media-status");count.setAttribute("role","status");
+              const refresh=()=>{
+                const items=chosen(),bytes=requestEncoder.encode(JSON.stringify(items.map(item=>item.text))).byteLength;
+                count.textContent=items.length+" / 8 · "+bytes+" / 4000 B";
+                confirmButton.disabled=!withinLimit(items);
+                confirmButton.dataset.accountUnavailable=String(confirmButton.disabled);
+              };
+              for(const item of snapshot.items){
+                const label=make("label","media-status"),box=make("input","");
+                box.type="checkbox";box.dataset.memoryConsentId=item.id;
+                const value=make("span","memory-consent-text",item.text);value.dir="auto";
+                label.append(box,value);target.insertBefore(label,confirmButton);
+                choices.push({box,item});box.addEventListener("change",refresh);
+              }
+              target.insertBefore(count,confirmButton);refresh();
+            });
           }
           const input=make("textarea","media-field");input.id="memoryInput";input.maxLength=2000;input.rows=3;input.dir="auto";input.placeholder="Новая запись памяти";input.setAttribute("aria-label",input.placeholder);
           content.append(input);

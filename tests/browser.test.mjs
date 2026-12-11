@@ -4685,7 +4685,7 @@ test("chat memory needs explicit one-answer consent and never transfers automati
     await page.route("https://kaz-ai.test/**",async route=>{
       const req=route.request(),path=new URL(req.url()).pathname;
       if(path==="/api/account/session")return route.fulfill({headers:{"x-kaz-account-context":context},json:{authenticated:true,memoryChatEnabled:true}});
-      if(path==="/api/account/memory")return route.fulfill({json:{revision:1,enabled:true,items:[{id:"m1",text:"Preference"}]}});
+      if(path==="/api/account/memory")return route.fulfill({json:{revision:1,enabled:true,items:[{id:"m1",text:"Preference"},{id:"m2",text:"Private unselected"}]}});
       if(path==="/api/chat"){chats.push(req.headers());return route.fulfill({json:{text:"Answer",model:"gpt-oss-120b",effort:req.postDataJSON().effort,incomplete:false}})}
       return route.fulfill({contentType:"text/html",body:html});
     });
@@ -4695,6 +4695,9 @@ test("chat memory needs explicit one-answer consent and never transfers automati
     await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-39"]').click();
     await page.locator("#accountRefresh").click();await page.locator("#memoryChatOnce").waitFor();
     await page.locator("#memoryChatOnce").click();assert.equal(chats.length,1);
+    assert.equal(await page.locator("#accountConfirm").isDisabled(),true);
+    await page.locator('[data-memory-consent-id="m1"]').check();
+    assert.equal(await page.locator("#accountConfirm").isEnabled(),true);
     await page.locator("#accountConfirm").click();
     await page.waitForFunction(()=>document.querySelector("#memoryChatOnce").textContent.includes("Не использовать"));
     await page.locator("#modalOverlay .modal-ok").click();
@@ -4703,7 +4706,8 @@ test("chat memory needs explicit one-answer consent and never transfers automati
     await send("Third question");
     assert.equal(chats.length,3);assert.equal(chats[0]["x-kaz-memory-context"],undefined);
     assert.equal(chats[1]["x-kaz-memory-context"],context);assert.equal(chats[1]["x-kaz-chat-temporary"],"false");
-    assert.equal(chats[2]["x-kaz-memory-context"],undefined);
+    assert.equal(chats[1]["x-kaz-memory-revision"],"1");assert.equal(chats[1]["x-kaz-memory-ids"],"m1");
+    assert.equal(chats[2]["x-kaz-memory-context"],undefined);assert.equal(chats[2]["x-kaz-memory-ids"],undefined);
   });
 });
 

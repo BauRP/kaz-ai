@@ -2265,8 +2265,24 @@ export function selectChatMemory(record,maxBytes=4000){
   }
   return selected;
 }
+// Consent is for an exact revision and exact entries, not a changing list.
+export function selectApprovedChatMemory(record,revision,ids){
+  const memory=normalizeAccountMemory(record);
+  if(!memory.enabled||memory.revision!==revision||!Array.isArray(ids)||!ids.length||ids.length>8||
+    new Set(ids).size!==ids.length||ids.some(id=>typeof id!=="string"||!/^[A-Za-z0-9_-]{1,80}$/.test(id)))return null;
+  const byId=new Map(memory.items.map(item=>[item.id,item.text]));
+  if(ids.some(id=>!byId.has(id)))return null;
+  const selected=ids.map(id=>byId.get(id));
+  if(new TextEncoder().encode(JSON.stringify(selected)).byteLength>4000)return null;
+  return selected;
+}
 async function readConfirmedChatMemory(request,env,integrations){
   const context=request.headers.get("x-kaz-memory-context");
+  const revisionHeader=request.headers.get("x-kaz-memory-revision"),idHeader=request.headers.get("x-kaz-memory-ids");
+  if(!revisionHeader||! /^(?:0|[1-9]\d{0,15})$/.test(revisionHeader)||!Number.isSafeInteger(Number(revisionHeader))||
+    !idHeader||idHeader.length>647)return null;
+  const revision=Number(revisionHeader),ids=idHeader.split(",");
+  if(!ids.length||ids.length>8||new Set(ids).size!==ids.length||ids.some(id=>!/^[A-Za-z0-9_-]{1,80}$/.test(id)))return null;
   const origin=new URL(request.url).origin;
   if(!context||!accountTokenPattern.test(context)||request.headers.get("x-kaz-chat-temporary")!=="false"||
     request.headers.get("origin")!==origin||["cross-site","same-site"].includes(request.headers.get("sec-fetch-site"))||
@@ -2278,7 +2294,7 @@ async function readConfirmedChatMemory(request,env,integrations){
   if(!result.ok||!/^application\/json(?:\s*;|$)/i.test(result.headers.get("content-type")||""))return null;
   const record=await withStageDeadline(()=>result.json(),10000,request.signal);
   if(record?.enabled!==true)return null;
-  return selectChatMemory(record);
+  return selectApprovedChatMemory(record,revision,ids);
 }
 
 export default {

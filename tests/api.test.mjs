@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import worker,{mergeAccountHistory,selectChatMemory,KazAccountStorage,createDurableAccountBackend,dispatchPreparedIntegration,createPreparedAccountStores,handlePreparedResearch,handlePreparedImageEdit,handlePreparedAccountData,handlePreparedAccountAuth,synthesizeRetrievedResearch,selectTaskModel,createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence,createAccountSession,readAccountSession,revokeAccountSession,readAccountHistory,writeAccountHistory,deleteAccountHistory,changeAccountMemory,readAccountMemory,accountMemoryForChat} from '../src/index.js';
+import worker,{mergeAccountHistory,selectApprovedChatMemory,selectChatMemory,KazAccountStorage,createDurableAccountBackend,dispatchPreparedIntegration,createPreparedAccountStores,handlePreparedResearch,handlePreparedImageEdit,handlePreparedAccountData,handlePreparedAccountAuth,synthesizeRetrievedResearch,selectTaskModel,createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence,createAccountSession,readAccountSession,revokeAccountSession,readAccountHistory,writeAccountHistory,deleteAccountHistory,changeAccountMemory,readAccountMemory,accountMemoryForChat} from '../src/index.js';
 import {readFileSync} from 'node:fs';
 
 test('integration router advertises only configured capabilities and keeps live unavailable routes private',async()=>{
@@ -161,17 +161,22 @@ test('configured account storage routes use only approved credentials, isolate s
   assert.deepEqual(await (await call("/api/account/history","GET",{...headers(second.token),"x-kaz-account-context":other.headers.get("x-kaz-account-context")})).json(),{revision:0,data:{version:1,projects:[],chats:[]}});
   assert.equal((await call("/api/account/memory","POST",privateHeaders,{revision:0,confirmed:true,action:{type:"enable"}})).status,200);
   const memory=await call("/api/account/memory","POST",privateHeaders,{revision:1,confirmed:true,action:{type:"add",text:"Preference",temporary:false}});
-  assert.equal(memory.status,200);assert.equal((await memory.json()).items[0].text,"Preference");
+  assert.equal(memory.status,200);const savedMemory=await memory.json();assert.equal(savedMemory.items[0].text,"Preference");
+  const another=await call("/api/account/memory","POST",privateHeaders,{revision:savedMemory.revision,confirmed:true,action:{type:"add",text:"Private unselected",temporary:false}});
+  assert.equal(another.status,200);const memoryRevision=(await another.json()).revision;
   const prompts=[];env.AI={run:async(model,opts)=>{prompts.push(opts.input);return {status:"completed",output_text:"Hello back"}}};
   const chatBody={messages:[{role:"user",content:"Hello"}],effort:"medium"};
-  const chatHeaders={...headers(first.token),"x-kaz-memory-context":ctx,"x-kaz-chat-temporary":"false"};
+  const chatHeaders={...headers(first.token),"x-kaz-memory-context":ctx,"x-kaz-chat-temporary":"false","x-kaz-memory-revision":String(memoryRevision),"x-kaz-memory-ids":savedMemory.items[0].id};
   assert.equal((await call("/api/chat","POST",chatHeaders,chatBody)).status,409);assert.equal(prompts.length,0);
   env.KAZ_ACCOUNT_MEMORY_CHAT_APPROVED="true";
   assert.equal((await (await call("/api/account/session","GET",headers(first.token))).json()).memoryChatEnabled,true);
   assert.equal((await call("/api/chat","POST",headers(first.token),chatBody)).status,200);
   assert.doesNotMatch(prompts.at(-1)[0].content,/ПОДТВЕРЖДЁННЫЕ ЗАПИСИ ПАМЯТИ/);
   assert.equal((await call("/api/chat","POST",chatHeaders,chatBody)).status,200);
-  assert.match(prompts.at(-1)[0].content,/ПОДТВЕРЖДЁННЫЕ ЗАПИСИ ПАМЯТИ/);assert.ok(prompts.at(-1)[0].content.includes('["Preference"]'));
+  assert.match(prompts.at(-1)[0].content,/ПОДТВЕРЖДЁННЫЕ ЗАПИСИ ПАМЯТИ/);assert.ok(prompts.at(-1)[0].content.includes('["Preference"]'));assert.doesNotMatch(prompts.at(-1)[0].content,/Private unselected/);
+  assert.equal((await call("/api/chat","POST",{...chatHeaders,"x-kaz-memory-revision":String(savedMemory.revision)},chatBody)).status,409);
+  assert.equal((await call("/api/chat","POST",{...chatHeaders,"x-kaz-memory-ids":"unknown"},chatBody)).status,409);
+  assert.equal((await call("/api/chat","POST",{...chatHeaders,"x-kaz-memory-ids":""},chatBody)).status,409);
   assert.equal((await call("/api/chat","POST",{...chatHeaders,"x-kaz-chat-temporary":"true"},chatBody)).status,409);
   assert.equal((await call("/api/chat","POST",{...chatHeaders,cookie:cookie(second.token)},chatBody)).status,409);
   assert.equal(prompts.length,2);
@@ -189,6 +194,13 @@ test('chat memory is explicitly enabled and bounded by serialized UTF-8 bytes an
   const chosen=selectChatMemory({revision:1,enabled:true,items:entries},50);
   assert.deepEqual(chosen,["Қазақша","recent"]);assert.ok(Buffer.byteLength(JSON.stringify(chosen))<=50);
   assert.deepEqual(selectChatMemory({revision:1,enabled:false,items:[]}),[]);
+});
+test('approved chat memory is exact, revision-bound and never substitutes entries',()=>{
+  const record={revision:7,enabled:true,items:[{id:"a",text:"A"},{id:"b",text:"B"},{id:"big",text:"😀".repeat(1000)}]};
+  assert.deepEqual(selectApprovedChatMemory(record,7,["b","a"]),["B","A"]);
+  for(const ids of [[],["missing"],["a","a"],["big"],["a","b","big"]])assert.equal(selectApprovedChatMemory(record,7,ids),null);
+  assert.equal(selectApprovedChatMemory(record,6,["a"]),null);
+  assert.equal(selectApprovedChatMemory({revision:7,enabled:false,items:[]},7,["a"]),null);
 });
 test('Google authorization preparation uses independent secure state, nonce and S256 PKCE without exposing verifier',async()=>{
   const a=await createGoogleAuthorizationAttempt(),b=await createGoogleAuthorizationAttempt();

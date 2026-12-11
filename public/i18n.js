@@ -5901,7 +5901,7 @@
   let language="ru";
   function shouldSkip(node){
     const parent=node.parentElement;
-    return !parent||Boolean(parent.closest("input,textarea,option,script,style,[data-session='open-chat'],.session-project-title,.session-project-chat,.session-chat-name,.session-chat-label,.session-search-snippet,.session-recent,.session-calc-output,.session-chat-ops [data-id] .session-user-label,.chat-media-content,.voice-turn-content"));
+    return !parent||Boolean(parent.closest("input,textarea,option,script,style,[data-session='open-chat'],.session-project-title,.session-project-chat,.session-chat-name,.session-chat-label,.session-search-snippet,.session-recent,.session-calc-output,.session-chat-ops [data-id] .session-user-label,.chat-media-content,.voice-turn-content,.memory-consent-text"));
   }
   function translateNode(node){
     if(shouldSkip(node))return;

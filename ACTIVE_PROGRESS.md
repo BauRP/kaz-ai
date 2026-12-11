@@ -1,14 +1,14 @@
 # Kaz AI: готовность 49 согласованных направлений
 
-**37 направлений завершено на 100%, 12 незавершённых.** Все 12 активны. CI №1186 полностью успешен (288/288 unit/API, 417/417 browser, сборка и HTTP). Добавлен необязательный backend аккаунта, памяти и истории; целевой транзакционный стенд прошёл, новый CI ожидается. Реальные Google credentials и база не подключены. Основной Cloudflare Worker опубликован ранее; новый пакет не опубликован. Ручное тестирование на чужих устройствах не является программным блокером.
+**37 направлений завершено на 100%, 12 незавершённых.** Все 12 активны. CI №1187 полностью успешен (290/290 unit/API, 417/417 browser, сборка и HTTP). Добавлены одноразовое согласие использования памяти в ответе и локальная рекомендация модели; 6/6 целевых проверок классификации успешны, новый CI ожидается. Реальные Google credentials, облачная база, разрешение передачи памяти в модель и новые внешние провайдеры не активированы. Новый пакет не опубликован. Ручное тестирование на чужих устройствах не является программным блокером.
 
 ## Общая готовность 49 направлений
 
-**87,31% → 87,86%**, прирост 🟩 +0,55 п.п. Инженерная оценка согласованного объёма.
+**87,86% → 88,55%**, прирост 🟩 +0,69 п.п. Инженерная оценка согласованного объёма.
 
 ## Активная очередь: 12 незавершённых направлений
 
-**48,17% → 50,42%**, изменение 🟩 +2,25 п.п. Среднее незавершённых.
+**50,42% → 53,25%**, изменение 🟩 +2,83 п.п. Среднее незавершённых.
 
 ## Все 49 направлений: 12 незавершённых и 37 завершено
 
@@ -30,7 +30,7 @@
 | 18 | Источники информации | 48,00% | 48,00% | 0,00 п.п. |
 | 19 | Глубокое исследование | 58,00% | 58,00% | 0,00 п.п. |
 | 20 | Ручной выбор модели ИИ | 40,00% | 40,00% | 0,00 п.п. |
-| 21 | Автоматический выбор модели ИИ | 30,00% | 30,00% | 0,00 п.п. |
+| 21 | Автоматический выбор модели ИИ | 30,00% | 50,00% | 🟩 +20,00 п.п. |
 | 22 | ![Переводчик с ИИ](progress/completed-22-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 23 | ![Программирование с ИИ](progress/completed-23-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 24 | ![Подготовка документов](progress/completed-24-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
@@ -47,7 +47,7 @@
 | 36 | ![Анализ видео](progress/completed-36-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 37 | ![Создание файлов PDF, Word, Excel и других](progress/completed-37-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 38 | ![Редактор рядом с чатом](progress/completed-38-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
-| 39 | Память ИИ | 55,00% | 64,00% | 🟩 +9,00 п.п. |
+| 39 | Память ИИ | 64,00% | 78,00% | 🟩 +14,00 п.п. |
 | 40 | ![Личные инструкции](progress/completed-40-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 41 | ![Временный чат](progress/completed-41-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 42 | ![Светлая и тёмная тема](progress/completed-42-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
@@ -59,8 +59,8 @@
 | 48 | ![Расширение экрана](progress/completed-48-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 49 | ![Интеграция GPT-OSS 120B](progress/completed-49-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
 | 50 | ![Полная проверка репозитория, ошибки и стабилизация](progress/completed-50-name.svg) | ![100%](progress/completed-calculator-100.svg) | ![100%](progress/completed-calculator-100.svg) | 0,00 п.п. ![Готово](progress/completed-calculator-done.svg) |
-| 51 | Авторизация через Google | 92,00% | 96,00% | 🟩 +4,00 п.п. |
-| 52 | Постоянное хранение переписок | 62,00% | 76,00% | 🟩 +14,00 п.п. |
+| 51 | Авторизация через Google | 96,00% | 96,00% | 0,00 п.п. |
+| 52 | Постоянное хранение переписок | 76,00% | 76,00% | 0,00 п.п. |
 | 53 | Четвёртый углублённый уровень рассуждения | 0,00% | 0,00% | 0,00 п.п. |
 | 54 | Голосовой ввод и оптимизация | 81,00% | 81,00% | 0,00 п.п. |
 
@@ -69,12 +69,12 @@
 | Группа | В работе (до → после) | Было | Сейчас | Изменение |
 |---|---:|---:|---:|---:|
 | Чаты | 0 → 0 | 0,00% | 0,00% | 0,00 п.п. |
-| Интеллект | 7 → 7 | 31,57% | 31,57% | 0,00 п.п. |
+| Интеллект | 7 → 7 | 31,57% | 34,43% | 🟩 +2,86 п.п. |
 | Настройки | 0 → 0 | 0,00% | 0,00% | 0,00 п.п. |
 | Экран | 0 → 0 | 0,00% | 0,00% | 0,00 п.п. |
 | Стабилизация | 0 → 0 | 0,00% | 0,00% | 0,00 п.п. |
 | Мультимедиа | 2 → 2 | 74,00% | 74,00% | 0,00 п.п. |
-| Аккаунты и данные | 3 → 3 | 69,67% | 78,67% | 🟩 +9,00 п.п. |
+| Аккаунты и данные | 3 → 3 | 78,67% | 83,33% | 🟩 +4,67 п.п. |
 
 ## Завершено (отдельно от рабочих направлений)
 

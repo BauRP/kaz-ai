@@ -17,6 +17,7 @@
   const threads=[];
   // Explicit text model selection is a tab-only preference, never a provider override.
   let selectedTextModel;
+  let nextChatMemory=null; // one response only; never serialized or exported
   let dictationJob=null,dictationStatus="",lastDictationTiming=null;
   const editorDrafts=new WeakMap();
   let welcomeEditor=null,editorOpen=null;
@@ -173,6 +174,7 @@
     const next=c?.id||null;
     const input=$("#messageInput");
     if(current!==next){
+      nextChatMemory=null;
       cancelComposerDictation();
       if(mediaCleanup)closeModal();
       closeSideEditor();
@@ -1692,13 +1694,15 @@
       return;
     }
     const kind=resultFormat(history);
+    const approvedMemory=nextChatMemory;nextChatMemory=null;
+    const memoryContext=approvedMemory?.chat===chat&&!chat.temporary&&!$("#sessionTemporary")?.checked&&kind==="normal"?approvedMemory.context:null;
     const formatting=resultOptions(kind,chat);
     let streamingBubble=null,streamedPartial="",keepIncomplete=false;
     try{
       requestsAttempted++;activeAttempts.add(controller);
       window.KazInternalSettings?.refreshUsage?.();
       const response=await waitForChatIO(()=>fetch("/api/chat",{
-        method:"POST",headers:{"content-type":"application/json","accept":"text/event-stream"},
+        method:"POST",headers:{"content-type":"application/json","accept":"text/event-stream",...(memoryContext?{"x-kaz-memory-context":memoryContext,"x-kaz-chat-temporary":"false"}:{})},
         credentials:"same-origin",signal:controller.signal,
         body:JSON.stringify(chatPayload(history,effort,instructions,selectedTextModel))
       }),controller.signal,CHAT_HEADER_WAIT_MS,late=>{
@@ -1996,7 +2000,7 @@
     touchChat(chat);displayThread(chat);
     $("#messageInput").value="";drafts.delete(chat.id);rejectedComposerDrafts.delete(chat.id);rejectedComposerDrafts.delete(null);welcomeDraft="";resizeInput();
     renderChat();renderHistory();showScreen("chat");scrollChatToBottom();
-    if(familyGreeting)showStatus("");
+    if(familyGreeting){nextChatMemory=null;showStatus("");}
     else runAI(chat,null,preparedHistory);
   }
   // Use the actual UTF-16 input limit (the same one enforced by the browser).
@@ -5259,9 +5263,9 @@
     const status=make("p","media-status");status.id="accountStatus";status.setAttribute("role","status");
     const content=make("div","media-tool");content.id="accountContent";
     const control=(id,label,action,parent=content)=>{const b=make("button","session-button",label);b.id=id;b.type="button";b.addEventListener("click",action);parent.append(b);return b};
-    let alive=true,controller=null,context=null,record=null,authenticated=false,confirmation=null;
+    let alive=true,controller=null,context=null,record=null,authenticated=false,confirmation=null,memoryChatEnabled=false;
     const report=text=>{if(alive)status.textContent=uiText(text)};
-    const clear=()=>{context=null;record=null;authenticated=false;confirmation=null;content.replaceChildren()};
+    const clear=()=>{context=null;record=null;authenticated=false;confirmation=null;memoryChatEnabled=false;content.replaceChildren()};
     function busy(value){for(const el of panel.querySelectorAll("button,textarea,input"))el.disabled=value||el.dataset.accountUnavailable==="true"}
     async function request(path,method,signal,body,sessionContext){
       const headers={accept:"application/json"};
@@ -5280,7 +5284,7 @@
       const timer=setTimeout(()=>attempt.abort(),30000);
       try{await task(attempt.signal)}
       catch(e){if(alive){
-        if(e.message==="AUTH_REQUIRED"||e.message==="REVISION_CONFLICT"){clear();report(e.message==="AUTH_REQUIRED"?"Сессия изменилась. Проверьте вход заново.":"Данные изменились. Обновите их перед повтором.")}
+        if(e.message==="AUTH_REQUIRED"||e.message==="REVISION_CONFLICT"){nextChatMemory=null;clear();report(e.message==="AUTH_REQUIRED"?"Сессия изменилась. Проверьте вход заново.":"Данные изменились. Обновите их перед повтором.")}
         else report(attempt.signal.aborted?"Запрос отменён.":"Аккаунт пока недоступен.");
       }}finally{clearTimeout(timer);if(controller===attempt){controller=null;if(alive)busy(false)}}
     }
@@ -5303,14 +5307,14 @@
     async function loadData(signal){
       const response=await request("/api/account/"+kind,"GET",signal,undefined,context);
       if(!alive||signal.aborted)return;
-      record=checkedRecord(response.data);renderData();report("Данные получены.");
+      record=checkedRecord(response.data);if(kind==="memory"&&(!record.enabled||!memoryChatEnabled))nextChatMemory=null;renderData();report("Данные получены.");
     }
     async function changeMemory(action,signal){
       const revision=record?.revision;
       if(!authenticated||!context||!Number.isSafeInteger(revision))throw Error("AUTH_REQUIRED");
       const response=await request("/api/account/memory","POST",signal,{revision,confirmed:true,action},context);
       if(!alive||signal.aborted)return;
-      record=checkedRecord(response.data);renderData();report("Изменения сохранены.");
+      record=checkedRecord(response.data);nextChatMemory=null;renderData();report("Изменения сохранены.");
     }
     async function changeHistory(method,data,signal){
       if(!authenticated||!context||!Number.isSafeInteger(record?.revision))throw Error("AUTH_REQUIRED");
@@ -5328,6 +5332,16 @@
         content.append(make("p","media-status",record.enabled?"Память включена.":"Память выключена."));
         control("memoryToggle",record.enabled?"Выключить память и очистить":"Включить память",()=>confirm(record.enabled?"Удалить все сохранённые записи памяти?":"Разрешить сохранение явно добавленных записей?",signal=>changeMemory({type:record.enabled?"disable":"enable"},signal)));
         if(record.enabled){
+          if(memoryChatEnabled&&selected()&&!selected().temporary&&!$("#sessionTemporary")?.checked){
+            const chat=selected();
+            if(nextChatMemory?.chat===chat)control("memoryChatOnce","Не использовать память в следующем ответе",()=>{nextChatMemory=null;renderData();report("Изменения сохранены.")});
+            else control("memoryChatOnce","Использовать память в следующем ответе",()=>confirm("Передать сохранённые записи памяти ИИ для одного ответа?",async signal=>{
+              const checked=await request("/api/account/session","GET",signal);
+              if(!alive||signal.aborted)return;
+              if(checked.context!==context||checked.data?.authenticated!==true||checked.data?.memoryChatEnabled!==true||selected()!==chat||chat.temporary||$("#sessionTemporary")?.checked)throw Error("AUTH_REQUIRED");
+              nextChatMemory={chat,context};renderData();report("Изменения сохранены.");
+            }));
+          }
           const input=make("textarea","media-field");input.id="memoryInput";input.maxLength=2000;input.rows=3;input.dir="auto";input.placeholder="Новая запись памяти";input.setAttribute("aria-label",input.placeholder);
           content.append(input);
           const canWrite=()=>!selected()?.temporary&&!$("#sessionTemporary")?.checked;
@@ -5385,7 +5399,8 @@
       const result=await request("/api/account/session","GET",signal);
       if(!alive||signal.aborted)return;
       if(result.data?.authenticated===true&&/^[A-Za-z0-9_-]{43}$/.test(result.context||"")){
-        context=result.context;authenticated=true;
+        context=result.context;authenticated=true;memoryChatEnabled=result.data.memoryChatEnabled===true;
+        if(nextChatMemory&&nextChatMemory.context!==context)nextChatMemory=null;
         if(kind!=="account"){await loadData(signal);return}
         report("Вход подтверждён.");
         control("accountMemory","Память ИИ",()=>openAccountTool("memory"));
@@ -5396,10 +5411,10 @@
           const result=await request("/api/account/logout","POST",s,undefined,context);
           if(!alive||s.aborted)return;
           if(result.data?.authenticated!==false)throw Error("ACCOUNT_UNAVAILABLE");
-          clear();report("Вы вышли из аккаунта.");
+          nextChatMemory=null;clear();report("Вы вышли из аккаунта.");
         }));
       }else if(result.data?.authenticated===false){
-        report("Войдите через Google.");
+        nextChatMemory=null;report("Войдите через Google.");
         control("accountLogin","Продолжить с Google",()=>confirm("При переходе к Google несохранённые данные вкладки могут быть потеряны.",async s=>{
           const result=await request("/api/account/google/start","POST",s);
           const target=new URL(result.data?.url);
@@ -5519,6 +5534,17 @@
     window.KazI18n?.translateRoot?.(panel);
   }
 
+  // Local conservative recommendation only. Multiple matching actions require
+  // explicit selection; a recommendation never starts inference or uploads.
+  function recommendTask(text){
+    const q=String(text).normalize("NFKC").toLocaleLowerCase().trim();
+    if(!q||q.length>2000)return null;
+    const matches=[];
+    if(/(?:^|[^\p{L}\p{N}])(?:нарисуй|сгенерируй\s+(?:изображение|картинку|иллюстрацию)|создай\s+(?:изображение|картинку)|draw\s+(?:an?\s+)?(?:image|picture|illustration)|generate\s+(?:an?\s+)?(?:image|picture|illustration)|сурет\s+сал|сурет\s+жаса)(?=$|[^\p{L}\p{N}])/u.test(q))matches.push("image");
+    if(/(?:^|[^\p{L}\p{N}])(?:проанализируй\s+(?:фото|фотографию|изображение)|опиши\s+(?:фото|фотографию|изображение)|analy[sz]e\s+(?:(?:this|the|an?)\s+)?(?:photo|image|picture)|describe\s+(?:(?:this|the|an?)\s+)?(?:photo|image|picture)|суретті\s+талда|фотосуретті\s+сипатта)(?=$|[^\p{L}\p{N}])/u.test(q))matches.push("photo");
+    if(/(?:^|[^\p{L}\p{N}])(?:расшифруй\s+(?:аудио|запись|речь)|аудио\s+в\s+текст|transcribe\s+(?:(?:this|the|an?)\s+)?(?:audio|recording|speech)|speech\s+to\s+text|аудионы\s+мәтінге\s+айналдыр|дыбысты\s+мәтінге\s+айналдыр)(?=$|[^\p{L}\p{N}])/u.test(q))matches.push("audio");
+    return matches.length===1?matches[0]:matches.length>1?null:"chat";
+  }
   function openModelChooser(automatic){
     if(mediaCleanup){const clean=mediaCleanup;mediaCleanup=null;clean()}
     featureModal(automatic?"Автоматический выбор ИИ":"Выбор модели ИИ",automatic?
@@ -5533,6 +5559,25 @@
       ["image","FLUX.1 schnell","Создать изображение","image"],
       ["audio","Whisper large-v3 turbo","Аудиозапись","audio"]
     ];
+    let taskInput=null,recommendation=null;
+    if(automatic){
+      taskInput=make("textarea","media-field");taskInput.id="autoTaskInput";taskInput.rows=3;taskInput.maxLength=2000;taskInput.dir="auto";
+      taskInput.placeholder=uiText("Введите текст запроса.");taskInput.setAttribute("aria-label",taskInput.placeholder);
+      const draft=composeText();if(draft.length<=2000)taskInput.value=draft;
+      const hint=make("p","media-status");hint.id="autoTaskRecommendation";hint.setAttribute("role","status");
+      const refresh=()=>{
+        recommendation=recommendTask(taskInput.value);
+        const model=models.find(row=>row[0]===recommendation);
+        hint.textContent=model?uiText("Рекомендуемая модель:")+" "+model[1]:uiText("Выберите тип задачи.");
+        for(const button of panel.querySelectorAll("[data-model-task]")){
+          if(button.dataset.modelTask===recommendation)button.setAttribute("aria-describedby",hint.id);
+          else button.removeAttribute("aria-describedby");
+        }
+      };
+      taskInput.addEventListener("input",refresh);panel.append(taskInput,hint);
+      // The choice remains explicit; initial text is never submitted.
+      queueMicrotask(()=>{if(alive)refresh()});
+    }
     for(const [task,name,label,kind] of models){
       const button=make("button","session-button");button.type="button";button.dataset.modelTask=task;
       const first=make("strong","",automatic?label:name);const second=make("span","",automatic?name:label);
@@ -5541,9 +5586,13 @@
         if(!alive||!button.isConnected)return;
         closeModal();
         const model=automatic?"auto":({chat:"gpt-oss-120b",photo:"gemma-4",image:"flux-1-schnell",audio:"whisper-large-v3-turbo"})[task];
-        if(kind){openMediaTool(kind,{model});return}
+        const suggestedText=automatic&&task===recommendation?taskInput?.value:"";
+        if(kind){openMediaTool(kind,{model,...(task==="image"&&suggestedText?{prompt:suggestedText}:{})});return}
         selectedTextModel=model;
-        showScreen(selected()?"chat":"welcome");$("#messageInput").focus();
+        showScreen(selected()?"chat":"welcome");
+        const composer=$("#messageInput");
+        if(suggestedText&&!composer.value){composer.value=suggestedText;composer.dispatchEvent(new Event("input",{bubbles:true}))}
+        composer.focus();
       });
       panel.append(button);
     }

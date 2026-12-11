@@ -4679,6 +4679,34 @@ test("account memory requires authenticated context and explicit confirmation be
   });
 });
 
+test("chat memory needs explicit one-answer consent and never transfers automatically",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),context="a".repeat(43),chats=[];
+    await page.route("https://kaz-ai.test/**",async route=>{
+      const req=route.request(),path=new URL(req.url()).pathname;
+      if(path==="/api/account/session")return route.fulfill({headers:{"x-kaz-account-context":context},json:{authenticated:true,memoryChatEnabled:true}});
+      if(path==="/api/account/memory")return route.fulfill({json:{revision:1,enabled:true,items:[{id:"m1",text:"Preference"}]}});
+      if(path==="/api/chat"){chats.push(req.headers());return route.fulfill({json:{text:"Answer",model:"gpt-oss-120b",effort:req.postDataJSON().effort,incomplete:false}})}
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");
+    const send=async text=>{const count=await page.locator("#chatMessages .message-assistant").count();await page.locator("#messageInput").fill(text);await page.locator("#sendButton").click();await page.waitForFunction(n=>document.querySelectorAll("#chatMessages .message-assistant").length===n+1&&document.querySelector("#sessionStop").hidden,count)};
+    await send("Hello");
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-39"]').click();
+    await page.locator("#accountRefresh").click();await page.locator("#memoryChatOnce").waitFor();
+    await page.locator("#memoryChatOnce").click();assert.equal(chats.length,1);
+    await page.locator("#accountConfirm").click();
+    await page.waitForFunction(()=>document.querySelector("#memoryChatOnce").textContent.includes("Не использовать"));
+    await page.locator("#modalOverlay .modal-ok").click();
+    await page.locator('#recentChats [data-session="open-chat"]').first().click();
+    await send("Second question");
+    await send("Third question");
+    assert.equal(chats.length,3);assert.equal(chats[0]["x-kaz-memory-context"],undefined);
+    assert.equal(chats[1]["x-kaz-memory-context"],context);assert.equal(chats[1]["x-kaz-chat-temporary"],"false");
+    assert.equal(chats[2]["x-kaz-memory-context"],undefined);
+  });
+});
+
 test("cloud history restores confirmed copies without a cloud write",async()=>{
   await withDesignPreview(async page=>{
     const html=readFileSync(resolve("public/preview.html"),"utf8"),context="a".repeat(43);
@@ -4756,6 +4784,20 @@ test("manual model and automatic task chooser open existing tools without sendin
     await page.locator("#modalOverlay .modal-ok").click();
     assert.equal(await page.evaluate(()=>window.KazSession.usageSnapshot().requestsAttempted),0);
     assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
+  });
+});
+
+test("automatic model recommendation classifies local multilingual intent without sending a request",async()=>{
+  await withDesignPreview(async page=>{
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-21"]').click();
+    const input=page.locator("#autoTaskInput"),hint=page.locator("#autoTaskRecommendation");
+    for(const [text,model] of [["Нарисуй лес","FLUX.1 schnell"],["Analyze this photo","Gemma 4"],["Аудионы мәтінге айналдыр","Whisper"],["Hello","GPT-OSS 120B"]]){
+      await input.fill(text);assert.ok((await hint.textContent()).includes(model));
+    }
+    await input.fill("Нарисуй лес и расшифруй аудио");assert.equal(await hint.textContent(),"Выберите тип задачи.");
+    await input.fill("Нарисуй лес");await page.locator('#modelChooser [data-model-task="image"]').click();
+    assert.equal(await page.locator("#mediaTool textarea").first().inputValue(),"Нарисуй лес");
+    assert.equal(await page.evaluate(()=>window.KazSession.usageSnapshot().requestsAttempted),0);
   });
 });
 

@@ -196,7 +196,9 @@
   const composeText=()=>$("#messageInput").value;
   const requestEncoder=new TextEncoder();
   const requestBytes=payload=>requestEncoder.encode(JSON.stringify(payload)).length;
-  const latestFits=text=>requestBytes({messages:[{role:"user",content:text}],effort:state.reason,instructions:personalInstructions})<=50000;
+  // Use exactly the same envelope for byte accounting and the actual request.
+  const chatPayload=(messages,effort,instructions,model)=>({messages,effort,instructions,...(model?{model}:{})});
+  const latestFits=text=>requestBytes(chatPayload([{role:"user",content:text}],state.reason,personalInstructions,selectedTextModel))<=50000;
   function refreshInstructionsSummary(){
     const label=uiText("Применённые инструкции:")+" "+personalInstructions.length+" / 2000";
     const dirty=instructionsPasteRejected||(instructionsDraft!==null&&instructionsDraft!==personalInstructions);
@@ -1539,7 +1541,7 @@
     const boundary=task.content.search(/\r?\n\r?\n/u);
     return boundary<0||!hasVisibleAnswer(task.content.slice(boundary));
   }
-  function buildRequestHistory(messages,effort,instructions){
+  function buildRequestHistory(messages,effort,instructions,model=selectedTextModel){
     if(missingHelperSource(messages)||missingHelperResult(messages))return null;
     // Scope before applying the byte/turn budget. Earlier unrelated questions
     // must not consume space or displace the active text task header.
@@ -1548,8 +1550,8 @@
     const fullMode=resolveHelperMode(messages);
     const latest=messages.at(-1);
     if(!latest||latest.role!=="user"||latest.content.length>20000)return null;
-    if(fullMode)return packHelperHistory(messages,effort,instructions,fullMode);
-    const payload=messages=>({messages,effort,instructions});
+    if(fullMode)return packHelperHistory(messages,effort,instructions,fullMode,model);
+    const payload=messages=>chatPayload(messages,effort,instructions,model);
     const clean=m=>({role:m.role,content:m.content});
     const history=[clean(latest)];
     if(requestBytes(payload(history))>50000)return null;
@@ -1613,7 +1615,7 @@
       const start=messages.findLastIndex(m=>m.role==="user"&&helperKind(m.content));
       const kind=helperKind(messages[start]?.content);
       const boundary=messages.findIndex((m,index)=>index>start&&m.role==="user"&&!isHelperRevision(m.content,kind));
-      if(boundary>start)return buildRequestHistory(messages.slice(boundary),effort,instructions);
+      if(boundary>start)return buildRequestHistory(messages.slice(boundary),effort,instructions,model);
     }
     if(missingHelperResult(history))return null;
     return history;
@@ -1621,7 +1623,7 @@
 
   // For an active text tool, every explicit user revision is a constraint.
   // Evict optional model answers before user requirements; never truncate a result.
-  function packHelperHistory(messages,effort,instructions,mode){
+  function packHelperHistory(messages,effort,instructions,mode,model){
     const latest=messages.at(-1);
     const normalized=latest.content.normalize("NFC").trim().replace(/\s+/gu," ").replace(/[.!?。؟！।]+$/u,"").toLowerCase();
     const requiredAnswer=!helperKind(latest.content)&&!(mode==="translation"&&helperLanguageRevision(normalized,mode));
@@ -1635,7 +1637,7 @@
       }
     }
     const materialize=()=>messages.filter((_,i)=>chosen.has(i)).map(m=>({role:m.role,content:m.content}));
-    const fits=()=>chosen.size<=16&&requestBytes({messages:materialize(),effort,instructions})<=50000;
+    const fits=()=>chosen.size<=16&&requestBytes(chatPayload(materialize(),effort,instructions,model))<=50000;
     if(!fits())return null;
     for(let i=messages.length-2;i>=0&&chosen.size<16;i--){
       if(chosen.has(i)||messages[i].role!=="assistant"||messages[i].content.length>20000)continue;
@@ -1649,7 +1651,11 @@
 
   // Use the same history projection before committing a question and on retry.
   function remoteHistory(messages,replaceId=null){
-    return messages.filter(m=>(m.role==="user"||m.role==="assistant")&&!m.localGreeting&&!(m.role==="user"&&isMotherName(m.content))&&m.id!==replaceId);
+    const projected=messages.filter(m=>(m.role==="user"||m.role==="assistant")&&!m.localGreeting&&!(m.role==="user"&&isMotherName(m.content))&&m.id!==replaceId);
+    // Older sessions can contain duplicate submissions of the same unanswered
+    // question. Collapse only identical adjacent user turns in the outgoing
+    // context; never delete or modify the visible conversation.
+    return projected.filter((m,i)=>i===0||m.role!=="user"||projected[i-1].role!=="user"||m.content!==projected[i-1].content);
   }
   async function runAI(chat,replaceId=null,preparedHistory=null){
     cancelComposerDictation();
@@ -1693,7 +1699,7 @@
       const response=await waitForChatIO(()=>fetch("/api/chat",{
         method:"POST",headers:{"content-type":"application/json","accept":"text/event-stream"},
         credentials:"same-origin",signal:controller.signal,
-        body:JSON.stringify({messages:history,effort,instructions,...(selectedTextModel?{model:selectedTextModel}:{})})
+        body:JSON.stringify(chatPayload(history,effort,instructions,selectedTextModel))
       }),controller.signal,CHAT_HEADER_WAIT_MS,late=>{
         if(late?.body&&!late.body.locked)void late.body.cancel().catch(()=>{});
       });
@@ -2745,7 +2751,7 @@
         field.maxLength=prefix===null?8000:8000-prefix.length;
         updateFieldCount();
         const prompt=buildPrompt(field.value);
-        const bytes=prompt===null?0:requestBytes({messages:[{role:"user",content:prompt}],effort:state.reason,instructions:personalInstructions});
+        const bytes=prompt===null?0:requestBytes(chatPayload([{role:"user",content:prompt}],state.reason,personalInstructions,selectedTextModel));
         const tooLong=prompt!==null&&(prompt.length>8000||bytes>50000);
         const lang=window.KazI18n?.language||"ru";
         let format=n=>n+" B";
@@ -5078,7 +5084,7 @@
       const text=output.value.trim();
       if(!text||text.includes("\0")||text.length>8000||!hasVisibleName(text)){report("Текст не помещается в сообщение. Сократите результат.");return}
       const effort=state.reason,instructions=personalInstructions;
-      const history=buildRequestHistory([...turns,{role:"user",content:text}],effort,instructions);
+      const history=buildRequestHistory([...turns,{role:"user",content:text}],effort,instructions,null);
       if(!history){report("Запрос слишком большой. Сократите последнее сообщение.");return}
       releaseSpeech();if(audioURL)audioPreview.pause();busy=true;
       const attempt=new AbortController();controller=attempt;

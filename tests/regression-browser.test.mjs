@@ -5527,3 +5527,33 @@ test('completed server stream finalizes despite a connection left open but rejec
     assert.equal(await page.evaluate(()=>window.calls),2);
   });
 });
+
+
+test('explicit model selection counts its actual serialized bytes at the chat history limit',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8'),requests=[];
+    const first='界'.repeat(8000),second='語'.repeat(8000);
+    const base={messages:[{role:'user',content:first},{role:'assistant',content:''},{role:'user',content:second}],effort:'medium',instructions:''};
+    const reply='x'.repeat(50000-Buffer.byteLength(JSON.stringify(base),'utf8'));
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      const raw=route.request().postData();requests.push({raw,body:JSON.parse(raw)});
+      if(Buffer.byteLength(raw,'utf8')>50000)return route.fulfill({status:413,json:{code:'INVALID_REQUEST'}});
+      return route.fulfill({status:200,json:{text:requests.length===1?reply:'Final answer'}});
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('[data-screen="tools"]').first().click();
+    await page.locator('[data-feature="tool-20"]').click();
+    await page.locator('#modelChooser [data-model-task="chat"]').click();
+    for(const q of [first,second]){
+      await page.locator('#messageInput').fill(q);await page.locator('#sendButton').click();
+      await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+    }
+    assert.equal(requests.length,2);
+    assert.equal(requests[1].body.model,'gpt-oss-120b');
+    assert.ok(Buffer.byteLength(requests[1].raw,'utf8')<=50000);
+    assert.equal(requests[1].body.messages.at(-1).content,second);
+    assert.ok(requests[1].body.messages.some(m=>m.role==='user'&&m.content===first));
+    assert.match(await page.locator('#chatMessages').innerText(),/Final answer/);
+  });
+});

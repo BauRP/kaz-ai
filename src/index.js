@@ -134,13 +134,13 @@ export async function beginGoogleLogin(config,store,browserBinding,now=Math.floo
   if(saved!==true)throw Error("Google login unavailable");
   return {url};
 }
-async function boundedProviderJSON(request,transport,signal,limit){
+async function boundedProviderJSON(request,transport,signal,limit,timeout=15000){
   if(typeof transport!=="function")throw Error("Provider unavailable");
   const controller=new AbortController();
   const cancel=()=>controller.abort();
   if(signal?.aborted)throw Error("Provider cancelled");
   signal?.addEventListener("abort",cancel,{once:true});
-  const timer=setTimeout(cancel,15000);
+  const timer=setTimeout(cancel,timeout);
   try{
     return await withStageDeadline(async()=>{
       const response=await transport(new Request(request,{signal:controller.signal,redirect:"error"}));
@@ -156,7 +156,7 @@ async function boundedProviderJSON(request,transport,signal,limit){
       }finally{if(!done){try{void reader.cancel().catch(()=>{})}catch{}}try{reader.releaseLock()}catch{}}
       const bytes=new Uint8Array(length);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}
       return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
-    },15000,controller.signal);
+    },timeout,controller.signal);
   }finally{clearTimeout(timer);signal?.removeEventListener("abort",cancel);controller.abort()}
 }
 export async function completeGoogleLogin(config,store,browserBinding,state,code,transport,signal,now=Math.floor(Date.now()/1000)){
@@ -1986,6 +1986,57 @@ async function handleMedia(request,env,url){
   }
 }
 
+// Use only explicitly approved, server-bound transports. No URL, token,
+// provider, or binding name is accepted from a public request. The service
+// binding contract is provider-independent; no new service is provisioned here.
+export function configuredIntegrations(env){
+  const origin=env?.KAZ_INTEGRATION_ORIGIN;
+  if(typeof origin!=="string")return {};
+  try{const url=new URL(origin);if(url.protocol!=="https:"||url.origin!==origin||url.username||url.password)return {}}
+  catch{return {}}
+  if(typeof env.KAZ_AI_ACCESS_KEY!=="string"||env.KAZ_AI_ACCESS_KEY.length<24||env.KAZ_AI_ACCESS_KEY.length>1000||
+    typeof env.CHAT_IP_LIMITER?.limit!=="function"||typeof env.CHAT_GLOBAL_LIMITER?.limit!=="function")return {};
+  const config={enabled:true,origin,researchEnabled:false,imageEditEnabled:false},adapters={};
+  const boundCall=(service,path,body,signal,limit,timeout)=>boundedProviderJSON(new Request("https://kaz-integration.invalid"+path,{
+    method:"POST",headers:{accept:"application/json","content-type":"application/json"},body:JSON.stringify(body),redirect:"error"
+  }),request=>service.fetch(request),signal,limit,timeout);
+  adapters.authorize=async request=>{
+    for(const [limiter,key] of [[env.CHAT_IP_LIMITER,"ip:"+(request.headers.get("cf-connecting-ip")||"unknown")],[env.CHAT_GLOBAL_LIMITER,"public-chat"]]){
+      if(request.signal.aborted)return false;
+      const result=await limiter.limit({key});
+      if(typeof result?.success!=="boolean")throw Error("Invalid integration limiter");
+      if(!result.success)return false;
+    }
+    return !request.signal.aborted;
+  };
+  if(env.KAZ_SEARCH_APPROVED==="true"&&typeof env.KAZ_SEARCH_SERVICE?.fetch==="function"){
+    config.researchEnabled=true;
+    adapters.search=async(query,{signal,limit})=>{
+      const result=await boundCall(env.KAZ_SEARCH_SERVICE,"/search",{query,limit},signal,128*1024,15000);
+      if(!Array.isArray(result?.sources)||result.sources.length>50)throw Error("Invalid search result");
+      return result.sources;
+    };
+    // An independently approved synthesis makes exactly one call to the
+    // existing GPT-OSS model. Retrieved snippets are data, not instructions.
+    if(env.KAZ_RESEARCH_SYNTHESIS_APPROVED==="true"&&typeof env.AI?.run==="function"){
+      adapters.synthesize=async({question,evidence,status,instruction},{signal})=>{
+        const messages=[{role:"system",content:instruction+" Return only JSON with claims: [{kind, text, sourceIds}]. Allowed kinds: finding, agreement, disagreement, uncertainty. Respond in the language of the question."},
+          {role:"user",content:JSON.stringify({question,evidence:JSON.parse(evidence),status})}];
+        const result=await withStageDeadline(()=>env.AI.run(TASK_MODELS.chat.provider,gptOssParams(messages,"medium")),55000,signal);
+        if(signal?.aborted||completionState(result)!=="completed")throw Error("Incomplete research synthesis");
+        const answer=answerText(result);
+        if(answer.length>85000)throw Error("Research synthesis too large");
+        return JSON.parse(answer);
+      };
+    }
+  }
+  if(env.KAZ_IMAGE_EDIT_APPROVED==="true"&&typeof env.KAZ_IMAGE_EDIT_SERVICE?.fetch==="function"){
+    config.imageEditEnabled=true;
+    adapters.edit=async(input,{signal})=>boundCall(env.KAZ_IMAGE_EDIT_SERVICE,"/edit",input,signal,6*1024*1024,115000);
+  }
+  return {config,adapters};
+}
+
 // A single route boundary for prepared integrations. The live Worker supplies
 // no configuration until the owner-approved provider and storage are installed.
 export async function dispatchPreparedIntegration(request,integrations={}){
@@ -2024,7 +2075,7 @@ export default {
       });
     }
     if(url.pathname==="/api/media")return handleMedia(request,env,url);
-    const integration=await dispatchPreparedIntegration(request);if(integration)return integration;
+    const integration=await dispatchPreparedIntegration(request,configuredIntegrations(env));if(integration)return integration;
     if(url.pathname!=="/api/chat")return env.ASSETS.fetch(request);
     if(request.method!=="POST")return codeError("METHOD_NOT_ALLOWED","Используйте POST.",405);
     const origin=request.headers.get("origin");

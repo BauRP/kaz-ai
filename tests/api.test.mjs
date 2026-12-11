@@ -23,6 +23,62 @@ test('integration router advertises only configured capabilities and keeps live 
   assert.equal(answer.status,200);assert.equal((await answer.json()).sources[0].title,"Source");assert.deepEqual(calls,["Query"]);
   assert.equal(await dispatchPreparedIntegration(req("/about/"),service),null);
 });
+test('Worker connects only approved service bindings and uses the existing model for confirmed research',async()=>{
+  const origin="https://kaz-ai.test",calls=[],quota=[],models=[];
+  let admitted=true;
+  const env={KAZ_INTEGRATION_ORIGIN:origin,KAZ_AI_ACCESS_KEY:"x".repeat(24),
+    CHAT_IP_LIMITER:{limit:async({key})=>{quota.push(key);return {success:admitted}}},
+    CHAT_GLOBAL_LIMITER:{limit:async({key})=>{quota.push(key);return {success:true}}},
+    KAZ_SEARCH_SERVICE:{fetch:async req=>{
+      assert.equal(req.url,"https://kaz-integration.invalid/search");assert.equal(req.redirect,"error");
+      assert.equal(req.headers.has("cookie"),false);assert.equal(req.headers.has("authorization"),false);
+      const p=await req.json();assert.deepEqual(p,{query:"Query",limit:8});calls.push(p);
+      return Response.json({sources:[{url:"https://example.test/a",title:"Real source",snippet:"Evidence"}]});
+    }},
+    AI:{run:async(model,opts)=>{
+      models.push(model);assert.equal(opts.reasoning.effort,"medium");assert.equal(opts.stream,false);
+      const input=JSON.parse(opts.input[1].content);assert.equal(input.question,"Question");assert.equal(input.evidence[0].id,"S1");
+      return {status:"completed",output_text:JSON.stringify({claims:[{kind:"finding",text:"Evidence",sourceIds:["S1"]}]})};
+    }}
+  };
+  const request=(mode="search",confirmed=true,site=origin)=>new Request(site+"/api/research",{method:"POST",headers:{origin:site,"content-type":"application/json","cf-connecting-ip":"192.0.2.1"},body:JSON.stringify({confirmed,mode,question:"Question",queries:["Query"]})});
+  const capability=async()=> (await worker.fetch(new Request(origin+"/api/research"),env)).json();
+  assert.deepEqual(await capability(),{enabled:false,modes:[]});
+  assert.equal((await worker.fetch(request(),env)).status,503);assert.equal(calls.length,0);
+  env.KAZ_SEARCH_APPROVED="true";
+  assert.deepEqual(await capability(),{enabled:true,modes:["search"]});assert.equal(quota.length,0);
+  assert.equal((await worker.fetch(request("research"),env)).status,503);
+  assert.equal((await worker.fetch(request("search",false),env)).status,400);
+  assert.equal((await worker.fetch(request("search",true,"https://other.test"),env)).status,503);
+  assert.equal(calls.length,0);assert.equal(quota.length,0);
+  admitted=false;assert.equal((await worker.fetch(request(),env)).status,403);assert.equal(calls.length,0);
+  admitted=true;const search=await worker.fetch(request(),env);assert.equal(search.status,200);
+  assert.equal((await search.json()).sources[0].title,"Real source");assert.equal(models.length,0);
+  env.KAZ_RESEARCH_SYNTHESIS_APPROVED="true";
+  assert.deepEqual(await capability(),{enabled:true,modes:["search","research"]});
+  const report=await worker.fetch(request("research"),env);assert.equal(report.status,200);
+  assert.deepEqual((await report.json()).claims,[{kind:"finding",text:"Evidence",sourceIds:["S1"]}]);
+  assert.deepEqual(models,["@cf/openai/gpt-oss-120b"]);assert.equal(calls.length,2);
+  assert.deepEqual(quota,["ip:192.0.2.1","ip:192.0.2.1","public-chat","ip:192.0.2.1","public-chat"]);
+});
+test('Worker image edit binding receives only the confirmed image and prompt without a generation fallback',async()=>{
+  const origin="https://kaz-ai.test",data=readFileSync("public/favicon.png").toString("base64"),edited=readFileSync("public/favicon-32-v2.png").toString("base64");
+  let calls=0;
+  const env={KAZ_INTEGRATION_ORIGIN:origin,KAZ_AI_ACCESS_KEY:"x".repeat(24),KAZ_IMAGE_EDIT_APPROVED:"true",
+    CHAT_IP_LIMITER:{limit:async()=>({success:true})},CHAT_GLOBAL_LIMITER:{limit:async()=>({success:true})},
+    KAZ_IMAGE_EDIT_SERVICE:{fetch:async req=>{
+      calls++;assert.equal(req.url,"https://kaz-integration.invalid/edit");assert.equal(req.redirect,"error");
+      assert.deepEqual(await req.json(),{data,mime:"image/png",prompt:"Edit"});
+      return Response.json({data:edited,mime:"image/png"});
+    }},
+    AI:{run:async()=>{throw Error("Generation fallback forbidden")}}
+  };
+  const req=()=>new Request(origin+"/api/image/edit",{method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify({confirmed:true,prompt:"Edit",data})});
+  assert.deepEqual(await (await worker.fetch(new Request(origin+"/api/image/edit"),env)).json(),{enabled:true});
+  assert.equal(calls,0);const result=await worker.fetch(req(),env);assert.equal(result.status,200);
+  assert.deepEqual(await result.json(),{data:edited,mime:"image/png"});assert.equal(calls,1);
+  env.KAZ_IMAGE_EDIT_APPROVED="false";assert.equal((await worker.fetch(req(),env)).status,503);assert.equal(calls,1);
+});
 test('Google authorization preparation uses independent secure state, nonce and S256 PKCE without exposing verifier',async()=>{
   const a=await createGoogleAuthorizationAttempt(),b=await createGoogleAuthorizationAttempt();
   for(const key of ["state","nonce","verifier","challenge"]){assert.match(a[key],/^[A-Za-z0-9_-]{43}$/);assert.notEqual(a[key],b[key])}

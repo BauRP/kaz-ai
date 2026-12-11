@@ -1172,11 +1172,41 @@
         ||packet.choices.some(choice=>!choice||typeof choice!=="object"||Array.isArray(choice)
           ||(choice.finish_reason!=null&&choice.finish_reason!=="stop"))));
   }
+  // The server sends early headers and heartbeats. A lost transport must not
+  // leave the composer locked forever, even if fetch ignores AbortSignal.
+  const CHAT_HEADER_WAIT_MS=45000,CHAT_IDLE_WAIT_MS=150000;
+  const CHAT_JSON_WAIT_MS=370000,CHAT_TERMINAL_GRACE_MS=1500;
+  function waitForChatIO(start,signal,ms,onLate=()=>{}){
+    return new Promise((resolve,reject)=>{
+      let settled=false,timer;
+      const complete=(fn,value)=>{
+        if(settled)return false;
+        settled=true;clearTimeout(timer);signal?.removeEventListener("abort",onAbort);
+        fn(value);return true;
+      };
+      const onAbort=()=>complete(reject,new DOMException("Aborted","AbortError"));
+      if(signal?.aborted){onAbort();return}
+      signal?.addEventListener("abort",onAbort,{once:true});
+      timer=setTimeout(()=>{
+        const error=new Error("STREAM_INTERRUPTED");error.code="STREAM_INTERRUPTED";error.chatTransportTimeout=true;
+        complete(reject,error);
+      },Math.max(1,ms));
+      Promise.resolve().then(()=>{
+        if(settled)return;
+        return start();
+      }).then(value=>{
+        if(!complete(resolve,value)&&value!==undefined){
+          try{onLate(value)}catch{}
+        }
+      },error=>complete(reject,error));
+    });
+  }
   async function readAIJson(response,signal){
     const reader=response.body?.getReader();
     if(!reader)return null;
     const decoder=new TextDecoder("utf-8",{fatal:true});
     let buffer="",bytes=0,ended=false,cancelled=false;
+    const deadline=performance.now()+CHAT_JSON_WAIT_MS;
     const cancel=()=>{
       if(ended||cancelled)return;
       cancelled=true;
@@ -1188,7 +1218,7 @@
     try{
       check();
       while(true){
-        const {value,done}=await reader.read();
+        const {value,done}=await waitForChatIO(()=>reader.read(),signal,deadline-performance.now());
         check();
         if(done){ended=true;break}
         bytes+=value.byteLength;
@@ -1199,7 +1229,7 @@
       buffer+=decoder.decode();
       return JSON.parse(buffer);
     }catch(error){
-      if(signal?.aborted||error.code==="STREAM_TOO_LONG")throw error;
+      if(signal?.aborted||error.code==="STREAM_TOO_LONG"||error.chatTransportTimeout)throw error;
       if(response.ok)fail("STREAM_INVALID");
       return null;
     }finally{
@@ -1212,6 +1242,7 @@
     const reader=response.body?.getReader();
     if(!reader)throw new Error("STREAM_UNAVAILABLE");
     let buffer="",output="",preview="",finished=false,ended=false,finalReceived=false,cancelled=false;
+    let terminalAt=null;
     const cancelReader=()=>{
       if(cancelled||ended)return;
       cancelled=true;
@@ -1230,7 +1261,17 @@
     try{
       checkAbort();
       while(true){
-        const {value,done}=await reader.read();
+        let read;
+        try{
+          read=await waitForChatIO(()=>reader.read(),signal,terminalAt===null?CHAT_IDLE_WAIT_MS:terminalAt+CHAT_TERMINAL_GRACE_MS-performance.now());
+        }catch(error){
+          if(terminalAt===null||!error.chatTransportTimeout)throw error;
+          // The Worker acknowledged completion; do not wait indefinitely for
+          // the network to close. A truncated buffered tail still fails below.
+          buffer+=decodeChunk();buffer=buffer.replace(/\r\n?/g,"\n");
+          break;
+        }
+        const {value,done}=read;
         checkAbort();
         // Decode the final bytes and process all complete frames before EOF.
         // A CRLF may be split across reader.read() calls: keep a trailing CR
@@ -1252,7 +1293,7 @@
           const data=lines.filter(line=>line.startsWith("data:")).map(line=>line.slice(5).trimStart()).join("\n");
           if(event==="done"){
             if(finished||preview||data!=="{}"){const error=new Error("STREAM_INVALID");error.code="STREAM_INVALID";throw error}
-            finished=true;continue;
+            finished=true;terminalAt=performance.now();continue;
           }
           // Comment-only heartbeats are valid; named protocol events need data.
           if(!data){
@@ -1649,10 +1690,12 @@
     try{
       requestsAttempted++;activeAttempts.add(controller);
       window.KazInternalSettings?.refreshUsage?.();
-      const response=await fetch("/api/chat",{
+      const response=await waitForChatIO(()=>fetch("/api/chat",{
         method:"POST",headers:{"content-type":"application/json","accept":"text/event-stream"},
         credentials:"same-origin",signal:controller.signal,
         body:JSON.stringify({messages:history,effort,instructions,...(selectedTextModel?{model:selectedTextModel}:{})})
+      }),controller.signal,CHAT_HEADER_WAIT_MS,late=>{
+        if(late?.body&&!late.body.locked)void late.body.cancel().catch(()=>{});
       });
       // An aborted transport may still resolve its fetch. Do not attach
       // even a temporary response to a different conversation.
@@ -1854,6 +1897,9 @@
       if(activeAttempts.has(controller))finishAttempt(controller,controller.signal.aborted?"stopped":"failed");
       if(abort===controller){
         abort=null;pending=null;pendingReplaceId=null;activeStreamText="";
+        // Also stop a transport that ignored the request's deadline; no new
+        // model call is made and the user's existing retry state is preserved.
+        if(!controller.signal.aborted)controller.abort("request finished");
         // Enable Retry before moving focus away from Stop.
         resizeInput();focusAfterRequest(stop,chat);stop.hidden=true;
       }

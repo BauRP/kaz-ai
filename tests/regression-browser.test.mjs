@@ -5456,3 +5456,74 @@ test('re-entering an unanswered question retries once at every selected reasonin
     assert.equal(requests.length,6);
   });
 });
+
+
+test('a stalled chat transport unlocks manual retry and never creates an automatic AI request',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    await page.route('https://kaz-ai.test/**',route=>route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.addInitScript(()=>{
+      const native=window.setTimeout.bind(window),original=window.fetch.bind(window);
+      window.setTimeout=(fn,ms,...args)=>native(fn,[45000,150000,370000].includes(ms)||ms>369000&&ms<=370000?100:ms,...args);
+      window.calls=0;window.cancels=0;window.signals=[];
+      window.fetch=(url,options)=>{
+        if(!String(url).endsWith('/api/chat'))return original(url,options);
+        window.calls++;window.signals.push(options.signal);
+        if(window.calls===1)return new Promise(resolve=>{window.releaseLate=()=>resolve(new Response(new ReadableStream({cancel(){window.cancels++}})))});
+        if(window.calls===2)return Promise.resolve(new Response(new ReadableStream({
+          start(c){c.enqueue(new TextEncoder().encode('data: {"response":"Partial"}\n\n'))},
+          cancel(){window.cancels++}
+        }),{headers:{'content-type':'text/event-stream'}}));
+        return Promise.resolve(new Response(JSON.stringify({text:'Final answer'}),{headers:{'content-type':'application/json'}}));
+      };
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#reasonToggle').click();
+    await page.locator('#reasonMenu [data-reason="high"]').click();
+    await page.locator('#messageInput').fill('Question');await page.locator('#sendButton').click();
+    await page.locator('#sessionRetry').waitFor({state:'visible'});
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+    assert.equal(await page.evaluate(()=>window.calls),1);
+    assert.equal(await page.evaluate(()=>window.signals[0].aborted),true);
+    await page.evaluate(()=>window.releaseLate());
+    await page.waitForFunction(()=>window.cancels===1);
+    await page.locator('#sessionRetry').click();
+    await page.locator('#sessionRetry').waitFor({state:'visible'});
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+    assert.equal(await page.evaluate(()=>window.calls),2);
+    assert.equal(await page.evaluate(()=>window.cancels),2);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),1);
+    await page.locator('#sessionRetry').click();
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0].messages===2);
+    assert.equal(await page.evaluate(()=>window.calls),3);
+    assert.match(await page.locator('#chatMessages').innerText(),/Final answer/);
+  });
+});
+
+test('completed server stream finalizes despite a connection left open but rejects a truncated trailing frame',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8');
+    await page.route('https://kaz-ai.test/**',route=>route.fulfill({status:200,contentType:'text/html',body:html}));
+    await page.addInitScript(()=>{
+      const original=window.fetch.bind(window);window.calls=0;window.cancels=0;
+      window.fetch=(url,options)=>{
+        if(!String(url).endsWith('/api/chat'))return original(url,options);
+        window.calls++;
+        const body='data: {"response":"5/14"}\n\nevent: done\ndata: {}\n\n'+(window.calls===2?'data: {"response":':'');
+        return Promise.resolve(new Response(new ReadableStream({
+          start(c){c.enqueue(new TextEncoder().encode(body))},cancel(){window.cancels++}
+        }),{headers:{'content-type':'text/event-stream'}}));
+      };
+    });
+    await page.goto('https://kaz-ai.test/');
+    await page.locator('#messageInput').fill('First question');await page.locator('#sendButton').click();
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0]?.messages===2);
+    assert.match(await page.locator('#chatMessages').innerText(),/5\/14/);
+    await page.locator('#messageInput').fill('Second question');await page.locator('#sendButton').click();
+    await page.locator('#sessionRetry').waitFor({state:'visible'});
+    await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads[0].messages),3);
+    assert.equal(await page.evaluate(()=>window.cancels),2);
+    assert.equal(await page.evaluate(()=>window.calls),2);
+  });
+});

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import worker,{dispatchPreparedIntegration,createPreparedAccountStores,handlePreparedResearch,handlePreparedImageEdit,handlePreparedAccountData,handlePreparedAccountAuth,synthesizeRetrievedResearch,selectTaskModel,createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence,createAccountSession,readAccountSession,revokeAccountSession,readAccountHistory,writeAccountHistory,deleteAccountHistory,changeAccountMemory,readAccountMemory,accountMemoryForChat} from '../src/index.js';
+import worker,{KazAccountStorage,createDurableAccountBackend,dispatchPreparedIntegration,createPreparedAccountStores,handlePreparedResearch,handlePreparedImageEdit,handlePreparedAccountData,handlePreparedAccountAuth,synthesizeRetrievedResearch,selectTaskModel,createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence,createAccountSession,readAccountSession,revokeAccountSession,readAccountHistory,writeAccountHistory,deleteAccountHistory,changeAccountMemory,readAccountMemory,accountMemoryForChat} from '../src/index.js';
 import {readFileSync} from 'node:fs';
 
 test('integration router advertises only configured capabilities and keeps live unavailable routes private',async()=>{
@@ -78,6 +78,94 @@ test('Worker image edit binding receives only the confirmed image and prompt wit
   assert.equal(calls,0);const result=await worker.fetch(req(),env);assert.equal(result.status,200);
   assert.deepEqual(await result.json(),{data:edited,mime:"image/png"});assert.equal(calls,1);
   env.KAZ_IMAGE_EDIT_APPROVED="false";assert.equal((await worker.fetch(req(),env)).status,503);assert.equal(calls,1);
+});
+// Models the Durable Object transaction API without making network requests
+// or provisioning real storage. Each transaction commits only on success.
+function durableAccountFixture(){
+  let rows=new Map(),alarm=null,tail=Promise.resolve();
+  return {
+    get rows(){return rows},
+    async getAlarm(){return alarm},
+    async setAlarm(value){alarm=value},
+    transaction(operation){
+      const execute=async()=>{
+        const next=structuredClone(rows),tx={
+          async get(key){if(Array.isArray(key)){assert.ok(key.length<=128);return new Map(key.filter(k=>next.has(k)).map(k=>[k,structuredClone(next.get(k))]))}return structuredClone(next.get(key))},
+          async put(entries){assert.ok(Object.keys(entries).length<=128);for(const [k,v] of Object.entries(entries))next.set(k,structuredClone(v))},
+          async delete(key){for(const k of Array.isArray(key)?key:[key])next.delete(k)},
+          async list({prefix,limit}){return new Map([...next].filter(([k])=>k.startsWith(prefix)).sort(([a],[b])=>a.localeCompare(b)).slice(0,limit))}
+        };
+        const result=await operation(tx);rows=next;return result;
+      };
+      const result=tail.then(execute);tail=result.catch(()=>{});return result;
+    }
+  };
+}
+test('durable account backend persists large snapshots atomically and removes expired records and replaced parts',async()=>{
+  const storage=durableAccountFixture(),backend=createDurableAccountBackend(storage),key="account:v1:"+"A".repeat(43)+":history";
+  const expired="session:v1:"+"B".repeat(43),future="oauth:v1:"+"C".repeat(43);
+  const large={revision:1,text:"Қазақша😀".repeat(30000)};
+  await backend.transaction(async tx=>{await tx.put(key,large);await tx.put(expired,{expiresAt:20},{expiresAt:20});await tx.put(future,{expiresAt:50},{expiresAt:50})});
+  assert.deepEqual(await createDurableAccountBackend(storage).transaction(tx=>tx.get(key)),large);
+  assert.ok([...storage.rows.keys()].filter(k=>k.startsWith("part:v1:"+key+":")).length>1);
+  await assert.rejects(backend.transaction(async tx=>{await tx.put(key,{revision:2});throw Error("rollback")}),/rollback/);
+  assert.deepEqual(await backend.transaction(tx=>tx.get(key)),large);
+  await backend.transaction(tx=>tx.put(key,{revision:2}));
+  assert.equal([...storage.rows.keys()].filter(k=>k.startsWith("part:v1:"+key+":")).length,1);
+  assert.deepEqual(await backend.expire(20),{deleted:1,next:50});
+  assert.equal(await backend.transaction(tx=>tx.get(expired)),null);
+  assert.deepEqual(await backend.transaction(tx=>tx.get(future)),{expiresAt:50});
+  assert.deepEqual(await backend.expire(50),{deleted:1,next:null});
+  assert.equal(await backend.transaction(tx=>tx.get(future)),null);
+  assert.deepEqual(await backend.transaction(tx=>tx.get(key)),{revision:2});
+});
+test('configured account storage routes use only approved credentials, isolate sessions and survive object recreation',async()=>{
+  const origin="https://kaz-ai.test",storage=durableAccountFixture(),forwarded=[],quota=[];
+  let object;
+  const env={KAZ_INTEGRATION_ORIGIN:origin,KAZ_AI_ACCESS_KEY:"x".repeat(24),
+    KAZ_GOOGLE_CLIENT_ID:"test.apps.googleusercontent.com",KAZ_GOOGLE_CLIENT_SECRET:"fixture-secret",KAZ_ACCOUNT_SESSION_TTL:"600",
+    CHAT_IP_LIMITER:{limit:async({key})=>{quota.push(key);return {success:true}}},
+    CHAT_GLOBAL_LIMITER:{limit:async({key})=>{quota.push(key);return {success:true}}},
+    KAZ_ACCOUNT_STORAGE:{idFromName:name=>{assert.equal(name,"kaz-accounts-v1");return name},get:()=>({fetch:request=>{
+      forwarded.push({path:new URL(request.url).pathname,headers:new Headers(request.headers)});return object.fetch(request);
+    }})}
+  };
+  object=new KazAccountStorage({storage},env);
+  const req=(path,method="GET",headers={},body)=>new Request(origin+path,{method,headers:{...headers,...(body?{"content-type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  const call=(...args)=>worker.fetch(req(...args),env);
+  assert.equal((await call("/api/account/session")).status,503);assert.equal(forwarded.length,0);
+  env.KAZ_ACCOUNT_APPROVED="true";
+  assert.equal((await call("/api/account/google/start","POST",{origin:"https://other.test"})).status,403);assert.equal(quota.length,0);
+  const start=await call("/api/account/google/start","POST",{origin});
+  assert.equal(start.status,200);assert.equal(new URL((await start.json()).url).origin,"https://accounts.google.com");
+  assert.match(start.headers.get("set-cookie"),/__Host-kaz-login=.*HttpOnly/);assert.ok(await storage.getAlarm());
+  assert.deepEqual(quota,["ip:unknown","public-chat"]);
+  const stores=createPreparedAccountStores(createDurableAccountBackend(storage));
+  const first=await createAccountSession({issuer:"https://accounts.google.com",subject:"account-a"},stores.sessions,600);
+  const second=await createAccountSession({issuer:"https://accounts.google.com",subject:"account-b"},stores.sessions,600);
+  const cookie=token=>"__Host-kaz-session="+token+"; unrelated=private-value";
+  const headers=token=>({cookie:cookie(token),origin});
+  const session=await call("/api/account/session","GET",headers(first.token));
+  assert.equal((await session.json()).authenticated,true);
+  assert.equal(forwarded.at(-1).headers.get("cookie"),"__Host-kaz-session="+first.token);
+  const ctx=session.headers.get("x-kaz-account-context"),privateHeaders={...headers(first.token),"x-kaz-account-context":ctx};
+  assert.equal((await call("/api/account/history","GET",privateHeaders)).status,503);
+  env.KAZ_ACCOUNT_DATA_APPROVED="true";
+  const snapshot={version:1,projects:[],chats:[{id:"c1",title:"Saved",pinned:false,projectId:null,temporary:false,messages:[{id:"m1",role:"user",content:"Persistent"}]}]};
+  const written=await call("/api/account/history","PUT",privateHeaders,{revision:0,confirmed:true,data:snapshot});
+  assert.equal(written.status,200);assert.deepEqual(await written.json(),{revision:1});
+  object=new KazAccountStorage({storage},env);
+  assert.deepEqual(await (await call("/api/account/history","GET",privateHeaders)).json(),{revision:1,data:snapshot});
+  assert.equal((await call("/api/account/history","GET",{...headers(second.token),"x-kaz-account-context":ctx})).status,409);
+  const other=await call("/api/account/session","GET",headers(second.token));
+  assert.deepEqual(await (await call("/api/account/history","GET",{...headers(second.token),"x-kaz-account-context":other.headers.get("x-kaz-account-context")})).json(),{revision:0,data:{version:1,projects:[],chats:[]}});
+  assert.equal((await call("/api/account/memory","POST",privateHeaders,{revision:0,confirmed:true,action:{type:"enable"}})).status,200);
+  const memory=await call("/api/account/memory","POST",privateHeaders,{revision:1,confirmed:true,action:{type:"add",text:"Preference",temporary:false}});
+  assert.equal(memory.status,200);assert.equal((await memory.json()).items[0].text,"Preference");
+  assert.equal((await call("/api/account/logout","POST",privateHeaders)).status,200);
+  assert.equal((await call("/api/account/history","GET",privateHeaders)).status,401);
+  env.KAZ_ACCOUNT_APPROVED="false";
+  assert.equal((await call("/api/account/session")).status,503);
 });
 test('Google authorization preparation uses independent secure state, nonce and S256 PKCE without exposing verifier',async()=>{
   const a=await createGoogleAuthorizationAttempt(),b=await createGoogleAuthorizationAttempt();

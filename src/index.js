@@ -1986,6 +1986,110 @@ async function handleMedia(request,env,url){
   }
 }
 
+// Optional SQLite Durable Object implementation. Exported but never provisioned
+// by the current configuration. All account mutations remain atomic.
+const accountPaths=new Set(["/api/account/google/start","/api/account/google/callback","/api/account/session","/api/account/logout","/api/account/history","/api/account/memory"]);
+const expiryPrefix="expiry:v1:";
+const expiryIndex=(at,key)=>expiryPrefix+String(at).padStart(12,"0")+":"+key;
+export function createDurableAccountBackend(storage){
+  if(typeof storage?.transaction!=="function")throw Error("Account storage unavailable");
+  const manifestKey=key=>"record:v1:"+key;
+  const partKey=(key,index)=>"part:v1:"+key+":"+index;
+  const checkKey=key=>{if(typeof key!=="string"||!/^(?:(?:oauth|session):v1:[A-Za-z0-9_-]{43}|account:v1:[A-Za-z0-9_-]{43}:(?:history|memory))$/.test(key))throw Error("Invalid storage key")};
+  const readManifest=async(tx,key)=>{
+    checkKey(key);const record=await tx.get(manifestKey(key));
+    if(record==null)return null;
+    if(!Number.isInteger(record.parts)||record.parts<1||record.parts>256||
+      !(record.expiresAt===null||Number.isSafeInteger(record.expiresAt)&&record.expiresAt>0&&record.expiresAt<1e12))throw Error("Invalid storage manifest");
+    return record;
+  };
+  const remove=async(tx,key,record)=>{
+    if(!record)return;
+    const keys=[manifestKey(key),...Array.from({length:record.parts},(_,i)=>partKey(key,i))];
+    if(record.expiresAt!==null)keys.push(expiryIndex(record.expiresAt,key));
+    for(let i=0;i<keys.length;i+=128)await tx.delete(keys.slice(i,i+128));
+  };
+  const wrap=tx=>({
+    async get(key){
+      const record=await readManifest(tx,key);if(!record)return null;
+      const keys=Array.from({length:record.parts},(_,i)=>partKey(key,i)),parts=[];
+      for(let i=0;i<keys.length;i+=128){
+        const batch=keys.slice(i,i+128),values=await tx.get(batch);
+        for(const k of batch){const value=values.get(k);if(typeof value!=="string"||value.length>32768)throw Error("Invalid storage part");parts.push(value)}
+      }
+      return JSON.parse(parts.join(""));
+    },
+    async put(key,value,options={}){
+      checkKey(key);const raw=JSON.stringify(value),at=options.expiresAt??null;
+      if(typeof raw!=="string"||!raw.length||raw.length>8388608||
+        !(at===null||Number.isSafeInteger(at)&&at>0&&at<1e12))throw Error("Invalid storage value");
+      const previous=await readManifest(tx,key);
+      await remove(tx,key,previous);
+      const entries=Array.from({length:Math.ceil(raw.length/32768)},(_,i)=>[partKey(key,i),raw.slice(i*32768,(i+1)*32768)]);
+      const record={parts:entries.length,expiresAt:at};
+      entries.push([manifestKey(key),record]);
+      if(at!==null)entries.push([expiryIndex(at,key),key]);
+      for(let i=0;i<entries.length;i+=128)await tx.put(Object.fromEntries(entries.slice(i,i+128)));
+    },
+    async delete(key){const record=await readManifest(tx,key);await remove(tx,key,record)}
+  });
+  return Object.freeze({
+    transaction:operation=>storage.transaction(tx=>operation(wrap(tx))),
+    async expire(now){
+      if(!Number.isSafeInteger(now)||now<0||now>=1e12)throw Error("Invalid expiry time");
+      return storage.transaction(async tx=>{
+        const rows=await tx.list({prefix:expiryPrefix,limit:64});
+        let deleted=0,next=null;
+        for(const [index,key] of rows){
+          const at=Number(index.slice(expiryPrefix.length,expiryPrefix.length+12));
+          if(!Number.isSafeInteger(at)||index!==expiryIndex(at,key))throw Error("Invalid expiry index");
+          if(at>now){next=at;break}
+          const record=await readManifest(tx,key);
+          if(record?.expiresAt===at)await remove(tx,key,record);
+          else await tx.delete(index);
+          deleted++;
+        }
+        return {deleted,next:next??(rows.size===64?now:null)};
+      });
+    }
+  });
+}
+function configuredAccount(env,origin){
+  if(env?.KAZ_ACCOUNT_APPROVED!=="true"||origin!==env.KAZ_INTEGRATION_ORIGIN)return null;
+  const clientId=env.KAZ_GOOGLE_CLIENT_ID,clientSecret=env.KAZ_GOOGLE_CLIENT_SECRET,ttl=env.KAZ_ACCOUNT_SESSION_TTL;
+  if(typeof clientId!=="string"||clientId.length>256||!/^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId)||
+    typeof clientSecret!=="string"||!clientSecret||clientSecret.length>1024||/[\x00-\x1f\x7f]/.test(clientSecret)||
+    typeof ttl!=="string"||!/^\d{1,5}$/.test(ttl)||Number(ttl)<1||Number(ttl)>86400)return null;
+  return {enabled:true,dataEnabled:env.KAZ_ACCOUNT_DATA_APPROVED==="true",origin,clientId,clientSecret,sessionTTL:Number(ttl),redirectURI:origin+"/api/account/google/callback"};
+}
+export class KazAccountStorage {
+  constructor(state,env){
+    this.storage=state.storage;this.env=env;
+    this.backend=createDurableAccountBackend(this.storage);
+    this.stores=createPreparedAccountStores(this.backend);
+  }
+  async fetch(request){
+    const url=new URL(request.url),path=url.pathname,config=configuredAccount(this.env,url.origin);
+    if(!config||url.protocol!=="https:"||!accountPaths.has(path))return accountHTTP({code:"ACCOUNT_UNAVAILABLE"},503);
+    // Schedule cleanup before a request can persist any expiring record.
+    if((path.endsWith("/start")&&request.method==="POST")||(path.endsWith("/callback")&&request.method==="GET")){
+      try{
+        const target=Date.now()+60000,existing=await this.storage.getAlarm();
+        if(existing===null||existing>target)await this.storage.setAlarm(target);
+      }catch{return accountHTTP({code:"ACCOUNT_UNAVAILABLE"},503)}
+    }
+    if(path==="/api/account/history"||path==="/api/account/memory")return handlePreparedAccountData(request,config,this.stores);
+    return handlePreparedAccountAuth(request,config,this.stores,req=>fetch(req));
+  }
+  async alarm(){
+    const result=await this.backend.expire(Math.floor(Date.now()/1000));
+    if(result.next!==null){
+      const target=Math.max(Date.now()+1000,result.next*1000),existing=await this.storage.getAlarm();
+      if(existing===null||existing>target)await this.storage.setAlarm(target);
+    }
+  }
+}
+
 // Use only explicitly approved, server-bound transports. No URL, token,
 // provider, or binding name is accepted from a public request. The service
 // binding contract is provider-independent; no new service is provisioned here.
@@ -2034,14 +2138,38 @@ export function configuredIntegrations(env){
     config.imageEditEnabled=true;
     adapters.edit=async(input,{signal})=>boundCall(env.KAZ_IMAGE_EDIT_SERVICE,"/edit",input,signal,6*1024*1024,115000);
   }
-  return {config,adapters};
+  let accountService;
+  const account=configuredAccount(env,origin),namespace=env.KAZ_ACCOUNT_STORAGE;
+  if(account&&typeof namespace?.idFromName==="function"&&typeof namespace?.get==="function"){
+    accountService=async request=>{
+      const url=new URL(request.url);
+      if(url.origin!==origin||!accountPaths.has(url.pathname))return accountHTTP({code:"ACCOUNT_UNAVAILABLE"},503);
+      if((request.headers.has("origin")&&request.headers.get("origin")!==origin)||["cross-site","same-site"].includes(request.headers.get("sec-fetch-site"))&&url.pathname!=="/api/account/google/callback")
+        return accountHTTP({code:"ORIGIN_MISMATCH"},403);
+      if(url.pathname.endsWith("/start")&&request.method==="POST"){
+        if(request.headers.get("origin")!==origin)return accountHTTP({code:"ORIGIN_MISMATCH"},403);
+        if(!await adapters.authorize(request))return accountHTTP({code:"ACCESS_DENIED"},403);
+      }
+      const headers=new Headers();
+      for(const name of ["origin","sec-fetch-site","content-type","content-length","x-kaz-account-context"]){
+        if(request.headers.has(name))headers.set(name,request.headers.get(name));
+      }
+      const cookies=Object.values(accountCookieNames).map(name=>{
+        const value=readAccountCookie(request,name);return value?name+"="+value:null;
+      }).filter(Boolean);
+      if(cookies.length)headers.set("cookie",cookies.join("; "));
+      const stub=namespace.get(namespace.idFromName("kaz-accounts-v1"));
+      return stub.fetch(new Request(request,{headers,redirect:"error"}));
+    };
+  }
+  return {config,adapters,accountService};
 }
 
 // A single route boundary for prepared integrations. The live Worker supplies
 // no configuration until the owner-approved provider and storage are installed.
 export async function dispatchPreparedIntegration(request,integrations={}){
   const url=new URL(request.url),path=url.pathname;
-  const {config,adapters,stores,transport}=integrations;
+  const {config,adapters,stores,transport,accountService}=integrations;
   const same=config?.enabled===true&&config.origin===url.origin&&url.protocol==="https:";
   if(path==="/api/research"||path==="/api/image/edit"){
     const research=path==="/api/research";
@@ -2052,6 +2180,10 @@ export async function dispatchPreparedIntegration(request,integrations={}){
     }
     if(!enabled)return json({code:"TOOL_UNAVAILABLE"},503);
     return research?handlePreparedResearch(request,config,adapters):handlePreparedImageEdit(request,config,adapters);
+  }
+  if(accountPaths.has(path)&&typeof accountService==="function"){
+    if(!same)return accountHTTP({code:"ACCOUNT_UNAVAILABLE"},503);
+    try{return await accountService(request)}catch{return accountHTTP({code:"ACCOUNT_UNAVAILABLE"},503)}
   }
   if(path==="/api/account/history"||path==="/api/account/memory")return handlePreparedAccountData(request,config,stores);
   if(["/api/account/google/start","/api/account/google/callback","/api/account/session","/api/account/logout"].includes(path))

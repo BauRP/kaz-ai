@@ -5470,7 +5470,7 @@
       send.disabled=busy||!approval;cancel.hidden=!busy;
     }
     // Render only validated source links and plain text, never provider HTML.
-    function renderResult(data){
+    function renderResult(data,plan){
       if(!data||!["complete","partial","empty","unavailable"].includes(data.status)||!Array.isArray(data.sources)||data.sources.length>12)throw Error("Invalid research result");
       if(wireMode==="research"&&!Array.isArray(data.claims))throw Error("Invalid research result");
       const sources=new Map(),fragment=document.createDocumentFragment();
@@ -5479,6 +5479,18 @@
         let url;try{url=new URL(item.url)}catch{throw Error("Invalid source")}
         if(!["https:","http:"].includes(url.protocol)||url.username||url.password)throw Error("Invalid source");
         sources.set(item.id,{...item,url:url.href});
+      }
+      // Show the outcome of each confirmed query, never provider HTML.
+      if(data.steps!==undefined){
+        if(!Array.isArray(data.steps)||data.steps.length!==plan.queries.length)throw Error("Invalid research steps");
+        const labels={ok:"Поиск завершён.",empty:"Источники не найдены.",unavailable:"Поиск пока недоступен."};
+        for(const [index,step] of data.steps.entries()){
+          if(!step||step.query!==plan.queries[index]||!Object.hasOwn(labels,step.status)||!Number.isInteger(step.count)||step.count<0||step.count>8||(step.status==="ok")!==(step.count>0))throw Error("Invalid research step");
+          const row=make("div","media-status");
+          row.dataset.researchStep=step.status;
+          row.append(make("p","",step.query),make("span","",uiText(labels[step.status])+" ("+step.count+")"));
+          fragment.append(row);
+        }
       }
       const claims=data.claims??[];
       if(!Array.isArray(claims)||claims.length>30)throw Error("Invalid research claims");
@@ -5526,7 +5538,7 @@
         const data=await mediaResponse(response,attempt.signal);
         if(!alive||attempt.signal.aborted||controller!==attempt)return;
         if(!response.ok&&!(response.status===502&&data?.code==="SYNTHESIS_UNAVAILABLE"&&data.status==="partial")&&!(response.status===503&&data?.status==="unavailable"))throw Error("Research unavailable");
-        renderResult(data);
+        renderResult(data,plan);
       }catch{if(alive)report(attempt.signal.aborted?"Запрос отменён.":"Поиск пока недоступен.")}
       finally{clearTimeout(timer);if(controller===attempt){controller=null;if(alive)setBusy(false)}}
     });

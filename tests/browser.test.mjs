@@ -4745,7 +4745,7 @@ test("research plan requires confirmation, never sends to an unavailable service
       if(new URL(req.url()).pathname==="/api/research"){
         if(req.method()==="GET")return route.fulfill({json:{enabled,modes:["search","research"]}});
         posts.push(req.postDataJSON());
-        return route.fulfill({json:{status:"complete",sources:[{id:"S1",title:"<b>Source</b>",snippet:"<img src=x onerror=alert(1)>",url:invalid?"javascript:alert(1)":"https://example.test/source"}],claims:[{kind:"finding",text:"<b>Finding</b>",sourceIds:["S1"]}]}});
+        return route.fulfill({json:{status:"partial",steps:[{query:"topic",status:"ok",count:1},{query:"other",status:"empty",count:0}],sources:[{id:"S1",title:"<b>Source</b>",snippet:"<img src=x onerror=alert(1)>",url:invalid?"javascript:alert(1)":"https://example.test/source"}],claims:[{kind:"finding",text:"<b>Finding</b>",sourceIds:["S1"]}]}});
       }
       return route.fulfill({contentType:"text/html",body:html});
     });
@@ -4761,6 +4761,8 @@ test("research plan requires confirmation, never sends to an unavailable service
     enabled=true;await page.locator("#researchSend").click();
     await page.locator("#researchResults a").waitFor();
     assert.deepEqual(posts[0].queries,["topic","other"]);
+    assert.equal(await page.locator("#researchResults [data-research-step]").count(),2);
+    assert.ok((await page.locator('#researchResults [data-research-step="empty"]').textContent()).includes("other"));
     assert.equal(await page.locator("#researchResults a").getAttribute("href"),"https://example.test/source");
     assert.equal(await page.locator("#researchResults b,#researchResults img").count(),0);
     invalid=true;await page.locator("#researchSend").click();

@@ -292,6 +292,23 @@ test('research evidence gives each confirmed query a fair share of the global so
   for(const query of calls)assert.equal(result.sources.filter(x=>x.title.startsWith(query+" ")).length,4);
   assert.deepEqual(result.sources.map(x=>x.id),Array.from({length:12},(_,i)=>"S"+(i+1)));
 });
+test('research runs two confirmed searches concurrently, preserves order and reports missing evidence',async()=>{
+  const calls=[],pending=new Map(),source=q=>[{url:"https://example.test/"+q,title:q,snippet:"Evidence"}];
+  const task=runRetrievedSearch(["first","second","third"],q=>{calls.push(q);return new Promise(resolve=>pending.set(q,resolve))});
+  await Promise.resolve();
+  assert.deepEqual(calls,["first","second"]);
+  pending.get("second")(source("second"));
+  for(let n=0;n<30&&!pending.has("third");n++)await Promise.resolve();
+  assert.deepEqual(calls,["first","second","third"]);
+  pending.get("third")([]);pending.get("first")(source("first"));
+  const result=await task;
+  assert.equal(result.status,"partial");assert.deepEqual(result.steps.map(s=>s.status),["ok","ok","empty"]);
+  assert.deepEqual(result.sources.map(s=>s.title),["first","second"]);
+  assert.equal((await runRetrievedSearch(["a","b"],async()=>[])).status,"empty");
+  const controller=new AbortController(),started=[];
+  const cancelled=runRetrievedSearch(["a","b","c"],q=>{started.push(q);return new Promise(()=>{})},controller.signal);
+  await Promise.resolve();controller.abort();await assert.rejects(cancelled,/Search cancelled/);assert.deepEqual(started,["a","b"]);
+});
 function accountStoreFixture(){
   const rows=new Map();
   return {rows,async putIfAbsent(key,value){if(rows.has(key))return false;rows.set(key,structuredClone(value));return true},

@@ -89,3 +89,28 @@ test('dictation benchmark requires approval, validates all samples, uses one aut
   const stopped=await verifyDictation({samples,allowLive:true,fetchFn:async()=>{calls++;return new Response('',{status:429})}});
   assert.equal(calls,1);assert.equal(stopped.complete,false);
 });
+
+test('public FLEURS benchmark preparation downloads only three fixed test rows, rejects foreign assets and never calls inference',async()=>{
+  const {prepareFleurs}=await import('../scripts/verify-site-dictation.mjs');
+  const configs=['kk_kz','ru_ru','en_us'],references=['Қазақ тілі','Русский язык','English language'];
+  const wav=Buffer.alloc(32044);wav.write('RIFF',0);wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(wav.length-44,40);wav.writeInt16LE(1,44);
+  let calls=[];
+  const fetchFn=async(url,opts)=>{
+    calls.push(url);assert.equal(opts.method,'GET');assert.equal(opts.redirect,'error');
+    const u=new URL(url);assert.equal(u.origin,'https://datasets-server.huggingface.co');
+    if(u.pathname==='/rows'){
+      const config=u.searchParams.get('config'),i=configs.indexOf(config);
+      assert.equal(u.searchParams.get('dataset'),'google/fleurs');assert.equal(u.searchParams.get('split'),'test');assert.equal(u.searchParams.get('offset'),'0');assert.equal(u.searchParams.get('length'),'1');
+      return Response.json({partial:false,rows:[{row_idx:0,truncated_cells:[],row:{raw_transcription:references[i],audio:[{src:u.origin+'/cached-assets/google/fleurs/--/revision/--/'+config+'/test/0/audio/audio.wav'}]}}]});
+    }
+    return new Response(wav);
+  };
+  const samples=await prepareFleurs({fetchFn,decode:x=>x});
+  assert.equal(calls.length,6);assert.deepEqual(samples.map(s=>s.reference),references);
+  assert.ok(samples.every(s=>s.audioMs===1000&&s.license==='CC BY 4.0'&&s.authorized===true));
+  assert.ok(calls.every(x=>!x.includes('/api/media')));
+  calls=[];
+  await assert.rejects(prepareFleurs({fetchFn:async()=>{calls.push(1);return Response.json({rows:[{row_idx:0,row:{raw_transcription:'test',audio:[{src:'https://elsewhere.example/audio.wav'}]}}]})},decode:x=>x}),/origin/);
+  assert.equal(calls.length,1);
+  await assert.rejects(prepareFleurs({fetchFn,decode:()=>new Uint8Array(3)}),/WAV/);
+});

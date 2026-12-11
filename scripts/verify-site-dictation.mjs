@@ -1,5 +1,6 @@
 // Explicitly authorized diagnostic only. Not a CI or website runtime task.
-import {readFile,stat} from 'node:fs/promises';
+import {readFile,stat,mkdir,writeFile} from 'node:fs/promises';
+import {spawnSync} from 'node:child_process';
 import {resolve,dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const SITE='https://kaz-ai.tengrize.workers.dev';
@@ -82,7 +83,88 @@ export async function verifyDictation({samples,allowLive=false,fetchFn=fetch,clo
   }
   return {scope:'post-stop HTTP only; not live speech or browser latency',complete:results.length===3&&results.every(r=>r.metrics!==null),results};
 }
+// Public benchmark data only. No model call, microphone, or site upload.
+const FLEURS_ORIGIN='https://datasets-server.huggingface.co';
+const FLEURS_CONFIGS={kk:'kk_kz',ru:'ru_ru',en:'en_us'};
+const FLEURS_LICENSE='CC BY 4.0';
+const FLEURS_SOURCE='https://huggingface.co/datasets/google/fleurs';
+async function boundedDownload(url,limit,fetchFn,signalFactory){
+  const response=await fetchFn(url,{method:'GET',redirect:'error',cache:'no-store',signal:signalFactory()});
+  if(!response.ok||!response.body)throw Error('Public benchmark download failed');
+  const declared=Number(response.headers.get('content-length'));
+  const reader=response.body.getReader();let ended=false,total=0;const chunks=[];
+  try{
+    if(declared>limit)throw Error('Benchmark response too large');
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done){ended=true;break}
+      total+=value.byteLength;
+      if(total>limit)throw Error('Benchmark response too large');
+      chunks.push(value);
+    }
+    const bytes=new Uint8Array(total);let offset=0;
+    for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}
+    return bytes;
+  }finally{
+    if(!ended)try{await reader.cancel()}catch{}
+    reader.releaseLock();
+  }
+}
+function decodeBenchmarkAudio(bytes){
+  // Diagnostic-only FFmpeg: no network protocols, bounded output and execution.
+  const r=spawnSync('ffmpeg',['-nostdin','-v','error','-protocol_whitelist','pipe','-i','pipe:0','-map','0:a:0','-ac','1','-ar','16000','-f','s16le','pipe:1'],{
+    input:bytes,maxBuffer:MAX_BYTES,timeout:20000,windowsHide:true
+  });
+  if(r.error||r.status!==0||!r.stdout?.length)throw Error('Benchmark audio conversion failed');
+  const pcm=r.stdout;
+  if(pcm.length%2||pcm.length+44>MAX_BYTES)throw Error('Invalid benchmark duration');
+  const wav=new Uint8Array(pcm.length+44),v=new DataView(wav.buffer);
+  for(const [offset,label] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']])for(let i=0;i<label.length;i++)wav[offset+i]=label.charCodeAt(i);
+  v.setUint32(4,wav.length-8,true);v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);v.setUint32(40,pcm.length,true);
+  wav.set(pcm,44);return wav;
+}
+export async function prepareFleurs({fetchFn=fetch,decode=decodeBenchmarkAudio,signalFactory=()=>AbortSignal.timeout(30000)}={}){
+  const samples=[];
+  for(const language of LANGUAGES){
+    const config=FLEURS_CONFIGS[language],url=new URL('/rows',FLEURS_ORIGIN);
+    for(const [key,value] of Object.entries({dataset:'google/fleurs',config,split:'test',offset:'0',length:'1'}))url.searchParams.set(key,value);
+    const payload=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await boundedDownload(url.href,256*1024,fetchFn,signalFactory)));
+    const entry=payload?.rows?.[0],row=entry?.row;
+    if(payload.partial===true||payload.rows?.length!==1||entry.row_idx!==0||entry.truncated_cells?.length||!row)throw Error('Unexpected benchmark row');
+    const reference=row.raw_transcription||row.transcription;
+    scoreDictation(reference,'');
+    const src=Array.isArray(row.audio)?row.audio[0]?.src:row.audio?.src;
+    if(typeof src!=='string'||src.length>8192)throw Error('Missing benchmark audio');
+    const audioURL=new URL(src);
+    if(audioURL.origin!==FLEURS_ORIGIN||audioURL.username||audioURL.password||
+       !audioURL.pathname.startsWith('/cached-assets/google/fleurs/')||!audioURL.pathname.includes('/'+config+'/test/0/'))throw Error('Unexpected benchmark asset origin');
+    const bytes=await decode(await boundedDownload(audioURL.href,8*1024*1024,fetchFn,signalFactory));
+    const audioMs=wavDurationMs(bytes);
+    if(audioMs<1000)throw Error('Benchmark audio too short');
+    let nonzero=false;for(let i=44;i<bytes.length;i++)if(bytes[i]!==0){nonzero=true;break}
+    if(!nonzero)throw Error('Empty benchmark audio');
+    samples.push({language,reference,bytes,authorized:true,source:FLEURS_SOURCE,license:FLEURS_LICENSE,config,split:'test',row:0,audioMs});
+  }
+  return samples;
+}
+async function saveFleurs(dir){
+  const samples=await prepareFleurs();
+  const output=resolve(dir);
+  // Never overwrite existing files; download and validate all samples first.
+  await mkdir(output);
+  const manifest=[];
+  for(const {bytes,audioMs,...sample} of samples){
+    const wav=sample.language+'.wav';
+    await writeFile(resolve(output,wav),bytes,{flag:'wx'});
+    manifest.push({...sample,wav,conversion:'mono 16 kHz signed PCM16 WAV'});
+  }
+  await writeFile(resolve(output,'manifest.json'),JSON.stringify(manifest,null,2)+'\n',{flag:'wx'});
+  console.log('Prepared three public benchmark recordings. No recognition requests sent.');
+}
+
 async function main(args){
+  if(args.length===2&&args[0]==='--prepare-fleurs'){await saveFleurs(args[1]);return}
   if(args.length!==2||args[0]!=='--allow-live-ai')throw Error('Explicit live AI approval required');
   const manifestPath=resolve(args[1]),manifest=JSON.parse(await readFile(manifestPath,'utf8'));
   if(!Array.isArray(manifest)||manifest.length!==3)throw Error('Invalid manifest');
@@ -98,5 +180,5 @@ async function main(args){
   if(!result.complete)process.exitCode=1;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
-  try{await main(process.argv.slice(2))}catch{console.error('Dictation diagnostic not completed; check explicit approval, three authorized WAV files and references.');process.exitCode=1}
+  try{await main(process.argv.slice(2))}catch{console.error('Dictation diagnostic not completed; check benchmark download/FFmpeg or explicit live approval and three authorized WAV files.');process.exitCode=1}
 }

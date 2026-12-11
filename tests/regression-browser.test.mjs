@@ -5413,3 +5413,46 @@ test('oversized name paste cannot save truncated chat or project names',async()=
     assert.ok((await page.locator('#projectsWorkspace').innerText()).includes('Corrected folder'));
   });
 });
+
+
+test('numeric TeX fractions hide style commands without changing literal or code content',async()=>{
+  await withPage(async page=>{
+    const result=await page.evaluate(()=>{
+      const values=['\\[\\displaystyle \\frac{5}{14}\\]','\\(\\textstyle \\tfrac{5}{14}\\)','\\displaystyle \\dfrac{5}{14}','\\displaystyle (5) / (14)'];
+      return {math:values.map(v=>window.KazFormat.render(v).textContent),
+        literal:window.KazFormat.render(values[0],{literal:true}).textContent,
+        code:window.KazFormat.render('~~~tex\n'+values[2]+'\n~~~').querySelector('pre code').textContent};
+    });
+    assert.deepEqual(result.math,['5/14','5/14','5/14','5/14']);
+    assert.equal(result.literal,'\\[\\displaystyle \\frac{5}{14}\\]');
+    assert.equal(result.code,'\\displaystyle \\dfrac{5}{14}');
+  });
+});
+
+test('re-entering an unanswered question retries once at every selected reasoning level',async()=>{
+  await withPage(async page=>{
+    const html=readFileSync('public/preview.html','utf8'),requests=[];
+    const question='Честную монету подбросили 8 раз. Орёл выпал ровно 4 раза. Вероятность хотя бы трёх орлов подряд?';
+    await page.route('https://kaz-ai.test/**',route=>{
+      if(new URL(route.request().url()).pathname!='/api/chat')return route.fulfill({status:200,contentType:'text/html',body:html});
+      requests.push(route.request().postDataJSON());
+      return route.fulfill(requests.length%2===1?{status:503,contentType:'application/json',body:JSON.stringify({error:'AI_UNAVAILABLE'})}:{status:200,contentType:'application/json',body:JSON.stringify({text:'\\[\\displaystyle \\frac{5}{14}\\]'})});
+    });
+    for(const level of ['low','medium','high']){
+      await page.goto('https://kaz-ai.test/');
+      await page.locator('#reasonToggle').click();
+      await page.locator('#reasonMenu [data-reason="'+level+'"]').click();
+      await page.locator('#messageInput').fill(question);await page.locator('#sendButton').click();
+      await page.locator('#sessionRetry').waitFor({state:'visible'});
+      await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden);
+      await page.locator('#messageInput').fill(question);await page.locator('#sendButton').click();
+      await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&window.KazSession.snapshot().threads[0]?.messages===2);
+      assert.equal(await page.locator('#chatMessages .answer-math').last().textContent(),'5/14');
+      for(const request of requests.slice(-2)){
+        assert.equal(request.effort,level);
+        assert.deepEqual(request.messages,[{role:'user',content:question}]);
+      }
+    }
+    assert.equal(requests.length,6);
+  });
+});

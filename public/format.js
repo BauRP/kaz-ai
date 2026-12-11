@@ -28,7 +28,10 @@
       to:"→",Rightarrow:"⇒",ldots:"…",in:"∈"};
     const sup={"0":"⁰","1":"¹","2":"²","3":"³","4":"⁴","5":"⁵","6":"⁶","7":"⁷","8":"⁸","9":"⁹","n":"ⁿ","i":"ⁱ","+":"⁺","-":"⁻"};
     const sub={"0":"₀","1":"₁","2":"₂","3":"₃","4":"₄","5":"₅","6":"₆","7":"₇","8":"₈","9":"₉","i":"ᵢ","n":"ₙ"};
-    return String(input).trim().replace(/\\frac\s*\{([^{}]{1,100})\}\s*\{([^{}]{1,100})\}/g,"($1) ⁄ ($2)")
+    return String(input).trim()
+      .replace(/\\(?:displaystyle|textstyle|scriptstyle|scriptscriptstyle)\b\s*/g,"")
+      .replace(/\\(?:dfrac|tfrac|frac)\s*\{\s*([+-]?\d+)\s*\}\s*\{\s*([+-]?\d+)\s*\}/g,"$1/$2")
+      .replace(/\\(?:dfrac|tfrac|frac)\s*\{([^{}]{1,100})\}\s*\{([^{}]{1,100})\}/g,"($1) ⁄ ($2)")
       .replace(/\\sqrt\s*\{([^{}]{1,100})\}/g,"√($1)")
       .replace(/\\([A-Za-z]+)/g,(v,k)=>map[k]||v)
       .replace(/\^\{([0-9+ni-]{1,12})\}|\^([0-9+ni-])/g,(m,a,b)=>[...(a||b)].map(x=>sup[x]||x).join(""))
@@ -264,6 +267,13 @@
         root.append(code(label,body.join("\n"),options,closed));continue;
       }
       const trimmed=line.trim();
+      // Some models emit a standalone TeX style command without delimiters.
+      // Recognize only an entire numeric fraction, never arbitrary prose or code.
+      const bareFraction=/^\\(?:displaystyle|textstyle)\s+(?:\\(?:dfrac|tfrac|frac)\s*\{\s*[+-]?\d+\s*\}\s*\{\s*[+-]?\d+\s*\}|\(?[+-]?\d+\)?\s*[/⁄]\s*\(?[+-]?\d+\)?)\s*$/.exec(trimmed);
+      if(bareFraction){
+        const value=mathValue(trimmed).replace(/^\(?([+-]?\d+)\)?\s*[/⁄]\s*\(?([+-]?\d+)\)?$/,"$1/$2");
+        const el=math(value,true);el.title=trimmed;root.append(el);i++;continue;
+      }
       if(trimmed.startsWith("$$")||trimmed.startsWith("\\[")){
         const start=trimmed.startsWith("$$")?"$$":"\\[",end=start==="$$"?"$$":"\\]",body=[];
         let part=trimmed.slice(start.length),next=i+1;

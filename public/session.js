@@ -1908,9 +1908,16 @@
     }
     const familyGreeting=isMotherName(text);
     const previous=state.screen==="welcome"?null:selected();
+    const last=previous?.messages.at(-1);
+    const savedRetry=previous&&retryStates.get(previous);
+    // Re-entering the same unanswered question after an error or Stop is a
+    // manual retry, not a second user turn. A completed turn remains repeatable.
+    const repeatUnanswered=!familyGreeting&&Boolean(last?.role==="user"&&last.content===text&&
+      savedRetry?.lastId===last.id&&savedRetry.replaceId===null);
     let preparedHistory=null;
     if(!familyGreeting&&allowRemote()){
-      const projected=[...remoteHistory(previous?.messages||[]),{role:"user",content:text}];
+      const projected=remoteHistory(previous?.messages||[]);
+      if(!repeatUnanswered)projected.push({role:"user",content:text});
       if(missingHelperSource(projected)){
         notify(uiText("Сначала введите текст или описание задачи."));
         $("#messageInput").focus();return;
@@ -1928,8 +1935,10 @@
       }
     }
     const chat=previous||newThread(text);
-    clearIncomplete(chat);
-    chat.messages.push({id:nextId(),role:"user",content:text});
+    if(!repeatUnanswered){
+      clearIncomplete(chat);
+      chat.messages.push({id:nextId(),role:"user",content:text});
+    }
     if(familyGreeting)chat.messages.push({id:nextId(),role:"assistant",content:motherGreeting,localGreeting:true});
     touchChat(chat);displayThread(chat);
     $("#messageInput").value="";drafts.delete(chat.id);rejectedComposerDrafts.delete(chat.id);rejectedComposerDrafts.delete(null);welcomeDraft="";resizeInput();

@@ -160,3 +160,59 @@ jobs:
           console.log(JSON.stringify(report));
           if(!report.completed)process.exitCode=1;
           NODE
+
+  all-levels:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' &&
+      github.event.head_commit.message == 'Fix Kaz AI chat retry and math rendering; diagnose three levels'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: Install existing browser driver
+        run: npm install --ignore-scripts --package-lock=false --no-audit --no-fund
+      - name: Test the actual published site on three levels, one synthetic request per level
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { chromium } from 'playwright-core';
+          import { existsSync } from 'node:fs';
+          const origin='https://kaz-ai.tengrize.workers.dev';
+          const executablePath=['/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium'].find(existsSync);
+          const browser=await chromium.launch({...(executablePath?{executablePath}:{channel:'chrome'}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+          const samples=[];
+          try{
+            for(const level of ['low','medium','high']){
+              const page=await browser.newPage({viewport:{width:1400,height:900}});
+              const sample={level,requests:0,effortMatches:false,status:null,answerVisible:false,correctFraction:false,cleanFormat:false,pageErrors:0,elapsedMs:null};
+              try{
+                page.on('pageerror',()=>sample.pageErrors++);
+                page.on('request',r=>{if(r.url()===origin+'/api/chat'&&r.method()==='POST'){sample.requests++;try{sample.effortMatches=r.postDataJSON().effort===level}catch{}}});
+                page.on('response',r=>{if(r.url()===origin+'/api/chat'&&r.request().method()==='POST')sample.status=r.status()});
+                await page.goto(origin+'/',{waitUntil:'domcontentloaded',timeout:30000});
+                await page.locator('#reasonToggle').click();
+                await page.locator('#reasonMenu [data-reason="'+level+'"]').click();
+                await page.locator('#messageInput').fill('Честную монету подбросили 8 раз. Известно, что орёл выпал ровно 4 раза. Какова вероятность, что хотя бы раз выпали три орла подряд? Серия из четырёх орлов тоже считается. Ответь одной несократимой дробью без пояснений.');
+                const start=Date.now();
+                await page.locator('#sendButton').click();
+                await page.waitForFunction(()=>document.querySelector('#sessionStop').hidden&&(
+                  document.querySelector('#chatMessages .message-assistant .rich-answer')||
+                  !document.querySelector('#statusBanner').hidden),null,{timeout:100000});
+                sample.elapsedMs=Date.now()-start;
+                const result=await page.locator('#chatMessages .message-assistant .rich-answer').last().textContent({timeout:1500}).catch(()=>null);
+                if(typeof result==='string'){
+                  sample.answerVisible=Boolean(result.trim());
+                  sample.correctFraction=/^\s*(?:\\displaystyle\s*)?(?:\(?5\)?\s*[/⁄]\s*\(?14\)?|\\(?:dfrac|tfrac|frac)\{5\}\{14\})\s*$/.test(result);
+                  sample.cleanFormat=!/\\[A-Za-z]+/.test(result)&&/^\s*5\s*[/⁄]\s*14\s*$/.test(result);
+                }
+              }catch(e){sample.failure=e?.name==='TimeoutError'?'timeout':'browser_or_interface_error'}
+              finally{await page.close()}
+              samples.push(sample);console.log(JSON.stringify(sample));
+            }
+          }finally{await browser.close()}
+          if(!samples.every(s=>s.requests===1&&s.effortMatches&&s.status===200&&s.answerVisible&&s.correctFraction&&s.cleanFormat&&s.pageErrors===0&&!s.failure))process.exitCode=1;
+          NODE

@@ -4711,14 +4711,19 @@ test("cloud history restores confirmed copies without a cloud write",async()=>{
   await withDesignPreview(async page=>{
     const html=readFileSync(resolve("public/preview.html"),"utf8"),context="a".repeat(43);
     const data={version:1,projects:[{id:"cloud-p",name:"Cloud folder"}],chats:[{id:"cloud-c",title:"Cloud chat",pinned:true,projectId:"cloud-p",temporary:false,messages:[{id:"cloud-m1",role:"user",content:"Cloud question"},{id:"cloud-m2",role:"assistant",content:"Cloud answer"}]}]};
-    let reads=0,writes=0;
+    let reads=0,writes=0,revision=1;
     await page.route("https://kaz-ai.test/**",async route=>{
       const req=route.request(),path=new URL(req.url()).pathname;
       if(path==="/api/account/session")return route.fulfill({headers:{"x-kaz-account-context":context},json:{authenticated:true}});
       if(path==="/api/account/history"){
         assert.equal(req.headers()["x-kaz-account-context"],context);
-        if(req.method()!=="GET")writes++;else reads++;
-        return route.fulfill({json:{revision:1,data}});
+        if(req.method()!=="GET"){
+          writes++;const body=req.postDataJSON();assert.equal(body.merge,true);assert.equal(body.confirmed,true);
+          assert.equal(body.revision,revision);assert.equal(body.data.chats.length,1);
+          assert.equal(body.data.chats[0].title,"Cloud chat");
+          return route.fulfill({json:{revision:++revision}});
+        }
+        reads++;return route.fulfill({json:{revision,data}});
       }
       return route.fulfill({contentType:"text/html",body:html});
     });
@@ -4735,6 +4740,12 @@ test("cloud history restores confirmed copies without a cloud write",async()=>{
     assert.equal(await page.locator("#historyRestore").isDisabled(),true);
     const restored=await page.evaluate(()=>window.KazSession.snapshot().threads[0]);
     assert.equal(restored.title,"Cloud chat");assert.notEqual(restored.id,"cloud-c");
+    await page.locator("#historyMerge").click();assert.equal(writes,0);
+    await page.locator("#accountCancelConfirm").click();assert.equal(writes,0);
+    await page.locator("#historyMerge").click();await page.locator("#accountConfirm").click();
+    await page.waitForFunction(()=>document.querySelector("#accountStatus").textContent.includes("сохранены"));
+    assert.equal(writes,1);assert.equal(reads,3);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),1);
   });
 });
 test("research plan requires confirmation, never sends to an unavailable service and renders only validated source links",async()=>{

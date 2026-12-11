@@ -5274,7 +5274,7 @@
       const response=await mediaAwait(fetch(path,{method,headers,credentials:"same-origin",cache:"no-store",redirect:"error",signal,...(body===undefined?{}:{body:JSON.stringify(body)})}),signal);
       if(!/^application\/json(?:\s*;|$)/i.test(response.headers.get("content-type")||""))throw Error("ACCOUNT_UNAVAILABLE");
       const data=await mediaResponse(response,signal);
-      if(!response.ok)throw Error(data?.code==="SESSION_CONTEXT_CHANGED"||response.status===401?"AUTH_REQUIRED":response.status===409?"REVISION_CONFLICT":"ACCOUNT_UNAVAILABLE");
+      if(!response.ok)throw Error(data?.code==="SESSION_CONTEXT_CHANGED"||response.status===401?"AUTH_REQUIRED":response.status===409?"REVISION_CONFLICT":response.status===413&&data?.code==="HISTORY_LIMIT"?"HISTORY_LIMIT":"ACCOUNT_UNAVAILABLE");
       return {data,context:response.headers.get("x-kaz-account-context")};
     }
     async function run(task){
@@ -5285,7 +5285,7 @@
       try{await task(attempt.signal)}
       catch(e){if(alive){
         if(e.message==="AUTH_REQUIRED"||e.message==="REVISION_CONFLICT"){nextChatMemory=null;clear();report(e.message==="AUTH_REQUIRED"?"Сессия изменилась. Проверьте вход заново.":"Данные изменились. Обновите их перед повтором.")}
-        else report(attempt.signal.aborted?"Запрос отменён.":"Аккаунт пока недоступен.");
+        else report(attempt.signal.aborted?"Запрос отменён.":e.message==="HISTORY_LIMIT"?"Недостаточно места для объединения переписок.":"Аккаунт пока недоступен.");
       }}finally{clearTimeout(timer);if(controller===attempt){controller=null;if(alive)busy(false)}}
     }
     function confirm(label,task){
@@ -5316,10 +5316,10 @@
       if(!alive||signal.aborted)return;
       record=checkedRecord(response.data);nextChatMemory=null;renderData();report("Изменения сохранены.");
     }
-    async function changeHistory(method,data,signal){
+    async function changeHistory(method,data,signal,merge=false){
       if(!authenticated||!context||!Number.isSafeInteger(record?.revision))throw Error("AUTH_REQUIRED");
       const revision=record.revision;
-      const response=await request("/api/account/history",method,signal,{revision,confirmed:true,...(method==="PUT"?{data}:{})},context);
+      const response=await request("/api/account/history",method,signal,{revision,confirmed:true,...(method==="PUT"?{data,...(merge?{merge:true}:{})}:{})},context);
       if(!alive||signal.aborted)return;
       if(response.data?.revision!==revision+1)throw Error("Invalid revision");
       record=null;content.replaceChildren();
@@ -5370,6 +5370,15 @@
           let data;try{data=validateAccountSnapshot(accountSnapshotForSave())}catch{report("Не удалось подготовить историю.");return}
           if(!data.chats.length&&!data.projects.length){report("Нет переписок для сохранения.");return}
           confirm("Заменить облачную историю текущими текстовыми переписками?",signal=>changeHistory("PUT",data,signal));
+        });
+        control("historyMerge","Добавить переписки без замены",()=>{
+          if(abort||dictationJob){report("Дождитесь завершения текущего запроса.");return}
+          let data;try{data=validateAccountSnapshot(accountSnapshotForSave())}catch{report("Не удалось подготовить историю.");return}
+          if(!data.chats.length&&!data.projects.length){report("Нет переписок для сохранения.");return}
+          confirm("Добавить новые переписки, сохранив облачную историю?",signal=>{
+            if(abort||dictationJob){report("Дождитесь завершения текущего запроса.");return}
+            return changeHistory("PUT",data,signal,true);
+          });
         });
         const restore=control("historyRestore","Восстановить переписки",()=>{
           const revision=record?.revision,sessionContext=context;

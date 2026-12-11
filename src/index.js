@@ -399,6 +399,47 @@ export function normalizeAccountHistory(input){
   }
   return {version:1,projects,chats};
 }
+// Preserve existing cloud chats and append distinct local chats.
+export function mergeAccountHistory(cloud,local){
+  const base=normalizeAccountHistory(cloud),incoming=normalizeAccountHistory(local);
+  const projects=new Map(base.projects.map(p=>[p.id,p])),projectMap=new Map();
+  const chats=new Set(base.chats.map(c=>c.id)),messages=new Set(base.chats.flatMap(c=>c.messages.map(m=>m.id)));
+  const reserve=(set,id,kind)=>{
+    if(!set.has(id))return id;
+    for(let n=1;n<=100001;n++){
+      const candidate="merge-"+kind+"-"+id.slice(0,60)+"-"+n;
+      if(!set.has(candidate))return candidate;
+    }
+    throw Error("History merge limit");
+  };
+  const assigned=new Set();
+  for(const p of incoming.projects){
+    let target=projects.get(p.id);
+    if(target?.name!==p.name||assigned.has(target?.id)){
+      const prefix="merge-p-"+p.id.slice(0,60)+"-";
+      const remapped=base.projects.find(x=>x.id.startsWith(prefix)&&x.name===p.name&&!assigned.has(x.id));
+      const same=base.projects.filter(x=>x.name===p.name);
+      target=remapped||(same.length===1&&incoming.projects.filter(x=>x.name===p.name).length===1&&!assigned.has(same[0].id)?same[0]:null);
+    }
+    if(!target){
+      target={id:reserve(projects,p.id,"p"),name:p.name};
+      base.projects.push(target);projects.set(target.id,target);
+    }
+    assigned.add(target.id);projectMap.set(p.id,target.id);
+  }
+  const signature=c=>JSON.stringify([c.title,c.pinned,c.projectId,c.messages.map(m=>[m.role,m.content])]);
+  const seen=new Set(base.chats.map(signature));
+  for(const chat of incoming.chats){
+    const c={...chat,projectId:chat.projectId===null?null:projectMap.get(chat.projectId)};
+    const key=signature(c);if(seen.has(key))continue;
+    c.id=reserve(chats,c.id,"c");chats.add(c.id);
+    c.messages=c.messages.map(m=>{
+      const id=reserve(messages,m.id,"m");messages.add(id);return {...m,id};
+    });
+    base.chats.push(c);seen.add(key);
+  }
+  try{return normalizeAccountHistory(base)}catch{throw Error("History merge limit")}
+}
 function accountRecordKey(session,kind){
   if(!session||typeof session.account!=="string"||!/^account:v1:[A-Za-z0-9_-]{43}$/.test(session.account))throw Error("Account session required");
   return session.account+":"+kind;
@@ -509,9 +550,10 @@ export async function handlePreparedAccountData(request,config,stores,now=Math.f
       }catch{return error("INVALID_REQUEST",400)}
       if(!body||typeof body!=="object"||Array.isArray(body)||!Number.isSafeInteger(body.revision)||body.revision<0||
         body.revision>=Number.MAX_SAFE_INTEGER||body.confirmed!==true)return error("INVALID_REQUEST",400);
-      const allowed=history?(method==="PUT"?["revision","confirmed","data"]:["revision","confirmed"]):["revision","confirmed","action"];
+      const allowed=history?(method==="PUT"?["revision","confirmed","data","merge"]:["revision","confirmed"]):["revision","confirmed","action"];
       if(Object.keys(body).some(key=>!allowed.includes(key)))return error("INVALID_REQUEST",400);
       if(history&&method==="PUT"){
+        if(Object.hasOwn(body,"merge")&&body.merge!==true)return error("INVALID_REQUEST",400);
         try{
           // Reject rather than accept private material on the wire. The
           // client must filter it before making a request.
@@ -535,7 +577,16 @@ export async function handlePreparedAccountData(request,config,stores,now=Math.f
       const current=await readAccountSession(token,tx.sessions,now);
       if(!current||current.account!==session.account)return null;
       if(!write)return history?readAccountHistory(token,tx.sessions,tx.data,now):readAccountMemory(token,tx.sessions,tx.data,now);
-      if(history)return method==="PUT"?writeAccountHistory(token,tx.sessions,tx.data,body.revision,body.data,now):deleteAccountHistory(token,tx.sessions,tx.data,body.revision,now);
+      if(history){
+        if(method!=="PUT")return deleteAccountHistory(token,tx.sessions,tx.data,body.revision,now);
+        let data=body.data;
+        if(body.merge===true){
+          const latest=await readAccountHistory(token,tx.sessions,tx.data,now);
+          if(latest.revision!==body.revision)throw Error("History revision conflict");
+          data=mergeAccountHistory(latest.data,data);
+        }
+        return writeAccountHistory(token,tx.sessions,tx.data,body.revision,data,now);
+      }
       return changeAccountMemory(token,tx.sessions,tx.data,body.revision,{...body.action,confirmed:true},now);
     });
     return result==null?error("AUTH_REQUIRED",401):accountHTTP(result);
@@ -543,6 +594,7 @@ export async function handlePreparedAccountData(request,config,stores,now=Math.f
     const message=String(e?.message||"");
     if(message==="History revision conflict"||message==="Memory revision conflict")return error("REVISION_CONFLICT",409);
     if(message==="Account session required")return error("AUTH_REQUIRED",401);
+    if(message==="History merge limit")return error("HISTORY_LIMIT",413);
     if(["Explicit memory consent required","Memory write not permitted","Memory not found","Invalid memory action","Invalid account data","Invalid account data ID","Memory preparation limit"].includes(message))return error("INVALID_REQUEST",400);
     return error("ACCOUNT_UNAVAILABLE",503);
   }

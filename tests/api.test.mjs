@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import worker,{selectChatMemory,KazAccountStorage,createDurableAccountBackend,dispatchPreparedIntegration,createPreparedAccountStores,handlePreparedResearch,handlePreparedImageEdit,handlePreparedAccountData,handlePreparedAccountAuth,synthesizeRetrievedResearch,selectTaskModel,createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence,createAccountSession,readAccountSession,revokeAccountSession,readAccountHistory,writeAccountHistory,deleteAccountHistory,changeAccountMemory,readAccountMemory,accountMemoryForChat} from '../src/index.js';
+import worker,{mergeAccountHistory,selectChatMemory,KazAccountStorage,createDurableAccountBackend,dispatchPreparedIntegration,createPreparedAccountStores,handlePreparedResearch,handlePreparedImageEdit,handlePreparedAccountData,handlePreparedAccountAuth,synthesizeRetrievedResearch,selectTaskModel,createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence,createAccountSession,readAccountSession,revokeAccountSession,readAccountHistory,writeAccountHistory,deleteAccountHistory,changeAccountMemory,readAccountMemory,accountMemoryForChat} from '../src/index.js';
 import {readFileSync} from 'node:fs';
 
 test('integration router advertises only configured capabilities and keeps live unavailable routes private',async()=>{
@@ -395,6 +395,23 @@ test('research synthesis resolves real sources and refuses invented citation IDs
   const empty=await runRetrievedSearch(["topic"],async()=>[]);
   assert.deepEqual(await synthesizeRetrievedResearch("topic",empty,async()=>{throw Error("must not call")}),{status:"empty",claims:[],sources:[]});
 });
+test('history merge preserves cloud chats, deduplicates exact content and remaps colliding local IDs',()=>{
+  const p={id:"p",name:"Cloud"},c={id:"c",title:"Existing",pinned:false,temporary:false,projectId:"p",messages:[{id:"m",role:"user",content:"Cloud"}]};
+  const cloud={version:1,projects:[p],chats:[c]};
+  const local={version:1,projects:[{id:"p",name:"Local"}],chats:[{...c,title:"New",messages:[{id:"m",role:"user",content:"Local"}]}]};
+  const combined=mergeAccountHistory(cloud,local);
+  assert.deepEqual(combined.chats[0],c);assert.equal(combined.chats.length,2);
+  assert.notEqual(combined.chats[1].id,"c");assert.notEqual(combined.chats[1].messages[0].id,"m");
+  assert.equal(combined.projects.find(p=>p.id===combined.chats[1].projectId).name,"Local");
+  assert.deepEqual(mergeAccountHistory(combined,local),combined);
+  assert.deepEqual(cloud,{version:1,projects:[p],chats:[c]});
+  const limit={version:1,projects:[],chats:Array.from({length:200},(_,i)=>({...c,id:"c"+i,projectId:null,messages:[{id:"m"+i,role:"user",content:"Cloud "+i}]}))};
+  assert.throws(()=>mergeAccountHistory(limit,local),/History merge limit/);
+  const sameNames={version:1,projects:[{id:"p",name:"Same"},{id:"p2",name:"Same"}],chats:[]};
+  const distinct=mergeAccountHistory(cloud,sameNames);
+  assert.equal(distinct.projects.length,3);
+  assert.deepEqual(mergeAccountHistory(distinct,sameNames),distinct);
+});
 test('prepared private data endpoints require session, same origin and consent, reject temporary history and stale revisions',async()=>{
   const origin="https://private.example",now=1800000000,config={enabled:true,dataEnabled:true,origin};
   const sessions=accountStoreFixture(),data=accountStoreFixture();
@@ -417,7 +434,14 @@ test('prepared private data endpoints require session, same origin and consent, 
   assert.deepEqual((await (await call("history")).json()).data.chats,[chat]);
   assert.deepEqual((await (await call("history","GET",undefined,bob)).json()).data.chats,[]);
   assert.equal((await call("history","PUT",{revision:0,confirmed:true,data:history})).status,409);
-  assert.equal((await call("history","DELETE",{revision:1,confirmed:true})).status,200);
+  const newChat={...chat,title:"B",messages:[{id:"m",role:"user",content:"private B"}]};
+  assert.equal((await call("history","PUT",{revision:1,confirmed:true,merge:false,data:history})).status,400);
+  assert.deepEqual(await (await call("history","PUT",{revision:1,confirmed:true,merge:true,data:{...history,chats:[newChat]}})).json(),{revision:2});
+  const merged=(await (await call("history")).json()).data;
+  assert.equal(merged.chats.length,2);assert.deepEqual(merged.chats[0],chat);assert.equal(merged.chats[1].title,"B");
+  assert.equal((await call("history","PUT",{revision:1,confirmed:true,merge:true,data:history})).status,409);
+  assert.deepEqual((await (await call("history","GET",undefined,bob)).json()).data.chats,[]);
+  assert.equal((await call("history","DELETE",{revision:2,confirmed:true})).status,200);
   assert.deepEqual((await (await call("history")).json()).data.chats,[]);
   assert.equal((await call("memory","POST",{revision:0,confirmed:true,action:{type:"enable"}})).status,200);
   assert.equal((await call("memory","POST",{revision:1,confirmed:true,action:{type:"add",temporary:true,text:"secret"}})).status,400);

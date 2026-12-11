@@ -1986,6 +1986,28 @@ async function handleMedia(request,env,url){
   }
 }
 
+// A single route boundary for prepared integrations. The live Worker supplies
+// no configuration until the owner-approved provider and storage are installed.
+export async function dispatchPreparedIntegration(request,integrations={}){
+  const url=new URL(request.url),path=url.pathname;
+  const {config,adapters,stores,transport}=integrations;
+  const same=config?.enabled===true&&config.origin===url.origin&&url.protocol==="https:";
+  if(path==="/api/research"||path==="/api/image/edit"){
+    const research=path==="/api/research";
+    const enabled=Boolean(same&&typeof adapters?.authorize==="function"&&(research?config.researchEnabled===true&&typeof adapters.search==="function":config.imageEditEnabled===true&&typeof adapters.edit==="function"));
+    if(request.method==="GET"){
+      if(url.search)return json({code:"NOT_FOUND"},404);
+      return json(research?{enabled,modes:enabled?(typeof adapters.synthesize==="function"?["search","research"]:["search"]):[]}:{enabled});
+    }
+    if(!enabled)return json({code:"TOOL_UNAVAILABLE"},503);
+    return research?handlePreparedResearch(request,config,adapters):handlePreparedImageEdit(request,config,adapters);
+  }
+  if(path==="/api/account/history"||path==="/api/account/memory")return handlePreparedAccountData(request,config,stores);
+  if(["/api/account/google/start","/api/account/google/callback","/api/account/session","/api/account/logout"].includes(path))
+    return handlePreparedAccountAuth(request,config,stores,transport);
+  return null;
+}
+
 export default {
   async fetch(request,env){
     const url=new URL(request.url);
@@ -2002,6 +2024,7 @@ export default {
       });
     }
     if(url.pathname==="/api/media")return handleMedia(request,env,url);
+    const integration=await dispatchPreparedIntegration(request);if(integration)return integration;
     if(url.pathname!=="/api/chat")return env.ASSETS.fetch(request);
     if(request.method!=="POST")return codeError("METHOD_NOT_ALLOWED","Используйте POST.",405);
     const origin=request.headers.get("origin");

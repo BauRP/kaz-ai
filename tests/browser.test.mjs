@@ -4161,6 +4161,26 @@ test("generated image can be explicitly saved in a session chat and downloaded a
     await page.locator("#mediaTool textarea").first().fill("Make the sky blue");
     await page.locator("#mediaRun").click();
     assert.equal(await page.locator("#mediaEditReady").isVisible(),true);assert.equal(calls,3);
+    let editPosts=0,editChecks=0;
+    await page.route("**/api/image/edit",async route=>{
+      if(route.request().method()==="POST"){editPosts++;return route.fulfill({status:503,json:{code:"TOOL_UNAVAILABLE"}})}
+      editChecks++;return route.fulfill({json:{enabled:false}});
+    });
+    await page.locator("#mediaEditSend").click();
+    await page.waitForFunction(()=>!document.querySelector("#mediaEditSend").disabled);
+    assert.equal(editChecks,1);assert.equal(editPosts,0);assert.equal(calls,3);
+    const edited=readFileSync(resolve("public/favicon-32-v2.png")).toString("base64");
+    await page.unroute("**/api/image/edit");
+    await page.route("**/api/image/edit",async route=>{
+      if(route.request().method()==="GET")return route.fulfill({json:{enabled:true}});
+      editPosts++;const body=route.request().postDataJSON();
+      assert.deepEqual(body,{confirmed:true,prompt:"Make the sky blue",data:png.toString("base64")});
+      return route.fulfill({json:{mime:"image/png",data:edited}});
+    });
+    await page.locator("#mediaEditSend").click();
+    await page.locator("#mediaDownload").waitFor({state:"visible"});
+    assert.equal(editPosts,1);assert.equal(calls,3);
+    assert.equal(await page.locator("#mediaEditReady").isVisible(),false);
     await page.locator("#mediaTool textarea").first().fill("Make the sky green");
     assert.equal(await page.locator("#mediaEditReady").isVisible(),false);
     await page.locator("#mediaRun").click();
@@ -4675,7 +4695,9 @@ test("cloud history restores confirmed copies without a cloud write",async()=>{
       return route.fulfill({contentType:"text/html",body:html});
     });
     await page.goto("https://kaz-ai.test/");
-    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-52"]').click();
+    await page.locator('.sidebar .google-button').click();
+    await page.locator('[data-action="google-demo"]').click();
+    await page.locator("#accountRefresh").click();await page.locator("#accountHistory").click();
     await page.locator("#accountRefresh").click();await page.locator("#historyRestore").waitFor();
     await page.locator("#historyRestore").click();
     assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);

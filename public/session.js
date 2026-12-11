@@ -4730,8 +4730,9 @@
     const promptRestore=ctrl("Вернуть запрос результата","mediaPromptRestore");promptRestore.hidden=true;
     promptRestore.addEventListener("click",()=>{if(!alive||busy||videoPreparation||promptRestore.hidden||!resultEntry?.prompt)return;prompt.value=resultEntry.prompt;promptRejected=false;prompt.dispatchEvent(new Event("input",{bubbles:true}));report("");prompt.focus()});
     const photoPreview=make("img","media-picture");photoPreview.id="mediaPhotoPreview";photoPreview.alt="Прикреплённая фотография";photoPreview.hidden=true;let previewToken=0,photoData=null,videoPreparation=null,editApproval=null;
-    const editReady=make("p","media-status");editReady.id="mediaEditReady";editReady.hidden=true;editReady.textContent="Исходник и описание подтверждены локально. Отправка недоступна.";
-    const invalidateEdit=()=>{editApproval=null;editReady.hidden=true};
+    const editReady=make("p","media-status");editReady.id="mediaEditReady";editReady.hidden=true;editReady.textContent="План подтверждён. Данные пока не отправлены.";
+    const editSend=ctrl("Отправить","mediaEditSend");editSend.hidden=true;
+    const invalidateEdit=()=>{editApproval=null;editReady.hidden=true;editSend.hidden=true};
     if(editMode)prompt.addEventListener("input",invalidateEdit);
     const keep=ctrl("Сохранить в переписке","mediaKeep"),editResult=ctrl("Добавить в редактор","mediaEditor"),exportResult=ctrl("Экспорт документа","mediaExport");
     const discard=ctrl("Удалить запись","mediaDiscard");discard.hidden=true;
@@ -4800,7 +4801,7 @@
     if(kind!=="image"&&!dictation)panel.append(input,clearFile);
     if(photoMode||videoMode)panel.append(make("p","media-status",videoMode?"Перетащите видео сюда.":"Перетащите фотографию сюда или вставьте из буфера обмена."));
     if(photoMode||videoMode)panel.append(photoPreview);if(photoMode)panel.append(sourceInfo);
-    if(editMode)panel.append(editReady);
+    if(editMode)panel.append(editReady,editSend);
     if(videoMode)panel.append(localVideo,videoRange);
     if(voiceMode)panel.append(voiceHistory,voiceSelect,voiceAutoLabel,voiceManual);
     if(audio)panel.append(record,stop,stopRecognize,discard,elapsed,audioPreview,audioSave);
@@ -4955,7 +4956,7 @@
         const instruction=prompt.value.trim();
         if(!photoData){report("Сначала выберите файл или запишите аудио.");return}
         if(promptRejected||!hasVisibleName(instruction)||instruction.includes("\0")||instruction.length>prompt.maxLength){report("Введите текст запроса.");return}
-        editApproval={source:photoData,instruction};editReady.hidden=false;report("");return;
+        editApproval={source:photoData,instruction};editReady.hidden=false;editSend.hidden=false;report("");return;
       }
       if(videoMode&&photoData&&videoRangeDirty()){report("Укажите корректный интервал видео.");return}
       if(audioFromVideo&&(!videoMode||videoAudio.disabled))return;
@@ -5043,6 +5044,41 @@
       }catch(error){if(alive)report(timedOut?"Превышено время ожидания запроса.":attempt.signal.aborted?"Запрос отменён.":error?.message||"Запрос не выполнен.")}
       finally{clearTimeout(requestTimer);if(alive){busy=false;controller=null;run.disabled=false;videoAudio.disabled=true;record.disabled=false;input.disabled=false;prompt.disabled=false;promptRestore.disabled=false;discard.disabled=false;clearFile.disabled=false;output.disabled=false;for(const control of [save,keep,insert,editResult,exportResult,audioSave])control.disabled=false;voiceSend.disabled=!voiceMode||output.hidden||!output.value.trim();cancel.hidden=true;refreshSelection();refreshVideoCombine();syncVideoRange();refreshVoices()}}
     };
+    editSend.addEventListener("click",async()=>{
+      if(!alive||!editMode||busy||videoPreparation||!editApproval||editSend.hidden)return;
+      const approval=editApproval;
+      if(approval.source!==photoData||approval.instruction!==prompt.value.trim()||promptRejected){invalidateEdit();return}
+      if(!allowRemote()){report("В автономном предпросмотре ИИ недоступен.");return}
+      const attempt=new AbortController();controller=attempt;busy=true;cancel.hidden=false;
+      const controls=[run,editSend,input,prompt,clearFile,save,keep,promptRestore];
+      for(const control of controls)control.disabled=true;
+      report("Обработка...");
+      const timer=setTimeout(()=>attempt.abort(),150000);
+      try{
+        const options={credentials:"same-origin",cache:"no-store",redirect:"error",signal:attempt.signal};
+        const capability=await mediaAwait(fetch("/api/image/edit",{...options,headers:{accept:"application/json"}}),attempt.signal);
+        if(!capability.ok||!/^application\/json(?:\s*;|$)/i.test(capability.headers.get("content-type")||""))throw Error("Unavailable");
+        const enabled=await mediaResponse(capability,attempt.signal);
+        if(enabled?.enabled!==true)throw Error("Unavailable");
+        if(!alive||attempt.signal.aborted||editApproval!==approval||photoData!==approval.source||prompt.value.trim()!==approval.instruction)return;
+        const response=await mediaAwait(fetch("/api/image/edit",{...options,method:"POST",headers:{accept:"application/json","content-type":"application/json"},body:JSON.stringify({confirmed:true,prompt:approval.instruction,data:approval.source.data})}),attempt.signal);
+        if(!response.ok||!/^application\/json(?:\s*;|$)/i.test(response.headers.get("content-type")||""))throw Error("Unavailable");
+        const result=await mediaResponse(response,attempt.signal);
+        if(!alive||attempt.signal.aborted||editApproval!==approval)return;
+        if(!["image/png","image/jpeg"].includes(result?.mime)||typeof result.data!=="string"||result.data===approval.source.data||result.data.length>5600000||!/^[A-Za-z0-9+/]+={0,2}$/.test(result.data))throw Error("Invalid image");
+        const bytes=Uint8Array.from(atob(result.data),c=>c.charCodeAt(0));
+        if(bytes.length>4*1024*1024||mediaImageMime(bytes)!==result.mime||mediaEncode(bytes)!==result.data)throw Error("Invalid image");
+        const source="data:"+result.mime+";base64,"+result.data,probe=new Image();probe.src=source;
+        await mediaAwait(probe.decode(),attempt.signal);
+        if(!alive||attempt.signal.aborted||editApproval!==approval)return;
+        if(!probe.naturalWidth||!probe.naturalHeight||probe.naturalWidth>4096||probe.naturalHeight>4096)throw Error("Invalid image");
+        reset();image={bytes,mime:result.mime};picture.src=source;picture.hidden=false;save.hidden=false;
+        imageInfo.textContent=imageDetails(result.mime,probe.naturalWidth,probe.naturalHeight,bytes.length);imageInfo.hidden=false;
+        resultEntry={label:titles[kind],prompt:approval.instruction,image:{mime:result.mime,data:result.data}};keep.hidden=false;
+        invalidateEdit();report("Изображение получено.");
+      }catch(error){if(alive)report(attempt.signal.aborted?"Запрос отменён.":error?.message==="Invalid image"?"Некорректное изображение.":"Запрос не выполнен.")}
+      finally{clearTimeout(timer);if(controller===attempt){controller=null;if(alive){busy=false;cancel.hidden=true;for(const control of controls)control.disabled=false}}}
+    });
     run.addEventListener("click",()=>runMedia());
     videoAudio.addEventListener("click",()=>runMedia(true));
     videoCombine.addEventListener("click",()=>{

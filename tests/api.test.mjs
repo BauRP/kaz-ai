@@ -1,8 +1,28 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import worker,{createPreparedAccountStores,handlePreparedResearch,handlePreparedImageEdit,handlePreparedAccountData,handlePreparedAccountAuth,synthesizeRetrievedResearch,selectTaskModel,createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence,createAccountSession,readAccountSession,revokeAccountSession,readAccountHistory,writeAccountHistory,deleteAccountHistory,changeAccountMemory,readAccountMemory,accountMemoryForChat} from '../src/index.js';
+import worker,{dispatchPreparedIntegration,createPreparedAccountStores,handlePreparedResearch,handlePreparedImageEdit,handlePreparedAccountData,handlePreparedAccountAuth,synthesizeRetrievedResearch,selectTaskModel,createGoogleAuthorizationAttempt,googleAuthorizationURL,matchesGoogleAuthorizationState,verifyGoogleIdentityToken,googleCodeExchangeRequest,normalizeRetrievedSources,resolveRetrievedCitations,beginGoogleLogin,completeGoogleLogin,runRetrievedSearch,prepareResearchEvidence,createAccountSession,readAccountSession,revokeAccountSession,readAccountHistory,writeAccountHistory,deleteAccountHistory,changeAccountMemory,readAccountMemory,accountMemoryForChat} from '../src/index.js';
 import {readFileSync} from 'node:fs';
 
+test('integration router advertises only configured capabilities and keeps live unavailable routes private',async()=>{
+  const origin="https://kaz-ai.test",req=(path,init)=>new Request(origin+path,init);
+  const env={ASSETS:{fetch:async()=>{throw Error("API must not fall through to static assets")}}};
+  for(const path of ["/api/research","/api/image/edit"]){
+    const r=await worker.fetch(req(path),env);assert.equal(r.status,200);assert.equal((await r.json()).enabled,false);
+    const p=await worker.fetch(req(path,{method:"POST"}),env);assert.equal(p.status,503);
+  }
+  for(const path of ["/api/account/session","/api/account/history","/api/account/memory"]){
+    const r=await worker.fetch(req(path),env);assert.equal(r.status,503);assert.equal((await r.json()).code,"ACCOUNT_UNAVAILABLE");
+  }
+  const calls=[],config={enabled:true,origin,researchEnabled:true,imageEditEnabled:true};
+  const adapters={authorize:async()=>true,search:async q=>{calls.push(q);return [{url:"https://example.test",title:"Source",snippet:"Evidence"}]}};
+  const service={config,adapters};
+  assert.deepEqual(await (await dispatchPreparedIntegration(req("/api/research"),service)).json(),{enabled:true,modes:["search"]});
+  assert.deepEqual(await (await dispatchPreparedIntegration(req("/api/image/edit"),service)).json(),{enabled:false});
+  assert.equal(calls.length,0);
+  const answer=await dispatchPreparedIntegration(req("/api/research",{method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify({confirmed:true,mode:"search",question:"Question",queries:["Query"]})}),service);
+  assert.equal(answer.status,200);assert.equal((await answer.json()).sources[0].title,"Source");assert.deepEqual(calls,["Query"]);
+  assert.equal(await dispatchPreparedIntegration(req("/about/"),service),null);
+});
 test('Google authorization preparation uses independent secure state, nonce and S256 PKCE without exposing verifier',async()=>{
   const a=await createGoogleAuthorizationAttempt(),b=await createGoogleAuthorizationAttempt();
   for(const key of ["state","nonce","verifier","challenge"]){assert.match(a[key],/^[A-Za-z0-9_-]{43}$/);assert.notEqual(a[key],b[key])}

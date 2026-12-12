@@ -4754,6 +4754,9 @@ test("cloud history restores confirmed copies without a cloud write",async()=>{
     await page.locator("#accountRefresh").click();await page.locator("#historyRestore").waitFor();
     await page.locator("#historyRestore").click();
     assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
+    const restoreChoice=page.locator("[data-history-restore-id]");
+    await restoreChoice.uncheck();assert.equal(await page.locator("#accountConfirm").isDisabled(),true);
+    await restoreChoice.check();assert.equal(await page.locator("#accountConfirm").isEnabled(),true);
     await page.locator("#accountConfirm").click();
     await page.waitForFunction(()=>window.KazSession.snapshot().threads.length===1);
     assert.equal(reads,2);assert.equal(writes,0);
@@ -4772,6 +4775,36 @@ test("cloud history restores confirmed copies without a cloud write",async()=>{
     assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),1);
   });
 });
+test("partial cloud restoration reuses project and does not restore the same chat twice",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),context="a".repeat(43);
+    const data={version:1,projects:[{id:"p1",name:"Shared folder"}],chats:["a","b"].map(id=>({id,title:"Chat "+id,pinned:false,projectId:"p1",temporary:false,messages:[{id:"m"+id,role:"user",content:"Question "+id}]}))};
+    let writes=0;
+    await page.route("https://kaz-ai.test/**",async route=>{
+      const req=route.request(),path=new URL(req.url()).pathname;
+      if(path==="/api/account/session")return route.fulfill({headers:{"x-kaz-account-context":context},json:{authenticated:true}});
+      if(path==="/api/account/history"){
+        if(req.method()!=="GET")writes++;
+        return route.fulfill({json:{revision:1,data}});
+      }
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-52"]').click();
+    await page.locator("#accountRefresh").click();await page.locator("#historyRestore").click();
+    await page.locator('[data-history-restore-id="b"]').uncheck();await page.locator("#accountConfirm").click();
+    await page.waitForFunction(()=>window.KazSession.snapshot().threads.length===1);
+    await page.locator("#historyRestore").click();
+    assert.equal(await page.locator('[data-history-restore-id="a"]').count(),0);
+    assert.equal(await page.locator('[data-history-restore-id="b"]').isChecked(),true);
+    await page.locator("#accountConfirm").click();
+    await page.waitForFunction(()=>window.KazSession.snapshot().threads.length===2);
+    const threads=await page.evaluate(()=>window.KazSession.snapshot().threads);
+    assert.equal(threads[0].projectId,threads[1].projectId);assert.ok(threads[0].projectId);
+    assert.equal(await page.locator("#historyRestore").isDisabled(),true);assert.equal(writes,0);
+  });
+});
+
 test("research plan requires confirmation, never sends to an unavailable service and renders only validated source links",async()=>{
   await withDesignPreview(async page=>{
     const html=readFileSync(resolve("public/preview.html"),"utf8"),posts=[];let enabled=false,invalid=false;
@@ -4816,8 +4849,14 @@ test("manual model and automatic task chooser open existing tools without sendin
     await page.locator("#messageInput").fill("Keep this draft");
     await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-20"]').click();
     assert.equal(await page.locator("#modelChooser [data-model-task]").count(),4);
+    assert.match(await page.locator("#activeTextModel").textContent(),/Авто · GPT-OSS 120B/);
     await page.locator('#modelChooser [data-model-task="chat"]').click();
     assert.equal(await page.locator("#messageInput").inputValue(),"Keep this draft");
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-20"]').click();
+    assert.equal(await page.locator("#resetTextModel").isEnabled(),true);
+    await page.locator("#resetTextModel").click();assert.equal(await page.locator("#resetTextModel").isDisabled(),true);
+    assert.match(await page.locator("#activeTextModel").textContent(),/Авто · GPT-OSS 120B/);
+    await page.locator("#modalOverlay .modal-ok").click();
     await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-21"]').click();
     await page.locator('#modelChooser [data-model-task="image"]').click();
     assert.equal(await page.locator("#mediaTool").isVisible(),true);
@@ -4841,6 +4880,15 @@ test("automatic model recommendation classifies local multilingual intent withou
     for(const phrase of ["Don't draw an image","Не рисуй картинку","Сурет салма"]){await input.fill(phrase);assert.equal(await hint.textContent(),"Выберите тип задачи.")}
     await input.fill('Explain "draw an image"');assert.ok((await hint.textContent()).includes("GPT-OSS 120B"));
     await input.fill("Create an image of a forest");assert.ok((await hint.textContent()).includes("FLUX.1 schnell"));
+    for(const phrase of ["Найди в интернете цены","Search the web for evidence","Интернеттен ізде"]){await input.fill(phrase);assert.equal(await hint.textContent(),"Поиск в интернете")}
+    for(const phrase of ["Do not search the web","Не ищи в интернете","Интернеттен іздеме"]){await input.fill(phrase);assert.equal(await hint.textContent(),"Выберите тип задачи.")}
+    await input.fill("Проведи глубокое исследование");assert.equal(await hint.textContent(),"Глубокое исследование");
+    await page.locator('#modelChooser [data-model-task="research"]').click();
+    assert.equal(await page.locator("#researchQuestion").inputValue(),"Проведи глубокое исследование");
+    assert.equal(await page.locator("#researchQuery1").inputValue(),"");
+    assert.equal(await page.locator("#researchSend").isDisabled(),true);
+    await page.locator("#modalOverlay .modal-ok").click();
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-21"]').click();
     await input.fill("Edit this image");await page.locator('#modelChooser [data-model-task="edit"]').click();
     assert.equal(await page.locator("#mediaTool textarea").first().inputValue(),"Edit this image");
     assert.equal(await page.evaluate(()=>window.KazSession.usageSnapshot().requestsAttempted),0);

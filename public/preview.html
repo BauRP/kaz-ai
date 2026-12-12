@@ -2407,7 +2407,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   let welcomeEditor=null,editorOpen=null;
   const mediaResults=new WeakMap(); // Only explicitly saved results, scoped to one in-memory chat.
   const projects=[];
-  const restoredAccountSnapshots=new Set(); // Tab-only, confirmed account context and revision.
+  const restoredAccountSnapshots=new Map(); // Tab-only, confirmed account context and revision; tracks restored IDs.
   const drafts=new Map();
   // A rejected paste belongs to its draft, never to another conversation.
   const rejectedComposerDrafts=new Set();
@@ -7651,18 +7651,20 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     return data;
   }
   // Restore independent copies; do not overwrite local IDs, drafts or responses.
-  function restoreAccountSnapshot(data){
+  function restoreAccountSnapshot(data,priorProjects=new Map()){
     validateAccountSnapshot(data);
-    const ids=new Map(),addedProjects=data.projects.map(p=>{
-      const id=nextId();ids.set(p.id,id);return {id,name:p.name};
-    });
+    const ids=new Map(priorProjects),addedProjects=[];
+    for(const p of data.projects){
+      if(ids.has(p.id)&&projects.some(local=>local.id===ids.get(p.id)))continue;
+      const id=nextId();ids.set(p.id,id);addedProjects.push({id,name:p.name});
+    }
     const addedChats=data.chats.map(c=>({id:nextId(),title:c.title,pinned:c.pinned,
       projectId:c.projectId===null?null:ids.get(c.projectId),temporary:false,
       messages:c.messages.map(m=>({id:nextId(),role:m.role,content:m.content}))}));
     projects.push(...addedProjects);
     for(const chat of [...addedChats].reverse())touchChat(chat);
     threads.unshift(...addedChats);
-    renderSessionHistory();renderSessionProjects();
+    renderSessionHistory();renderSessionProjects();return ids;
   }
   function openAccountTool(kind="account"){
     if(mediaCleanup){const clean=mediaCleanup;mediaCleanup=null;clean()}
@@ -7844,24 +7846,59 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
           }
           target.insertBefore(count,confirmButton);refresh();
         });
+        const restoreKey=context+":"+record.revision;
+        const restored=restoredAccountSnapshots.get(restoreKey);
+        const remaining=record.data.chats.filter(chat=>!restored?.chats.has(chat.id));
+        const remainingProjects=record.data.projects.filter(project=>!restored?.projects.has(project.id));
         const restore=control("historyRestore","Восстановить переписки",()=>{
           const revision=record?.revision,sessionContext=context;
-          if(!authenticated||!sessionContext||!Number.isSafeInteger(revision)||restoredAccountSnapshots.has(sessionContext+":"+revision))return;
+          if(!authenticated||!sessionContext||!Number.isSafeInteger(revision)||(!remaining.length&&!remainingProjects.length))return;
+          const choices=[];
+          const selectedIds=()=>choices.filter(({box})=>box.checked).map(({chat})=>chat.id);
+          const selectedProjects=()=>projectChoices.filter(({box})=>box.checked).map(({project})=>project.id);
+          const projectChoices=[];
           confirm("Добавить копии облачных переписок, не изменяя текущие?",async signal=>{
             if(abort||dictationJob){report("Дождитесь завершения текущего запроса.");return}
+            const ids=new Set(selectedIds()),extraProjects=new Set(selectedProjects());
+            if(!ids.size&&!extraProjects.size)return;
             const response=await request("/api/account/history","GET",signal,undefined,sessionContext);
             if(!alive||signal.aborted)return;
             if(!authenticated||context!==sessionContext)throw Error("AUTH_REQUIRED");
             const latest=checkedRecord(response.data);
             if(latest.revision!==revision)throw Error("REVISION_CONFLICT");
-            const key=sessionContext+":"+revision;
-            if(restoredAccountSnapshots.has(key))return;
+            const key=sessionContext+":"+revision,prior=restoredAccountSnapshots.get(key)||{chats:new Set(),projects:new Map()};
+            const chats=latest.data.chats.filter(chat=>ids.has(chat.id)&&!prior.chats.has(chat.id));
+            if(chats.length!==ids.size)throw Error("REVISION_CONFLICT");
+            const projectIds=new Set([...extraProjects,...chats.map(chat=>chat.projectId).filter(Boolean)]);
+            const selected={...latest.data,chats,projects:latest.data.projects.filter(project=>projectIds.has(project.id))};
+            if([...projectIds].some(id=>!selected.projects.some(project=>project.id===id)))throw Error("REVISION_CONFLICT");
             if(abort||dictationJob){report("Дождитесь завершения текущего запроса.");return}
-            restoreAccountSnapshot(latest.data);restoredAccountSnapshots.add(key);
+            const projectMap=restoreAccountSnapshot(selected,prior.projects);
+            restoredAccountSnapshots.set(key,{chats:new Set([...prior.chats,...ids]),projects:projectMap});
             record=latest;renderData();report("Переписки восстановлены.");
           });
+          const target=confirmation,confirmButton=target.querySelector("#accountConfirm");
+          const count=make("p","media-status");count.setAttribute("role","status");
+          const refresh=()=>{
+            const n=selectedIds().length,p=selectedProjects().length;
+            count.textContent=n+" / "+remaining.length+" · "+p+" / "+projectChoices.length;
+            confirmButton.disabled=n===0&&p===0;confirmButton.dataset.accountUnavailable=String(confirmButton.disabled);
+          };
+          const addChoice=(item,attribute,collection,key)=>{
+            const label=make("label","media-status"),box=make("input","");
+            box.type="checkbox";box.checked=true;box.dataset[attribute]=item.id;
+            const title=make("span","",item.title??item.name);title.dir="auto";
+            label.append(box,title);target.insertBefore(label,confirmButton);
+            collection.push({box,[key]:item});box.addEventListener("change",refresh);
+          };
+          for(const chat of remaining)addChoice(chat,"historyRestoreId",choices,"chat");
+          // Projects with pending chats are restored automatically only when
+          // a corresponding chat is selected. Empty folders are independent.
+          const linked=new Set(remaining.map(chat=>chat.projectId));
+          for(const project of remainingProjects)if(!linked.has(project.id))addChoice(project,"historyRestoreProjectId",projectChoices,"project");
+          target.insertBefore(count,confirmButton);refresh();
         });
-        restore.disabled=(!record.data.chats.length&&!record.data.projects.length)||restoredAccountSnapshots.has(context+":"+record.revision);
+        restore.disabled=!remaining.length&&!remainingProjects.length;
         restore.dataset.accountUnavailable=String(restore.disabled);
         control("historyDelete","Удалить облачную историю",()=>confirm("Удалить сохранённую историю аккаунта? Текущая вкладка не изменится.",signal=>changeHistory("DELETE",undefined,signal)));
       }
@@ -7903,7 +7940,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     window.KazI18n?.translateRoot?.(panel);
   }
 
-  function openResearchTool(mode){
+  function openResearchTool(mode,initialQuestion=""){
     if(mediaCleanup){const clean=mediaCleanup;mediaCleanup=null;clean()}
     const title=mode==="research"?"Глубокое исследование":mode==="sources"?"Источники информации":"Поиск в интернете";
     const wireMode=mode==="research"?"research":"search";
@@ -7914,6 +7951,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       const el=make("textarea","media-field");el.id=id;el.rows=2;el.maxLength=max;el.dir="auto";el.placeholder=label;el.setAttribute("aria-label",label);return el;
     };
     const question=field("researchQuestion","Вопрос для исследования",2000);
+    if(typeof initialQuestion==="string"&&initialQuestion.length<=question.maxLength)question.value=initialQuestion;
     const queryFields=Array.from({length:3},(_,i)=>field("researchQuery"+(i+1),"Поисковый запрос "+(i+1),500));
     const control=(id,label)=>{const el=make("button","session-button",label);el.id=id;el.type="button";return el};
     const prepare=control("researchPrepare","Подтвердить план поиска"),send=control("researchSend","Выполнить поиск"),cancel=control("researchCancel","Отменить");
@@ -8046,12 +8084,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     // Quoted examples are not commands. Negated tool
     // instructions need an explicit choice rather than a guessed recommendation.
     const q=raw.replace(/«[^»]*»|“[^”]*”|"[^"]*"|`[^`]*`/gu," ");
-    if(/(?:^|[^\p{L}\p{N}])(?:не\s+(?:надо\s+|нужно\s+)?(?:нарисуй|рисуй|создавай|сгенерируй|генерируй|отредактируй|редактируй|анализируй|расшифровывай)|(?:don't|do not|never)\s+(?:draw|create|generate|edit|modify|analy[sz]e|transcribe)|(?:сурет\s+салма|суретті\s+өңдеме))(?=$|[^\p{L}\p{N}])/u.test(q))return null;
+    if(/(?:^|[^\p{L}\p{N}])(?:не\s+(?:надо\s+|нужно\s+)?(?:нарисуй|рисуй|создавай|сгенерируй|генерируй|отредактируй|редактируй|анализируй|расшифровывай|ищи|поищи|проводи)|(?:don't|do not|never)\s+(?:draw|create|generate|edit|modify|analy[sz]e|transcribe|search|conduct)|(?:сурет\s+салма|суретті\s+өңдеме|интернеттен\s+іздеме|терең\s+зерттеу\s+жасама))(?=$|[^\p{L}\p{N}])/u.test(q))return null;
     const matches=[];
     if(/(?:^|[^\p{L}\p{N}])(?:нарисуй|сгенерируй\s+(?:изображение|картинку|иллюстрацию)|создай\s+(?:изображение|картинку)|draw\s+(?:an?\s+)?(?:image|picture|illustration)|(?:generate|create)\s+(?:an?\s+)?(?:image|picture|illustration|photo)|сурет\s+сал|сурет\s+жаса)(?=$|[^\p{L}\p{N}])/u.test(q))matches.push("image");
     if(/(?:^|[^\p{L}\p{N}])(?:проанализируй\s+(?:фото|фотографию|изображение)|опиши\s+(?:фото|фотографию|изображение)|analy[sz]e\s+(?:(?:this|the|an?)\s+)?(?:photo|image|picture)|describe\s+(?:(?:this|the|an?)\s+)?(?:photo|image|picture)|суретті\s+талда|фотосуретті\s+сипатта)(?=$|[^\p{L}\p{N}])/u.test(q))matches.push("photo");
     if(/(?:^|[^\p{L}\p{N}])(?:расшифруй\s+(?:аудио|запись|речь)|аудио\s+в\s+текст|transcribe\s+(?:(?:this|the|an?)\s+)?(?:audio|recording|speech)|speech\s+to\s+text|аудионы\s+мәтінге\s+айналдыр|дыбысты\s+мәтінге\s+айналдыр)(?=$|[^\p{L}\p{N}])/u.test(q))matches.push("audio");
     if(/(?:^|[^\p{L}\p{N}])(?:отредактируй\s+(?:фото|фотографию|изображение|картинку)|измени\s+(?:фото|фотографию|изображение|картинку)|edit\s+(?:(?:this|the|an?)\s+)?(?:photo|image|picture)|modify\s+(?:(?:this|the|an?)\s+)?(?:photo|image|picture)|суретті\s+өңде|фотосуретті\s+өзгерт)(?=$|[^\p{L}\p{N}])/u.test(q))matches.push("edit");
+    if(/(?:^|[^\p{L}\p{N}])(?:найди\s+в\s+интернете|поищи\s+в\s+интернете|search\s+(?:the\s+)?(?:web|internet)|интернеттен\s+ізде)(?=$|[^\p{L}\p{N}])/u.test(q))matches.push("search");
+    if(/(?:^|[^\p{L}\p{N}])(?:проведи\s+глубокое\s+исследование|сделай\s+глубокое\s+исследование|(?:conduct|do)\s+(?:a\s+)?deep\s+research|терең\s+зерттеу\s+жаса)(?=$|[^\p{L}\p{N}])/u.test(q))matches.push("research");
     return matches.length===1?matches[0]:matches.length>1?null:"chat";
   }
   function openModelChooser(automatic){
@@ -8068,7 +8108,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       ["image","FLUX.1 schnell","Создать изображение","image"],
       ["audio","Whisper large-v3 turbo","Аудиозапись","audio"]
     ];
-    if(automatic)models.push(["edit",null,"Подготовить редактирование","edit"]);
+    if(automatic)models.push(["edit",null,"Подготовить редактирование","edit"],["search",null,"Поиск в интернете","search"],["research",null,"Глубокое исследование","research"]);
+    if(!automatic){
+      const active=make("p","media-status");active.id="activeTextModel";active.setAttribute("role","status");
+      active.textContent=uiText("Текущая модель чата:")+" "+(selectedTextModel==="gpt-oss-120b"?"GPT-OSS 120B":uiText("Авто")+" · GPT-OSS 120B");
+      const resetModel=make("button","session-button","Авто");resetModel.id="resetTextModel";resetModel.type="button";resetModel.disabled=selectedTextModel!=="gpt-oss-120b";
+      resetModel.addEventListener("click",()=>{if(!alive||!resetModel.isConnected)return;selectedTextModel="auto";active.textContent=uiText("Текущая модель чата:")+" "+uiText("Авто")+" · GPT-OSS 120B";resetModel.disabled=true});
+      panel.append(active,resetModel);
+    }
     let taskInput=null,recommendation=null;
     if(automatic){
       taskInput=make("textarea","media-field");taskInput.id="autoTaskInput";taskInput.rows=3;taskInput.maxLength=2000;taskInput.dir="auto";
@@ -8097,6 +8144,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         closeModal();
         const model=automatic?"auto":({chat:"gpt-oss-120b",photo:"gemma-4",image:"flux-1-schnell",audio:"whisper-large-v3-turbo"})[task];
         const suggestedText=automatic&&task===recommendation?taskInput?.value:"";
+        if(kind==="search"||kind==="research"){openResearchTool(kind,suggestedText||"");return}
         if(kind){openMediaTool(kind,{model,...(["image","photo","edit"].includes(task)&&suggestedText?{prompt:suggestedText}:{})});return}
         selectedTextModel=model;
         showScreen(selected()?"chat":"welcome");
@@ -13961,6 +14009,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   dictionary["Данные получены."]={"en":"Data received.","kk":"Деректер алынды."};
   dictionary["Изменения сохранены."]={"en":"Changes saved.","kk":"Өзгерістер сақталды."};
   dictionary["Память включена."]={"en":"Memory is enabled.","kk":"Жад қосулы."};
+  dictionary["Поиск в интернете"]={"en":"Internet search","kk":"Интернеттен іздеу","pt":"Pesquisa na internet","es":"Búsqueda en internet","fr":"Recherche sur Internet","ar":"البحث على الإنترنت","zh":"互联网搜索","ko":"인터넷 검색","ja":"インターネット検索","de":"Internetsuche","it":"Ricerca su Internet","tr":"İnternet araması","pl":"Wyszukiwanie w internecie","hi":"इंटरनेट खोज","vi":"Tìm kiếm trên Internet","id":"Pencarian internet"};
+  dictionary["Глубокое исследование"]={"en":"Deep research","kk":"Терең зерттеу","pt":"Pesquisa aprofundada","es":"Investigación profunda","fr":"Recherche approfondie","ar":"بحث معمق","zh":"深度研究","ko":"심층 연구","ja":"ディープリサーチ","de":"Tiefgehende Recherche","it":"Ricerca approfondita","tr":"Derin araştırma","pl":"Dogłębne badanie","hi":"गहन शोध","vi":"Nghiên cứu sâu","id":"Riset mendalam"};
+  dictionary["Текущая модель чата:"]={"en":"Current chat model:","kk":"Чаттың ағымдағы моделі:","pt":"Modelo de chat atual:","es":"Modelo de chat actual:","fr":"Modèle de chat actuel :","ar":"نموذج المحادثة الحالي:","zh":"当前聊天模型：","ko":"현재 채팅 모델:","ja":"現在のチャットモデル：","de":"Aktuelles Chatmodell:","it":"Modello di chat attuale:","tr":"Geçerli sohbet modeli:","pl":"Bieżący model czatu:","hi":"वर्तमान चैट मॉडल:","vi":"Mô hình trò chuyện hiện tại:","id":"Model chat saat ini:"};
   dictionary["Рекомендуемая модель:"]={"en":"Recommended model:","kk":"Ұсынылатын модель:","pt":"Modelo recomendado:","es":"Modelo recomendado:","fr":"Modèle recommandé :","ar":"النموذج الموصى به:","zh":"推荐模型：","ko":"추천 모델:","ja":"推奨モデル：","de":"Empfohlenes Modell:","it":"Modello consigliato:","tr":"Önerilen model:","pl":"Zalecany model:","hi":"अनुशंसित मॉडल:","vi":"Mô hình đề xuất:","id":"Model yang disarankan:"};
   dictionary["Выберите тип задачи."]={"en":"Choose the task type.","kk":"Тапсырма түрін таңдаңыз.","pt":"Escolha o tipo de tarefa.","es":"Elige el tipo de tarea.","fr":"Choisissez le type de tâche.","ar":"اختر نوع المهمة.","zh":"选择任务类型。","ko":"작업 유형을 선택하세요.","ja":"タスクの種類を選択してください。","de":"Wählen Sie den Aufgabentyp.","it":"Scegli il tipo di attività.","tr":"Görev türünü seçin.","pl":"Wybierz typ zadania.","hi":"कार्य का प्रकार चुनें।","vi":"Chọn loại tác vụ.","id":"Pilih jenis tugas."};
   dictionary["Использовать память в следующем ответе"]={"en":"Use memory in the next answer","kk":"Келесі жауапта жадты пайдалану","pt":"Usar memória na próxima resposta","es":"Usar memoria en la próxima respuesta","fr":"Utiliser la mémoire dans la prochaine réponse","ar":"استخدام الذاكرة في الرد التالي","zh":"在下一条回答中使用记忆","ko":"다음 답변에 메모리 사용","ja":"次の回答でメモリを使用","de":"Erinnerungen in der nächsten Antwort verwenden","it":"Usa la memoria nella prossima risposta","tr":"Sonraki yanıtta belleği kullan","pl":"Użyj pamięci w następnej odpowiedzi","hi":"अगले उत्तर में मेमोरी का उपयोग करें","vi":"Dùng bộ nhớ trong câu trả lời tiếp theo","id":"Gunakan memori pada jawaban berikutnya"};

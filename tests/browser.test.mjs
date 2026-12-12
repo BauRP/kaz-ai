@@ -4185,6 +4185,13 @@ test("generated image can be explicitly saved in a session chat and downloaded a
     await page.waitForFunction(data=>document.querySelector("#mediaPhotoPreview").src==="data:image/png;base64,"+data&&!document.querySelector("#mediaRun").disabled,edited);
     assert.equal(await page.locator("#mediaTool textarea").first().inputValue(),"");
     assert.equal(editPosts,1);assert.equal(await page.locator("#mediaEditReady").isVisible(),false);
+    assert.equal(await page.locator("#mediaRestoreSource").isVisible(),true);
+    await page.locator("#mediaRestoreSource").click();
+    await page.waitForFunction(data=>document.querySelector("#mediaPhotoPreview").src==="data:image/png;base64,"+data&&!document.querySelector("#mediaRun").disabled,png.toString("base64"));
+    assert.equal(editPosts,1);assert.equal(await page.locator("#mediaRestoreSource").isVisible(),false);
+    assert.equal(await page.locator("#mediaEditReady").isVisible(),false);
+    await page.locator("#mediaTool input[type=file]").setInputFiles({name:"edited.png",mimeType:"image/png",buffer:Buffer.from(edited,"base64")});
+    await page.waitForFunction(data=>document.querySelector("#mediaPhotoPreview").src==="data:image/png;base64,"+data&&!document.querySelector("#mediaRun").disabled,edited);
     await page.locator("#mediaTool textarea").first().fill("Make the sky green");
     assert.equal(await page.locator("#mediaEditReady").isVisible(),false);
     await page.locator("#mediaRun").click();
@@ -4707,6 +4714,8 @@ test("chat memory needs explicit one-answer consent and never transfers automati
     assert.equal(await page.locator("#accountConfirm").isEnabled(),true);
     await page.locator("#accountConfirm").click();
     await page.waitForFunction(()=>document.querySelector("#memoryChatOnce").textContent.includes("Не использовать"));
+    assert.equal(await page.locator("#memoryApprovedEntries").textContent(),"Preference");
+    assert.equal(chats.length,1);
     await page.locator("#modalOverlay .modal-ok").click();
     await page.locator('#recentChats [data-session="open-chat"]').first().click();
     await send("Second question");
@@ -4829,6 +4838,9 @@ test("automatic model recommendation classifies local multilingual intent withou
     await input.fill("Нарисуй лес и расшифруй аудио");assert.equal(await hint.textContent(),"Выберите тип задачи.");
     for(const text of ["Отредактируй фото","Edit this image","Суретті өңде"]){await input.fill(text);assert.equal(await hint.textContent(),"Подготовить редактирование")}
     await input.fill("Нарисуй лес и измени фото");assert.equal(await hint.textContent(),"Выберите тип задачи.");
+    for(const phrase of ["Don't draw an image","Не рисуй картинку","Сурет салма"]){await input.fill(phrase);assert.equal(await hint.textContent(),"Выберите тип задачи.")}
+    await input.fill('Explain "draw an image"');assert.ok((await hint.textContent()).includes("GPT-OSS 120B"));
+    await input.fill("Create an image of a forest");assert.ok((await hint.textContent()).includes("FLUX.1 schnell"));
     await input.fill("Edit this image");await page.locator('#modelChooser [data-model-task="edit"]').click();
     assert.equal(await page.locator("#mediaTool textarea").first().inputValue(),"Edit this image");
     assert.equal(await page.evaluate(()=>window.KazSession.usageSnapshot().requestsAttempted),0);

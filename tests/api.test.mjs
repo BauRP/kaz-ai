@@ -393,7 +393,15 @@ test('prepared Google HTTP entry points fail closed, bind cookies, enforce origi
   assert.deepEqual(await (await handler(request("session","GET",{cookie:sessionCookie}))).json(),{authenticated:true,expiresAt:now+600});
   assert.deepEqual(await (await handler(request("session","GET",{cookie:sessionCookie+"; "+sessionCookie}))).json(),{authenticated:false});
   assert.equal((await handler(request("logout","POST",{cookie:sessionCookie}))).status,403);
-  const logout=await handler(request("logout","POST",{cookie:sessionCookie,origin}));assert.equal(logout.status,200);
+  const sessionResponse=await handler(request("session","GET",{cookie:sessionCookie}));
+  const sessionContext=sessionResponse.headers.get("x-kaz-account-context");
+  assert.match(sessionContext,/^[A-Za-z0-9_-]{43}$/);
+  assert.equal((await handler(request("session","GET",{cookie:sessionCookie,"sec-fetch-site":"cross-site"}))).status,403);
+  assert.equal((await handler(request("google/start","POST",{origin,"sec-fetch-site":"same-site"}))).status,403);
+  assert.equal((await handler(request("logout","POST",{cookie:sessionCookie,origin}))).status,409);
+  assert.equal((await handler(request("logout","POST",{cookie:sessionCookie,origin,"x-kaz-account-context":"a".repeat(43)}))).status,409);
+  assert.ok(await readAccountSession(session.token,sessions,now));
+  const logout=await handler(request("logout","POST",{cookie:sessionCookie,origin,"x-kaz-account-context":sessionContext}));assert.equal(logout.status,200);
   assert.match(logout.headers.get("set-cookie"),/Max-Age=0/);assert.equal(await readAccountSession(session.token,sessions,now),null);
 });
 test('research synthesis resolves real sources and refuses invented citation IDs or unsupported comparisons',async()=>{

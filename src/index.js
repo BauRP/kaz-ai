@@ -327,7 +327,9 @@ export async function handlePreparedAccountAuth(request,config,stores,transport,
   if(!["/api/account/google/start","/api/account/google/callback","/api/account/session","/api/account/logout"].includes(path))return accountHTTP({code:"NOT_FOUND"},404);
   const isWrite=path.endsWith("/start")||path.endsWith("/logout");
   if(request.method!==(isWrite?"POST":"GET"))return accountHTTP({code:"METHOD_NOT_ALLOWED"},405);
-  if(isWrite&&request.headers.get("origin")!==url.origin)return accountHTTP({code:"ORIGIN_MISMATCH"},403);
+  if((isWrite&&request.headers.get("origin")!==url.origin)||
+    (!path.endsWith("/callback")&&((request.headers.has("origin")&&request.headers.get("origin")!==url.origin)||["cross-site","same-site"].includes(request.headers.get("sec-fetch-site")))))
+    return accountHTTP({code:"ORIGIN_MISMATCH"},403);
   const bindingName=accountCookieNames.binding,sessionName=accountCookieNames.session;
   try{
     if(path.endsWith("/start")){
@@ -351,7 +353,9 @@ export async function handlePreparedAccountAuth(request,config,stores,transport,
     const token=readAccountCookie(request,sessionName);
     if(path.endsWith("/logout")){
       const context=request.headers.get("x-kaz-account-context");
-      if(context!==null&&(!token||context!==await accountContext(token)))return accountHTTP({code:"SESSION_CONTEXT_CHANGED"},409);
+      // An authenticated logout must bind the currently observed session.
+      // A stale tab or missing context must never revoke a different login.
+      if(token?context!==await accountContext(token):context!==null)return accountHTTP({code:"SESSION_CONTEXT_CHANGED"},409);
       if(token)await revokeAccountSession(token,stores.sessions);
       return accountHTTP({authenticated:false},200,[accountCookie(sessionName,"",0),accountCookie(bindingName,"",0)]);
     }

@@ -4737,13 +4737,27 @@
     const editReady=make("p","media-status");editReady.id="mediaEditReady";editReady.hidden=true;editReady.textContent="План подтверждён. Данные пока не отправлены.";
     const editSend=ctrl("Отправить","mediaEditSend");editSend.hidden=true;
     const nextEdit=ctrl("Использовать результат как исходник","mediaNextEdit");nextEdit.hidden=true;
+    const restoreSource=ctrl("Вернуть предыдущий исходник","mediaRestoreSource");restoreSource.hidden=true;
+    let previousEditSource=null;
+    const clearPreviousSource=()=>{previousEditSource=null;restoreSource.hidden=true};
+    restoreSource.addEventListener("click",async()=>{
+      if(!alive||busy||videoPreparation||restoreSource.hidden||!previousEditSource)return;
+      const previous=previousEditSource;
+      try{
+        await selectVisualFile(previous.file);
+        if(alive&&photoData?.file===previous.file){
+          prompt.value="";prompt.dispatchEvent(new Event("input",{bubbles:true}));prompt.focus();
+        }
+      }catch{if(alive)report("Не удалось открыть изображение.")}
+    });
     nextEdit.addEventListener("click",async()=>{
       if(!alive||busy||videoPreparation||nextEdit.hidden||!image||!resultEntry?.image)return;
-      const source=image;
+      const source=image,prior=photoData;
       try{
         const file=new File([source.bytes],"kaz-ai-edit."+(source.mime==="image/png"?"png":"jpg"),{type:source.mime});
         await selectVisualFile(file);
         if(alive&&photoData?.file===file){
+          previousEditSource=prior;restoreSource.hidden=!prior;
           prompt.value="";prompt.dispatchEvent(new Event("input",{bubbles:true}));prompt.focus();
         }
       }catch{if(alive)report("Не удалось открыть изображение.")}
@@ -4812,7 +4826,7 @@
     const release=()=>{clearTimeout(timer);clearInterval(tick);timer=tick=null;stream?.getTracks().forEach(t=>{try{t.stop()}catch{}});stream=null;elapsed.hidden=true;stopRecognize.hidden=true};
     const stopRecord=()=>{try{if(recording?.state==="recording")recording.stop()}finally{release();stop.hidden=true}};
     const reset=()=>{output.value="";output.hidden=true;nextEdit.hidden=true;imageInfo.hidden=true;imageInfo.textContent="";promptRestore.hidden=true;insertCaret.hidden=true;insert.hidden=true;insertSelection.hidden=true;insertSelection.disabled=true;save.hidden=true;keep.hidden=true;editResult.hidden=true;exportResult.hidden=true;picture.hidden=true;picture.removeAttribute("src");image=null;resultEntry=null;voiceSend.disabled=true};
-    mediaCleanup=()=>{alive=false;recognizeOnStop=false;token++;controller?.abort();try{stopRecord()}catch{}releaseSpeech();synth?.removeEventListener?.("voiceschanged",refreshVoices);turns=[];lastSpoken="";voiceTranscript=null;voiceHistory.replaceChildren();clearAudioPreview();clearVideoPreview();videoResults=emptyVideoResults();videoResultKind=null;recorded=null;previewToken++;videoPreparation?.abort();videoPreparation=null;photoData=null;invalidateEdit();photoPreview.removeAttribute("src");reset();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
+    mediaCleanup=()=>{alive=false;recognizeOnStop=false;token++;controller?.abort();try{stopRecord()}catch{}releaseSpeech();synth?.removeEventListener?.("voiceschanged",refreshVoices);turns=[];lastSpoken="";voiceTranscript=null;voiceHistory.replaceChildren();clearAudioPreview();clearVideoPreview();videoResults=emptyVideoResults();videoResultKind=null;recorded=null;previewToken++;videoPreparation?.abort();videoPreparation=null;photoData=null;clearPreviousSource();invalidateEdit();photoPreview.removeAttribute("src");reset();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
     if(photoMode||kind==="image"||videoMode){panel.append(prompt);appendLengthCounter(panel,prompt);if(kind==="photo"||kind==="image")panel.append(promptRestore)}
     if(kind!=="image"&&!dictation)panel.append(input,clearFile);
     if(photoMode||videoMode)panel.append(make("p","media-status",videoMode?"Перетащите видео сюда.":"Перетащите фотографию сюда или вставьте из буфера обмена."));
@@ -4821,7 +4835,7 @@
     if(videoMode)panel.append(localVideo,videoRange);
     if(voiceMode)panel.append(voiceHistory,voiceSelect,voiceAutoLabel,voiceManual);
     if(audio)panel.append(record,stop,stopRecognize,discard,elapsed,audioPreview,audioSave);
-    panel.append(run);if(videoMode)panel.append(videoAudio,videoCombine,...Object.values(videoViews));panel.append(cancel,status,output,insert,insertSelection,insertCaret,picture,imageInfo,save,keep,editResult,exportResult);if(editMode)panel.append(nextEdit);
+    panel.append(run);if(videoMode)panel.append(videoAudio,videoCombine,...Object.values(videoViews));panel.append(cancel,status,output,insert,insertSelection,insertCaret,picture,imageInfo,save,keep,editResult,exportResult);if(editMode)panel.append(nextEdit,restoreSource);
     if(voiceMode){panel.append(voiceSend,voiceStop,voiceReplay);synth?.addEventListener?.("voiceschanged",refreshVoices);refreshVoices()}
     modal.insertBefore(panel,modal.querySelector(".modal-ok"));
     record.addEventListener("click",async()=>{
@@ -4870,7 +4884,7 @@
       videoPreparation?.abort();videoPreparation=null;
       const generation=++previewToken;clearFile.hidden=!file&&!photoData;videoAudio.disabled=true;
       if(!file){
-        invalidateEdit();photoData=null;photoPreview.hidden=true;photoPreview.removeAttribute("src");sourceInfo.hidden=true;sourceInfo.textContent="";clearVideoPreview();clearResults();syncVideoRange();run.disabled=false;cancel.hidden=true;report("");return;
+        clearPreviousSource();invalidateEdit();photoData=null;photoPreview.hidden=true;photoPreview.removeAttribute("src");sourceInfo.hidden=true;sourceInfo.textContent="";clearVideoPreview();clearResults();syncVideoRange();run.disabled=false;cancel.hidden=true;report("");return;
       }
       run.disabled=true;clearFile.disabled=true;promptRestore.disabled=true;localVideo?.pause();
       const prep=new AbortController();videoPreparation=prep;let preparationTimedOut=false;const preparationTimer=setTimeout(()=>{preparationTimedOut=true;prep.abort()},120000);cancel.hidden=false;syncVideoRange();refreshVideoCombine();
@@ -4908,7 +4922,7 @@
         }
         if(!alive||generation!==previewToken||prep.signal.aborted)return;
         if(preparedFile!==file){try{const transfer=new DataTransfer();transfer.items.add(preparedFile);input.files=transfer.files}catch{input.value=""}}
-        invalidateEdit();clearResults();photoData={file:preparedFile,data:preparedData};photoPreview.src=preparedSource;photoPreview.hidden=false;sourceInfo.textContent=imageDetails(preparedFile.type,width,height,preparedFile.size);sourceInfo.hidden=false;
+        clearPreviousSource();invalidateEdit();clearResults();photoData={file:preparedFile,data:preparedData};photoPreview.src=preparedSource;photoPreview.hidden=false;sourceInfo.textContent=imageDetails(preparedFile.type,width,height,preparedFile.size);sourceInfo.hidden=false;
         report(preparedFile!==file?"Подготовлена уменьшенная копия для анализа. Оригинал сохранён.":"");
       }catch(error){
         if(alive&&generation===previewToken){
@@ -5066,7 +5080,7 @@
       if(approval.source!==photoData||approval.instruction!==prompt.value.trim()||promptRejected){invalidateEdit();return}
       if(!allowRemote()){report("В автономном предпросмотре ИИ недоступен.");return}
       const attempt=new AbortController();controller=attempt;busy=true;cancel.hidden=false;
-      const controls=[run,editSend,input,prompt,clearFile,save,keep,promptRestore,nextEdit];
+      const controls=[run,editSend,input,prompt,clearFile,save,keep,promptRestore,nextEdit,restoreSource];
       for(const control of controls)control.disabled=true;
       report("Обработка...");
       const timer=setTimeout(()=>attempt.abort(),150000);
@@ -5346,8 +5360,13 @@
         if(record.enabled){
           if(memoryChatEnabled&&selected()&&!selected().temporary&&!$("#sessionTemporary")?.checked){
             const chat=selected();
-            if(nextChatMemory?.chat===chat)control("memoryChatOnce","Не использовать память в следующем ответе",()=>{nextChatMemory=null;renderData();report("Изменения сохранены.")});
-            else if(record.items.length)control("memoryChatOnce","Использовать память в следующем ответе",()=>{
+            if(nextChatMemory?.chat===chat){
+              control("memoryChatOnce","Не использовать память в следующем ответе",()=>{nextChatMemory=null;renderData();report("Изменения сохранены.")});
+              const approved=make("div","media-tool");approved.id="memoryApprovedEntries";
+              const entries=record.items.filter(item=>nextChatMemory.ids.includes(item.id));
+              for(const item of entries){const line=make("p","memory-consent-text",item.text);line.dir="auto";approved.append(line)}
+              content.append(approved);
+            }else if(record.items.length)control("memoryChatOnce","Использовать память в следующем ответе",()=>{
               const snapshot=record,choices=[];
               const chosen=()=>choices.filter(({box})=>box.checked).map(({item})=>item);
               const withinLimit=items=>items.length>0&&items.length<=8&&requestEncoder.encode(JSON.stringify(items.map(item=>item.text))).byteLength<=4000;
@@ -5470,7 +5489,7 @@
       if(!alive||signal.aborted)return;
       if(result.data?.authenticated===true&&/^[A-Za-z0-9_-]{43}$/.test(result.context||"")){
         context=result.context;authenticated=true;memoryChatEnabled=result.data.memoryChatEnabled===true;
-        if(nextChatMemory&&nextChatMemory.context!==context)nextChatMemory=null;
+        if(nextChatMemory&&(!memoryChatEnabled||nextChatMemory.context!==context))nextChatMemory=null;
         if(kind!=="account"){await loadData(signal);return}
         report("Вход подтверждён.");
         control("accountMemory","Память ИИ",()=>openAccountTool("memory"));
@@ -5638,10 +5657,14 @@
   // Local conservative recommendation only. Multiple matching actions require
   // explicit selection; a recommendation never starts inference or uploads.
   function recommendTask(text){
-    const q=String(text).normalize("NFKC").toLocaleLowerCase().trim();
-    if(!q||q.length>2000)return null;
+    const raw=String(text).normalize("NFKC").toLocaleLowerCase().trim();
+    if(!raw||raw.length>2000)return null;
+    // Quoted examples are not commands. Negated tool
+    // instructions need an explicit choice rather than a guessed recommendation.
+    const q=raw.replace(/«[^»]*»|“[^”]*”|"[^"]*"|`[^`]*`/gu," ");
+    if(/(?:^|[^\p{L}\p{N}])(?:не\s+(?:надо\s+|нужно\s+)?(?:нарисуй|рисуй|создавай|сгенерируй|генерируй|отредактируй|редактируй|анализируй|расшифровывай)|(?:don't|do not|never)\s+(?:draw|create|generate|edit|modify|analy[sz]e|transcribe)|(?:сурет\s+салма|суретті\s+өңдеме))(?=$|[^\p{L}\p{N}])/u.test(q))return null;
     const matches=[];
-    if(/(?:^|[^\p{L}\p{N}])(?:нарисуй|сгенерируй\s+(?:изображение|картинку|иллюстрацию)|создай\s+(?:изображение|картинку)|draw\s+(?:an?\s+)?(?:image|picture|illustration)|generate\s+(?:an?\s+)?(?:image|picture|illustration)|сурет\s+сал|сурет\s+жаса)(?=$|[^\p{L}\p{N}])/u.test(q))matches.push("image");
+    if(/(?:^|[^\p{L}\p{N}])(?:нарисуй|сгенерируй\s+(?:изображение|картинку|иллюстрацию)|создай\s+(?:изображение|картинку)|draw\s+(?:an?\s+)?(?:image|picture|illustration)|(?:generate|create)\s+(?:an?\s+)?(?:image|picture|illustration|photo)|сурет\s+сал|сурет\s+жаса)(?=$|[^\p{L}\p{N}])/u.test(q))matches.push("image");
     if(/(?:^|[^\p{L}\p{N}])(?:проанализируй\s+(?:фото|фотографию|изображение)|опиши\s+(?:фото|фотографию|изображение)|analy[sz]e\s+(?:(?:this|the|an?)\s+)?(?:photo|image|picture)|describe\s+(?:(?:this|the|an?)\s+)?(?:photo|image|picture)|суретті\s+талда|фотосуретті\s+сипатта)(?=$|[^\p{L}\p{N}])/u.test(q))matches.push("photo");
     if(/(?:^|[^\p{L}\p{N}])(?:расшифруй\s+(?:аудио|запись|речь)|аудио\s+в\s+текст|transcribe\s+(?:(?:this|the|an?)\s+)?(?:audio|recording|speech)|speech\s+to\s+text|аудионы\s+мәтінге\s+айналдыр|дыбысты\s+мәтінге\s+айналдыр)(?=$|[^\p{L}\p{N}])/u.test(q))matches.push("audio");
     if(/(?:^|[^\p{L}\p{N}])(?:отредактируй\s+(?:фото|фотографию|изображение|картинку)|измени\s+(?:фото|фотографию|изображение|картинку)|edit\s+(?:(?:this|the|an?)\s+)?(?:photo|image|picture)|modify\s+(?:(?:this|the|an?)\s+)?(?:photo|image|picture)|суретті\s+өңде|фотосуретті\s+өзгерт)(?=$|[^\p{L}\p{N}])/u.test(q))matches.push("edit");

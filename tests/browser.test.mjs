@@ -4790,7 +4790,9 @@ test("partial cloud restoration reuses project and does not restore the same cha
       return route.fulfill({contentType:"text/html",body:html});
     });
     await page.goto("https://kaz-ai.test/");
-    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-52"]').click();
+    await page.locator('.sidebar .google-button').click();
+    await page.locator('[data-action="google-demo"]').click();
+    await page.locator("#accountRefresh").click();await page.locator("#accountHistory").click();
     await page.locator("#accountRefresh").click();await page.locator("#historyRestore").click();
     await page.locator('[data-history-restore-id="b"]').uncheck();await page.locator("#accountConfirm").click();
     await page.waitForFunction(()=>window.KazSession.snapshot().threads.length===1);
@@ -4807,13 +4809,13 @@ test("partial cloud restoration reuses project and does not restore the same cha
 
 test("research plan requires confirmation, never sends to an unavailable service and renders only validated source links",async()=>{
   await withDesignPreview(async page=>{
-    const html=readFileSync(resolve("public/preview.html"),"utf8"),posts=[];let enabled=false,invalid=false;
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),posts=[];let enabled=false,invalid=false,failed=false;
     await page.route("https://kaz-ai.test/**",async route=>{
       const req=route.request();
       if(new URL(req.url()).pathname==="/api/research"){
         if(req.method()==="GET")return route.fulfill({json:{enabled,modes:["search","research"]}});
         posts.push(req.postDataJSON());
-        return route.fulfill({json:{status:"partial",steps:[{query:"topic",status:"ok",count:1,sourceIds:["S1"]},{query:"other",status:"empty",count:0,sourceIds:[]}],sources:[{id:"S1",title:"<b>Source</b>",snippet:"<img src=x onerror=alert(1)>",url:invalid?"javascript:alert(1)":"https://example.test/source"}],claims:[{kind:"finding",text:"<b>Finding</b>",sourceIds:["S1"]}]}});
+        return route.fulfill({json:{status:"partial",steps:[{query:"topic",status:"ok",count:1,sourceIds:["S1"]},{query:"other",status:failed?"unavailable":"empty",count:0,sourceIds:[]}],sources:[{id:"S1",title:"<b>Source</b>",snippet:"<img src=x onerror=alert(1)>",url:invalid?"javascript:alert(1)":"https://example.test/source"}],claims:[{kind:"finding",text:"<b>Finding</b>",sourceIds:["S1"]}]}});
       }
       return route.fulfill({contentType:"text/html",body:html});
     });
@@ -4840,6 +4842,17 @@ test("research plan requires confirmation, never sends to an unavailable service
     invalid=true;await page.locator("#researchSend").click();
     await page.waitForFunction(()=>document.querySelector("#researchStatus").textContent.includes("недоступен")||document.querySelector("#researchStatus").textContent.includes("unavailable"));
     assert.equal(await page.locator("#researchResults a").getAttribute("href"),"https://example.test/source");
+    const [saved]=await Promise.all([page.waitForEvent("download"),page.locator("#researchDownload").click()]);
+    assert.equal(saved.suggestedFilename(),"kaz-ai-research.txt");
+    const report=readFileSync(await saved.path(),"utf8");
+    assert.ok(report.includes("Question"));assert.ok(report.includes("[S1] <b>Source</b>"));assert.ok(report.includes("https://example.test/source"));assert.ok(report.includes("<b>Finding</b>"));
+    assert.equal(posts.length,2);assert.equal(await page.locator("#researchRetryFailed").isVisible(),false);
+    invalid=false;failed=true;await page.locator("#researchSend").click();
+    await page.locator("#researchRetryFailed").waitFor({state:"visible"});
+    await page.locator("#researchRetryFailed").click();assert.equal(posts.length,3);
+    assert.equal(await page.locator("#researchQuestion").inputValue(),"Question");
+    assert.equal(await page.locator("#researchQuery1").inputValue(),"other");assert.equal(await page.locator("#researchQuery2").inputValue(),"");assert.equal(await page.locator("#researchSend").isDisabled(),true);
+    assert.equal(await page.locator("#researchResultQuestion").textContent(),"Question");
     await page.locator("#modalOverlay .modal-ok").click();assert.equal(await page.locator("#researchTool").count(),0);
   });
 });

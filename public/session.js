@@ -5556,6 +5556,14 @@
     window.KazI18n?.translateRoot?.(panel);
   }
 
+  function researchReportText(result,labels){
+    const lines=[labels.question+": "+result.question,labels.status+": "+labels[result.status]];
+    if(result.synthesisUnavailable)lines.push(labels.synthesisUnavailable);
+    for(const step of result.steps)lines.push("",labels.query+": "+step.query,labels[step.status]+" ("+step.count+") "+step.sourceIds.map(id=>"["+id+"]").join(" "));
+    for(const claim of result.claims)lines.push("",labels[claim.kind]+": "+claim.text+" "+claim.sourceIds.map(id=>"["+id+"]").join(" "));
+    for(const source of result.sources)lines.push("","["+source.id+"] "+source.title,source.url,source.snippet);
+    return lines.join("\n")+"\n";
+  }
   function openResearchTool(mode,initialQuestion=""){
     if(mediaCleanup){const clean=mediaCleanup;mediaCleanup=null;clean()}
     const title=mode==="research"?"Глубокое исследование":mode==="sources"?"Источники информации":"Поиск в интернете";
@@ -5574,12 +5582,30 @@
     const review=make("div","media-status");review.id="researchReview";review.hidden=true;
     const status=make("p","media-status");status.id="researchStatus";status.setAttribute("role","status");
     const results=make("div","media-tool");results.id="researchResults";
+    const saveReport=control("researchDownload","Скачать отчёт"),retryFailed=control("researchRetryFailed","Подготовить повтор неудачных запросов");
+    saveReport.hidden=retryFailed.hidden=true;
     send.disabled=true;cancel.hidden=true;
-    panel.append(question,...queryFields,prepare,review,send,cancel,status,results);
+    panel.append(question,...queryFields,prepare,review,send,cancel,status,results,saveReport,retryFailed);
     modal.insertBefore(panel,modal.querySelector(".modal-ok"));
-    let alive=true,approval=null,controller=null;
+    let alive=true,approval=null,controller=null,lastReport=null;
     const report=text=>{if(alive)status.textContent=uiText(text)};
+    const statusLabels={complete:"Поиск завершён.",partial:"Получен частичный результат.",empty:"Источники не найдены.",unavailable:"Поиск пока недоступен.",ok:"Поиск завершён."};
+    const claimLabels={finding:"Вывод",agreement:"Согласие источников",disagreement:"Расхождение источников",uncertainty:"Неопределённость"};
+    const synthesisLabel="Синтез отчёта недоступен. Сохранены найденные источники.";
     const reset=()=>{approval=null;review.hidden=true;review.replaceChildren();send.disabled=true;report("")};
+    saveReport.addEventListener("click",()=>{
+      if(!alive||controller||!lastReport)return;
+      const labels=Object.fromEntries(Object.entries({...statusLabels,...claimLabels,question:"Вопрос для исследования",query:"Поисковый запрос",status:"Статус",synthesisUnavailable:synthesisLabel}).map(([key,value])=>[key,uiText(value)]));
+      download("kaz-ai-research.txt",researchReportText(lastReport,labels),"text/plain;charset=utf-8");
+    });
+    retryFailed.addEventListener("click",()=>{
+      if(!alive||controller||!lastReport)return;
+      const queries=lastReport.steps.filter(step=>step.status==="unavailable").map(step=>step.query);
+      if(!queries.length)return;
+      question.value=lastReport.question;
+      queryFields.forEach((field,index)=>{field.value=queries[index]||""});
+      reset();question.focus();
+    });
     for(const el of [question,...queryFields])el.addEventListener("input",reset);
     function readPlan(){
       const q=question.value.trim();
@@ -5594,13 +5620,15 @@
     }
     function setBusy(busy){
       for(const el of [question,...queryFields,prepare])el.disabled=busy;
-      send.disabled=busy||!approval;cancel.hidden=!busy;
+      send.disabled=busy||!approval;cancel.hidden=!busy;saveReport.disabled=retryFailed.disabled=busy;
     }
     // Render only validated source links and plain text, never provider HTML.
     function renderResult(data,plan){
       if(!data||!["complete","partial","empty","unavailable"].includes(data.status)||!Array.isArray(data.sources)||data.sources.length>12)throw Error("Invalid research result");
       if(wireMode==="research"&&!Array.isArray(data.claims))throw Error("Invalid research result");
-      const sources=new Map(),fragment=document.createDocumentFragment();
+      const sources=new Map(),fragment=document.createDocumentFragment(),checkedSteps=[],checkedClaims=[];
+      const summary=make("p","media-status");summary.id="researchResultQuestion";summary.dir="auto";
+      summary.textContent=plan.question;fragment.append(summary);
       for(const item of data.sources){
         if(!item||typeof item.id!=="string"||!/^S(?:[1-9]|1[0-2])$/.test(item.id)||sources.has(item.id)||typeof item.title!=="string"||!item.title.trim()||item.title.length>300||typeof item.snippet!=="string"||item.snippet.length>2000||typeof item.url!=="string"||item.url.length>2048)throw Error("Invalid source");
         let url;try{url=new URL(item.url)}catch{throw Error("Invalid source")}
@@ -5634,6 +5662,7 @@
             if(!Array.isArray(step.sourceIds)||step.sourceIds.length>step.count||new Set(step.sourceIds).size!==step.sourceIds.length||step.sourceIds.some(id=>!sources.has(id)))throw Error("Invalid research step sources");
             row.append(sourceButtons(step.sourceIds,"researchQuerySource"));
           }
+          checkedSteps.push({query:step.query,status:step.status,count:step.count,sourceIds:[...(step.sourceIds||[])]});
           fragment.append(row);
         }
       }
@@ -5645,7 +5674,9 @@
         const unique=[...new Set(claim.sourceIds)];
         if(["agreement","disagreement"].includes(claim.kind)&&unique.length<2)throw Error("Invalid comparison");
         const row=make("div","media-status");
-        row.append(make("p","chat-media-content",claim.text),sourceButtons(unique,"researchCitation"));fragment.append(row);
+        row.dataset.researchClaim=claim.kind;
+        row.append(make("p","",uiText(claimLabels[claim.kind])),make("p","chat-media-content",claim.text),sourceButtons(unique,"researchCitation"));fragment.append(row);
+        checkedClaims.push({kind:claim.kind,text:claim.text,sourceIds:unique});
       }
       for(const [id,source] of sources){
         const row=make("div","media-status"),link=make("a","", "["+id+"] "+source.title);
@@ -5653,8 +5684,12 @@
         row.dataset.researchSource=id;row.tabIndex=-1;
         row.append(link,make("p","chat-media-content",source.snippet));fragment.append(row);
       }
+      const synthesisUnavailable=data.code==="SYNTHESIS_UNAVAILABLE"&&data.status==="partial";
+      lastReport={question:plan.question,status:data.status,steps:checkedSteps,claims:checkedClaims,sources:[...sources.values()],synthesisUnavailable};
       results.replaceChildren(fragment);
-      report(data.status==="complete"?"Поиск завершён.":data.status==="partial"?"Получен частичный результат.":data.status==="empty"?"Источники не найдены.":"Поиск пока недоступен.");
+      saveReport.hidden=!lastReport.sources.length&&!lastReport.steps.length;
+      retryFailed.hidden=!checkedSteps.some(step=>step.status==="unavailable");
+      report(synthesisUnavailable?synthesisLabel:statusLabels[data.status]);
     }
     prepare.addEventListener("click",()=>{
       if(!alive||controller)return;
@@ -5688,7 +5723,7 @@
       }catch{if(alive)report(attempt.signal.aborted?"Запрос отменён.":"Поиск пока недоступен.")}
       finally{clearTimeout(timer);if(controller===attempt){controller=null;if(alive)setBusy(false)}}
     });
-    mediaCleanup=()=>{alive=false;controller?.abort();approval=null;question.value="";for(const el of queryFields)el.value="";results.replaceChildren();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
+    mediaCleanup=()=>{alive=false;controller?.abort();approval=null;lastReport=null;question.value="";for(const el of queryFields)el.value="";results.replaceChildren();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
     window.KazI18n?.translateRoot?.(panel);
   }
 

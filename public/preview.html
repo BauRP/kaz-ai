@@ -7940,6 +7940,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     window.KazI18n?.translateRoot?.(panel);
   }
 
+  function researchReportText(result,labels){
+    const lines=[labels.question+": "+result.question,labels.status+": "+labels[result.status]];
+    if(result.synthesisUnavailable)lines.push(labels.synthesisUnavailable);
+    for(const step of result.steps)lines.push("",labels.query+": "+step.query,labels[step.status]+" ("+step.count+") "+step.sourceIds.map(id=>"["+id+"]").join(" "));
+    for(const claim of result.claims)lines.push("",labels[claim.kind]+": "+claim.text+" "+claim.sourceIds.map(id=>"["+id+"]").join(" "));
+    for(const source of result.sources)lines.push("","["+source.id+"] "+source.title,source.url,source.snippet);
+    return lines.join("\n")+"\n";
+  }
   function openResearchTool(mode,initialQuestion=""){
     if(mediaCleanup){const clean=mediaCleanup;mediaCleanup=null;clean()}
     const title=mode==="research"?"Глубокое исследование":mode==="sources"?"Источники информации":"Поиск в интернете";
@@ -7958,12 +7966,30 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const review=make("div","media-status");review.id="researchReview";review.hidden=true;
     const status=make("p","media-status");status.id="researchStatus";status.setAttribute("role","status");
     const results=make("div","media-tool");results.id="researchResults";
+    const saveReport=control("researchDownload","Скачать отчёт"),retryFailed=control("researchRetryFailed","Подготовить повтор неудачных запросов");
+    saveReport.hidden=retryFailed.hidden=true;
     send.disabled=true;cancel.hidden=true;
-    panel.append(question,...queryFields,prepare,review,send,cancel,status,results);
+    panel.append(question,...queryFields,prepare,review,send,cancel,status,results,saveReport,retryFailed);
     modal.insertBefore(panel,modal.querySelector(".modal-ok"));
-    let alive=true,approval=null,controller=null;
+    let alive=true,approval=null,controller=null,lastReport=null;
     const report=text=>{if(alive)status.textContent=uiText(text)};
+    const statusLabels={complete:"Поиск завершён.",partial:"Получен частичный результат.",empty:"Источники не найдены.",unavailable:"Поиск пока недоступен.",ok:"Поиск завершён."};
+    const claimLabels={finding:"Вывод",agreement:"Согласие источников",disagreement:"Расхождение источников",uncertainty:"Неопределённость"};
+    const synthesisLabel="Синтез отчёта недоступен. Сохранены найденные источники.";
     const reset=()=>{approval=null;review.hidden=true;review.replaceChildren();send.disabled=true;report("")};
+    saveReport.addEventListener("click",()=>{
+      if(!alive||controller||!lastReport)return;
+      const labels=Object.fromEntries(Object.entries({...statusLabels,...claimLabels,question:"Вопрос для исследования",query:"Поисковый запрос",status:"Статус",synthesisUnavailable:synthesisLabel}).map(([key,value])=>[key,uiText(value)]));
+      download("kaz-ai-research.txt",researchReportText(lastReport,labels),"text/plain;charset=utf-8");
+    });
+    retryFailed.addEventListener("click",()=>{
+      if(!alive||controller||!lastReport)return;
+      const queries=lastReport.steps.filter(step=>step.status==="unavailable").map(step=>step.query);
+      if(!queries.length)return;
+      question.value=lastReport.question;
+      queryFields.forEach((field,index)=>{field.value=queries[index]||""});
+      reset();question.focus();
+    });
     for(const el of [question,...queryFields])el.addEventListener("input",reset);
     function readPlan(){
       const q=question.value.trim();
@@ -7978,13 +8004,15 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     }
     function setBusy(busy){
       for(const el of [question,...queryFields,prepare])el.disabled=busy;
-      send.disabled=busy||!approval;cancel.hidden=!busy;
+      send.disabled=busy||!approval;cancel.hidden=!busy;saveReport.disabled=retryFailed.disabled=busy;
     }
     // Render only validated source links and plain text, never provider HTML.
     function renderResult(data,plan){
       if(!data||!["complete","partial","empty","unavailable"].includes(data.status)||!Array.isArray(data.sources)||data.sources.length>12)throw Error("Invalid research result");
       if(wireMode==="research"&&!Array.isArray(data.claims))throw Error("Invalid research result");
-      const sources=new Map(),fragment=document.createDocumentFragment();
+      const sources=new Map(),fragment=document.createDocumentFragment(),checkedSteps=[],checkedClaims=[];
+      const summary=make("p","media-status");summary.id="researchResultQuestion";summary.dir="auto";
+      summary.textContent=plan.question;fragment.append(summary);
       for(const item of data.sources){
         if(!item||typeof item.id!=="string"||!/^S(?:[1-9]|1[0-2])$/.test(item.id)||sources.has(item.id)||typeof item.title!=="string"||!item.title.trim()||item.title.length>300||typeof item.snippet!=="string"||item.snippet.length>2000||typeof item.url!=="string"||item.url.length>2048)throw Error("Invalid source");
         let url;try{url=new URL(item.url)}catch{throw Error("Invalid source")}
@@ -8018,6 +8046,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
             if(!Array.isArray(step.sourceIds)||step.sourceIds.length>step.count||new Set(step.sourceIds).size!==step.sourceIds.length||step.sourceIds.some(id=>!sources.has(id)))throw Error("Invalid research step sources");
             row.append(sourceButtons(step.sourceIds,"researchQuerySource"));
           }
+          checkedSteps.push({query:step.query,status:step.status,count:step.count,sourceIds:[...(step.sourceIds||[])]});
           fragment.append(row);
         }
       }
@@ -8029,7 +8058,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         const unique=[...new Set(claim.sourceIds)];
         if(["agreement","disagreement"].includes(claim.kind)&&unique.length<2)throw Error("Invalid comparison");
         const row=make("div","media-status");
-        row.append(make("p","chat-media-content",claim.text),sourceButtons(unique,"researchCitation"));fragment.append(row);
+        row.dataset.researchClaim=claim.kind;
+        row.append(make("p","",uiText(claimLabels[claim.kind])),make("p","chat-media-content",claim.text),sourceButtons(unique,"researchCitation"));fragment.append(row);
+        checkedClaims.push({kind:claim.kind,text:claim.text,sourceIds:unique});
       }
       for(const [id,source] of sources){
         const row=make("div","media-status"),link=make("a","", "["+id+"] "+source.title);
@@ -8037,8 +8068,12 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         row.dataset.researchSource=id;row.tabIndex=-1;
         row.append(link,make("p","chat-media-content",source.snippet));fragment.append(row);
       }
+      const synthesisUnavailable=data.code==="SYNTHESIS_UNAVAILABLE"&&data.status==="partial";
+      lastReport={question:plan.question,status:data.status,steps:checkedSteps,claims:checkedClaims,sources:[...sources.values()],synthesisUnavailable};
       results.replaceChildren(fragment);
-      report(data.status==="complete"?"Поиск завершён.":data.status==="partial"?"Получен частичный результат.":data.status==="empty"?"Источники не найдены.":"Поиск пока недоступен.");
+      saveReport.hidden=!lastReport.sources.length&&!lastReport.steps.length;
+      retryFailed.hidden=!checkedSteps.some(step=>step.status==="unavailable");
+      report(synthesisUnavailable?synthesisLabel:statusLabels[data.status]);
     }
     prepare.addEventListener("click",()=>{
       if(!alive||controller)return;
@@ -8072,7 +8107,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       }catch{if(alive)report(attempt.signal.aborted?"Запрос отменён.":"Поиск пока недоступен.")}
       finally{clearTimeout(timer);if(controller===attempt){controller=null;if(alive)setBusy(false)}}
     });
-    mediaCleanup=()=>{alive=false;controller?.abort();approval=null;question.value="";for(const el of queryFields)el.value="";results.replaceChildren();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
+    mediaCleanup=()=>{alive=false;controller?.abort();approval=null;lastReport=null;question.value="";for(const el of queryFields)el.value="";results.replaceChildren();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
     window.KazI18n?.translateRoot?.(panel);
   }
 
@@ -13990,6 +14025,14 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   dictionary["Выберите тип задачи. Подходящая модель назначается автоматически; запрос отправляется только после вашего подтверждения."]={"en":"Choose a task type. The appropriate model is assigned automatically; a request is sent only after your confirmation.","kk":"Тапсырма түрін таңдаңыз. Тиісті модель автоматты тағайындалады; сұрау тек растағаннан кейін жіберіледі.","pt":"Escolha o tipo de tarefa. O modelo adequado é atribuído automaticamente; o pedido só é enviado após a confirmação.","es":"Elige el tipo de tarea. Se asigna el modelo adecuado automáticamente; la solicitud solo se envía tras confirmar.","fr":"Choisissez le type de tâche. Le modèle adapté est attribué automatiquement ; la requête est envoyée uniquement après confirmation.","ar":"اختر نوع المهمة. يُعيّن النموذج المناسب تلقائيًا ولا يُرسل الطلب إلا بعد تأكيدك.","zh":"选择任务类型。自动分配合适的模型，仅在确认后发送请求。","ko":"작업 유형을 선택하세요. 적합한 모델이 자동 지정되며 확인 후에만 요청을 보냅니다.","ja":"タスクの種類を選択してください。適切なモデルが自動で割り当てられ、確認後のみ送信されます。","de":"Wähle den Aufgabentyp. Das passende Modell wird automatisch zugewiesen; die Anfrage wird erst nach Bestätigung gesendet.","it":"Scegli il tipo di attività. Il modello adatto viene assegnato automaticamente; la richiesta parte solo dopo la conferma.","tr":"Görev türünü seçin. Uygun model otomatik atanır; istek yalnızca onayınızdan sonra gönderilir.","pl":"Wybierz typ zadania. Odpowiedni model jest przypisywany automatycznie; żądanie jest wysyłane dopiero po potwierdzeniu.","hi":"कार्य का प्रकार चुनें। उपयुक्त मॉडल अपने आप चुना जाता है; अनुरोध पुष्टि के बाद ही भेजा जाता है।","vi":"Chọn loại tác vụ. Mô hình phù hợp được tự động chỉ định; yêu cầu chỉ được gửi sau khi xác nhận.","id":"Pilih jenis tugas. Model yang sesuai ditetapkan otomatis; permintaan hanya dikirim setelah konfirmasi."};
   dictionary["Выберите одну из уже подключённых моделей для подходящей задачи. Для обычного чата доступна одна текстовая модель."]={"en":"Choose an already connected model for its supported task. One text model is available for regular chat.","kk":"Тиісті тапсырма үшін қосылған модельді таңдаңыз. Кәдімгі чатқа бір мәтіндік модель қолжетімді.","pt":"Escolha um modelo já conectado para a tarefa compatível. Há um modelo de texto para o chat comum.","es":"Elige un modelo ya conectado para su tarea compatible. Hay un modelo de texto para el chat normal.","fr":"Choisissez un modèle déjà connecté pour sa tâche compatible. Un modèle textuel est disponible pour le chat classique.","ar":"اختر نموذجًا متصلًا للمهمة التي يدعمها. يتوفر نموذج نصي واحد للدردشة العادية.","zh":"选择已连接且支持该任务的模型。普通聊天仅有一个文本模型。","ko":"지원되는 작업에 이미 연결된 모델을 선택하세요. 일반 채팅에는 텍스트 모델 하나가 제공됩니다.","ja":"対応タスクの接続済みモデルを選択してください。通常のチャットにはテキストモデルが1つあります。","de":"Wähle ein bereits verbundenes Modell für seine Aufgabe. Für den normalen Chat ist ein Textmodell verfügbar.","it":"Scegli un modello già collegato per la sua attività. Per la chat normale è disponibile un modello testuale.","tr":"Desteklenen görev için bağlı bir model seçin. Normal sohbet için bir metin modeli vardır.","pl":"Wybierz połączony model do obsługiwanego zadania. W zwykłym czacie dostępny jest jeden model tekstowy.","hi":"समर्थित कार्य के लिए पहले से जुड़ा मॉडल चुनें। सामान्य चैट के लिए एक टेक्स्ट मॉडल उपलब्ध है।","vi":"Chọn mô hình đã kết nối cho tác vụ được hỗ trợ. Trò chuyện thông thường có một mô hình văn bản.","id":"Pilih model yang telah terhubung untuk tugas yang didukung. Satu model teks tersedia untuk obrolan biasa."};
   dictionary["Подготовьте вопрос и до трёх поисковых запросов. Отправка только после подтверждения и доступности сервиса."]={"en":"Prepare a question and up to three search queries. Sending requires confirmation and service availability.","kk":"Сұрақ пен үш іздеу сұрауына дейін дайындаңыз. Растау және қызмет қолжетімді болғанда ғана жіберіледі."};
+  dictionary["Скачать отчёт"]={"en":"Download report","kk":"Есепті жүктеп алу"};
+  dictionary["Подготовить повтор неудачных запросов"]={"en":"Prepare retry of failed queries","kk":"Сәтсіз сұрауларды қайталауға дайындау"};
+  dictionary["Синтез отчёта недоступен. Сохранены найденные источники."]={"en":"Report synthesis unavailable. Retrieved sources are retained.","kk":"Есепті құрастыру қолжетімсіз. Табылған дереккөздер сақталды."};
+  dictionary["Вывод"]={"en":"Finding","kk":"Қорытынды"};
+  dictionary["Согласие источников"]={"en":"Source agreement","kk":"Дереккөздердің келісімі"};
+  dictionary["Расхождение источников"]={"en":"Source disagreement","kk":"Дереккөздердің қайшылығы"};
+  dictionary["Неопределённость"]={"en":"Uncertainty","kk":"Белгісіздік"};
+  dictionary["Поисковый запрос"]={"en":"Search query","kk":"Іздеу сұрағы"};
   dictionary["Вопрос для исследования"]={"en":"Research question","kk":"Зерттеу сұрағы"};
   dictionary["Поисковый запрос 1"]={"en":"Search query 1","kk":"Іздеу сұрағы 1"};
   dictionary["Поисковый запрос 2"]={"en":"Search query 2","kk":"Іздеу сұрағы 2"};

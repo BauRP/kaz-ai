@@ -303,6 +303,9 @@ test('research evidence gives each confirmed query a fair share of the global so
   assert.deepEqual(result.sources.slice(0,3).map(x=>x.title),["first 0","second 0","third 0"]);
   for(const query of calls)assert.equal(result.sources.filter(x=>x.title.startsWith(query+" ")).length,4);
   assert.deepEqual(result.sources.map(x=>x.id),Array.from({length:12},(_,i)=>"S"+(i+1)));
+  assert.deepEqual(result.steps.map(x=>x.sourceIds),[["S1","S4","S7","S10"],["S2","S5","S8","S11"],["S3","S6","S9","S12"]]);
+  const shared=await runRetrievedSearch(["one","two"],async()=>[{url:"https://example.test/shared",title:"Shared",snippet:"Evidence"}]);
+  assert.equal(shared.sources.length,1);assert.deepEqual(shared.steps.map(x=>x.sourceIds),[["S1"],["S1"]]);
 });
 test('research runs two confirmed searches concurrently, preserves order and reports missing evidence',async()=>{
   const calls=[],pending=new Map(),source=q=>[{url:"https://example.test/"+q,title:q,snippet:"Evidence"}];
@@ -402,6 +405,10 @@ test('research synthesis resolves real sources and refuses invented citation IDs
   });
   assert.equal(calls,1);assert.deepEqual(report.sources.map(s=>s.url),["https://example.test/a","https://example.test/b"]);
   assert.equal(Object.hasOwn(report.claims[0],"url"),false);
+  const one=await synthesizeRetrievedResearch("topic",result,async()=>({claims:[{kind:"finding",text:"One",sourceIds:["S2"]}]}));
+  assert.deepEqual(one.sources.map(s=>s.id),["S1","S2"]);
+  const many=await synthesizeRetrievedResearch("topic",result,async()=>({claims:Array.from({length:30},()=>({kind:"finding",text:"Finding",sourceIds:["S1","S2"]}))}));
+  assert.equal(many.claims.length,30);assert.equal(many.sources.length,2);
   await assert.rejects(synthesizeRetrievedResearch("topic",result,async()=>({claims:[{kind:"finding",text:"Fake",sourceIds:["S9"]}]})),/Unknown source/);
   await assert.rejects(synthesizeRetrievedResearch("topic",result,async()=>({claims:[{kind:"agreement",text:"Fake",sourceIds:["S1","S1"]}]})),/two sources/);
   const empty=await runRetrievedSearch(["topic"],async()=>[]);

@@ -5411,10 +5411,35 @@
           if(abort||dictationJob){report("Дождитесь завершения текущего запроса.");return}
           let data;try{data=validateAccountSnapshot(accountSnapshotForSave())}catch{report("Не удалось подготовить историю.");return}
           if(!data.chats.length&&!data.projects.length){report("Нет переписок для сохранения.");return}
+          const choices=[];
+          const selectedData=()=>{
+            const chats=choices.filter(({box})=>box.checked).map(({chat})=>chat);
+            const all=chats.length===data.chats.length;
+            const projectIds=new Set(chats.map(chat=>chat.projectId));
+            return {...data,chats,projects:all?data.projects:data.projects.filter(project=>projectIds.has(project.id))};
+          };
           confirm("Добавить новые переписки, сохранив облачную историю?",signal=>{
             if(abort||dictationJob){report("Дождитесь завершения текущего запроса.");return}
-            return changeHistory("PUT",data,signal,true);
+            const snapshot=selectedData();
+            if(!snapshot.chats.length&&!snapshot.projects.length)return;
+            return changeHistory("PUT",snapshot,signal,true);
           });
+          const target=confirmation,confirmButton=target.querySelector("#accountConfirm");
+          const count=make("p","media-status");count.setAttribute("role","status");
+          const refresh=()=>{
+            const snapshot=selectedData();
+            count.textContent=snapshot.chats.length+" / "+data.chats.length;
+            confirmButton.disabled=!snapshot.chats.length&&!snapshot.projects.length;
+            confirmButton.dataset.accountUnavailable=String(confirmButton.disabled);
+          };
+          for(const chat of data.chats){
+            const label=make("label","media-status"),box=make("input","");
+            box.type="checkbox";box.checked=true;box.dataset.historyMergeId=chat.id;
+            const title=make("span","",chat.title);title.dir="auto";
+            label.append(box,title);target.insertBefore(label,confirmButton);
+            choices.push({box,chat});box.addEventListener("change",refresh);
+          }
+          target.insertBefore(count,confirmButton);refresh();
         });
         const restore=control("historyRestore","Восстановить переписки",()=>{
           const revision=record?.revision,sessionContext=context;
@@ -5525,6 +5550,20 @@
         if(!["https:","http:"].includes(url.protocol)||url.username||url.password)throw Error("Invalid source");
         sources.set(item.id,{...item,url:url.href});
       }
+      const sourceButtons=(ids,attribute)=>{
+        const buttons=make("span","");
+        for(const id of ids){
+          const button=make("button","session-button","["+id+"]");button.type="button";button.dataset[attribute]=id;
+          button.setAttribute("aria-label","["+id+"] "+sources.get(id).title);
+          button.addEventListener("click",()=>{
+            if(!alive||!button.isConnected)return;
+            const target=results.querySelector('[data-research-source="'+id+'"]');
+            if(target){target.focus({preventScroll:true});target.scrollIntoView({block:"nearest"})}
+          });
+          buttons.append(button,document.createTextNode(" "));
+        }
+        return buttons;
+      };
       // Show the outcome of each confirmed query, never provider HTML.
       if(data.steps!==undefined){
         if(!Array.isArray(data.steps)||data.steps.length!==plan.queries.length)throw Error("Invalid research steps");
@@ -5534,6 +5573,10 @@
           const row=make("div","media-status");
           row.dataset.researchStep=step.status;
           row.append(make("p","",step.query),make("span","",uiText(labels[step.status])+" ("+step.count+")"));
+          if(step.sourceIds!==undefined){
+            if(!Array.isArray(step.sourceIds)||step.sourceIds.length>step.count||new Set(step.sourceIds).size!==step.sourceIds.length||step.sourceIds.some(id=>!sources.has(id)))throw Error("Invalid research step sources");
+            row.append(sourceButtons(step.sourceIds,"researchQuerySource"));
+          }
           fragment.append(row);
         }
       }
@@ -5545,18 +5588,7 @@
         const unique=[...new Set(claim.sourceIds)];
         if(["agreement","disagreement"].includes(claim.kind)&&unique.length<2)throw Error("Invalid comparison");
         const row=make("div","media-status");
-        const citations=make("span","");
-        for(const id of unique){
-          const button=make("button","session-button","["+id+"]");button.type="button";button.dataset.researchCitation=id;
-          button.setAttribute("aria-label","["+id+"] "+sources.get(id).title);
-          button.addEventListener("click",()=>{
-            if(!alive||!button.isConnected)return;
-            const target=results.querySelector('[data-research-source="'+id+'"]');
-            if(target){target.focus({preventScroll:true});target.scrollIntoView({block:"nearest"})}
-          });
-          citations.append(button,document.createTextNode(" "));
-        }
-        row.append(make("p","chat-media-content",claim.text),citations);fragment.append(row);
+        row.append(make("p","chat-media-content",claim.text),sourceButtons(unique,"researchCitation"));fragment.append(row);
       }
       for(const [id,source] of sources){
         const row=make("div","media-status"),link=make("a","", "["+id+"] "+source.title);

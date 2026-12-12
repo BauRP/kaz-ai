@@ -636,6 +636,10 @@ export async function runRetrievedSearch(queries,adapter,signal){
   const records=[];
   for(let rank=0;rank<8;rank++)for(const batch of batches)if(batch[rank])records.push(batch[rank]);
   const sources=normalizeRetrievedSources(records);
+  const idsByURL=new Map(sources.map(source=>[source.url,source.id]));
+  for(const [index,step] of steps.entries()){
+    step.sourceIds=batches[index].map(source=>idsByURL.get(source.url)).filter(Boolean);
+  }
   return {steps,sources,status:steps.every(s=>s.status==="unavailable")?"unavailable":(steps.some(s=>s.status==="unavailable")||sources.length&&steps.some(s=>s.status==="empty"))?"partial":sources.length?"complete":"empty"};
 }
 export function prepareResearchEvidence(result){
@@ -672,7 +676,8 @@ export async function synthesizeRetrievedResearch(question,result,synthesize,sig
       // Render text as plain text, never linkify it.
       return {kind:claim.kind,text:claim.text,sourceIds:sources.map(s=>s.id)};
     });
-    return {status:prepared.status,claims,sources:resolveRetrievedCitations(prepared.sources,claims.flatMap(c=>c.sourceIds))};
+    // Keep the full verified evidence set, including sources the synthesis did not cite.
+    return {status:prepared.status,claims,sources:prepared.sources};
   }finally{signal?.removeEventListener("abort",cancel);controller.abort()}
 }
 // Prepared endpoints: explicit server approval and admission are mandatory.

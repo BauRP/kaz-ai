@@ -4752,6 +4752,10 @@ test("cloud history restores confirmed copies without a cloud write",async()=>{
     const restored=await page.evaluate(()=>window.KazSession.snapshot().threads[0]);
     assert.equal(restored.title,"Cloud chat");assert.notEqual(restored.id,"cloud-c");
     await page.locator("#historyMerge").click();assert.equal(writes,0);
+    const choice=page.locator("[data-history-merge-id]");
+    assert.equal(await choice.count(),1);await choice.uncheck();
+    assert.equal(await page.locator("#accountConfirm").isDisabled(),true);
+    await choice.check();assert.equal(await page.locator("#accountConfirm").isEnabled(),true);
     await page.locator("#accountCancelConfirm").click();assert.equal(writes,0);
     await page.locator("#historyMerge").click();await page.locator("#accountConfirm").click();
     await page.waitForFunction(()=>document.querySelector("#accountStatus").textContent.includes("сохранены"));
@@ -4767,7 +4771,7 @@ test("research plan requires confirmation, never sends to an unavailable service
       if(new URL(req.url()).pathname==="/api/research"){
         if(req.method()==="GET")return route.fulfill({json:{enabled,modes:["search","research"]}});
         posts.push(req.postDataJSON());
-        return route.fulfill({json:{status:"partial",steps:[{query:"topic",status:"ok",count:1},{query:"other",status:"empty",count:0}],sources:[{id:"S1",title:"<b>Source</b>",snippet:"<img src=x onerror=alert(1)>",url:invalid?"javascript:alert(1)":"https://example.test/source"}],claims:[{kind:"finding",text:"<b>Finding</b>",sourceIds:["S1"]}]}});
+        return route.fulfill({json:{status:"partial",steps:[{query:"topic",status:"ok",count:1,sourceIds:["S1"]},{query:"other",status:"empty",count:0,sourceIds:[]}],sources:[{id:"S1",title:"<b>Source</b>",snippet:"<img src=x onerror=alert(1)>",url:invalid?"javascript:alert(1)":"https://example.test/source"}],claims:[{kind:"finding",text:"<b>Finding</b>",sourceIds:["S1"]}]}});
       }
       return route.fulfill({contentType:"text/html",body:html});
     });
@@ -4787,6 +4791,8 @@ test("research plan requires confirmation, never sends to an unavailable service
     assert.ok((await page.locator('#researchResults [data-research-step="empty"]').textContent()).includes("other"));
     assert.equal(await page.locator("#researchResults a").getAttribute("href"),"https://example.test/source");
     assert.equal(await page.locator("#researchResults b,#researchResults img").count(),0);
+    await page.locator('[data-research-query-source="S1"]').click();
+    assert.equal(await page.evaluate(()=>document.activeElement?.dataset.researchSource),"S1");
     await page.locator('[data-research-citation="S1"]').click();
     assert.equal(await page.evaluate(()=>document.activeElement?.dataset.researchSource),"S1");assert.equal(posts.length,1);
     invalid=true;await page.locator("#researchSend").click();

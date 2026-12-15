@@ -5344,10 +5344,10 @@
       if(!alive||signal.aborted)return;
       record=checkedRecord(response.data);nextChatMemory=null;renderData();report("Изменения сохранены.");
     }
-    async function changeHistory(method,data,signal,merge=false){
+    async function changeHistory(method,data,signal,merge=false,chatIds=null){
       if(!authenticated||!context||!Number.isSafeInteger(record?.revision))throw Error("AUTH_REQUIRED");
       const revision=record.revision;
-      const response=await request("/api/account/history",method,signal,{revision,confirmed:true,...(method==="PUT"?{data,...(merge?{merge:true}:{})}:{})},context);
+      const response=await request("/api/account/history",method,signal,{revision,confirmed:true,...(method==="PUT"?{data,...(merge?{merge:true}:{})}:chatIds?{chatIds}:{})},context);
       if(!alive||signal.aborted)return;
       if(response.data?.revision!==revision+1)throw Error("Invalid revision");
       record=null;content.replaceChildren();
@@ -5378,6 +5378,10 @@
                 const checked=await request("/api/account/session","GET",signal);
                 if(!alive||signal.aborted)return;
                 if(checked.context!==context||checked.data?.authenticated!==true||checked.data?.memoryChatEnabled!==true||selected()!==chat||chat.temporary||$("#sessionTemporary")?.checked)throw Error("AUTH_REQUIRED");
+                const latest=checkedRecord((await request("/api/account/memory","GET",signal,undefined,context)).data);
+                if(!alive||signal.aborted)return;
+                if(record!==snapshot||selected()!==chat||chat.temporary||$("#sessionTemporary")?.checked)throw Error("AUTH_REQUIRED");
+                if(!latest.enabled||latest.revision!==snapshot.revision||items.some(item=>!latest.items.some(x=>x.id===item.id&&x.text===item.text)))throw Error("REVISION_CONFLICT");
                 nextChatMemory={chat,context,revision:snapshot.revision,ids:items.map(item=>item.id)};
                 renderData();report("Изменения сохранены.");
               });
@@ -5420,7 +5424,20 @@
       }else{
         const count=record.data.chats.length;
         content.append(make("p","media-status",uiText("Переписок в аккаунте:")+" "+count));
-        for(const chat of record.data.chats)content.append(make("p","media-status",chat.title));
+        for(const [index,chat] of record.data.chats.entries()){
+          const row=make("div","media-tool"),title=make("p","media-status",chat.title);title.dir="auto";
+          row.append(title);
+          control("historyRemove"+index,"Удалить облачную переписку",()=>{
+            const snapshot=record,sessionContext=context;
+            confirm("Удалить выбранную облачную переписку? Текущая вкладка не изменится.",signal=>{
+              if(record!==snapshot||context!==sessionContext)throw Error("REVISION_CONFLICT");
+              return changeHistory("DELETE",undefined,signal,false,[chat.id]);
+            });
+            const name=make("p","memory-consent-text",chat.title);name.dir="auto";
+            confirmation.insertBefore(name,confirmation.querySelector("#accountConfirm"));
+          },row);
+          content.append(row);
+        }
         content.append(make("p","media-status","Сохраняются только завершённые текстовые сообщения и проекты. Черновики, временные чаты и медиа не отправляются."));
         control("historySave","Сохранить текущие переписки",()=>{
           if(abort){report("Дождитесь завершения текущего запроса.");return}
@@ -5587,7 +5604,7 @@
     send.disabled=true;cancel.hidden=true;
     panel.append(question,...queryFields,prepare,review,send,cancel,status,results,saveReport,retryFailed);
     modal.insertBefore(panel,modal.querySelector(".modal-ok"));
-    let alive=true,approval=null,controller=null,lastReport=null;
+    let alive=true,approval=null,controller=null,lastReport=null,lastRetry=null;
     const report=text=>{if(alive)status.textContent=uiText(text)};
     const statusLabels={complete:"Поиск завершён.",partial:"Получен частичный результат.",empty:"Источники не найдены.",unavailable:"Поиск пока недоступен.",ok:"Поиск завершён."};
     const claimLabels={finding:"Вывод",agreement:"Согласие источников",disagreement:"Расхождение источников",uncertainty:"Неопределённость"};
@@ -5599,10 +5616,10 @@
       download("kaz-ai-research.txt",researchReportText(lastReport,labels),"text/plain;charset=utf-8");
     });
     retryFailed.addEventListener("click",()=>{
-      if(!alive||controller||!lastReport)return;
-      const queries=lastReport.steps.filter(step=>step.status==="unavailable").map(step=>step.query);
+      if(!alive||controller||!lastRetry)return;
+      const queries=lastRetry.steps.filter(step=>step.status==="unavailable").map(step=>step.query);
       if(!queries.length)return;
-      question.value=lastReport.question;
+      question.value=lastRetry.question;
       queryFields.forEach((field,index)=>{field.value=queries[index]||""});
       reset();question.focus();
     });
@@ -5685,10 +5702,16 @@
         row.append(link,make("p","chat-media-content",source.snippet));fragment.append(row);
       }
       const synthesisUnavailable=data.code==="SYNTHESIS_UNAVAILABLE"&&data.status==="partial";
+      lastRetry={question:plan.question,steps:checkedSteps};
+      retryFailed.hidden=!checkedSteps.some(step=>step.status==="unavailable");
+      // A failed retry must not erase previously verified evidence or its export.
+      if(data.status==="unavailable"&&lastReport?.sources.length){
+        report("Поиск недоступен. Предыдущий отчёт сохранён.");
+        return;
+      }
       lastReport={question:plan.question,status:data.status,steps:checkedSteps,claims:checkedClaims,sources:[...sources.values()],synthesisUnavailable};
       results.replaceChildren(fragment);
       saveReport.hidden=!lastReport.sources.length&&!lastReport.steps.length;
-      retryFailed.hidden=!checkedSteps.some(step=>step.status==="unavailable");
       report(synthesisUnavailable?synthesisLabel:statusLabels[data.status]);
     }
     prepare.addEventListener("click",()=>{
@@ -5723,7 +5746,7 @@
       }catch{if(alive)report(attempt.signal.aborted?"Запрос отменён.":"Поиск пока недоступен.")}
       finally{clearTimeout(timer);if(controller===attempt){controller=null;if(alive)setBusy(false)}}
     });
-    mediaCleanup=()=>{alive=false;controller?.abort();approval=null;lastReport=null;question.value="";for(const el of queryFields)el.value="";results.replaceChildren();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
+    mediaCleanup=()=>{alive=false;controller?.abort();approval=null;lastReport=null;lastRetry=null;question.value="";for(const el of queryFields)el.value="";results.replaceChildren();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
     window.KazI18n?.translateRoot?.(panel);
   }
 

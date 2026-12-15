@@ -554,7 +554,7 @@ export async function handlePreparedAccountData(request,config,stores,now=Math.f
       }catch{return error("INVALID_REQUEST",400)}
       if(!body||typeof body!=="object"||Array.isArray(body)||!Number.isSafeInteger(body.revision)||body.revision<0||
         body.revision>=Number.MAX_SAFE_INTEGER||body.confirmed!==true)return error("INVALID_REQUEST",400);
-      const allowed=history?(method==="PUT"?["revision","confirmed","data","merge"]:["revision","confirmed"]):["revision","confirmed","action"];
+      const allowed=history?(method==="PUT"?["revision","confirmed","data","merge"]:["revision","confirmed","chatIds"]):["revision","confirmed","action"];
       if(Object.keys(body).some(key=>!allowed.includes(key)))return error("INVALID_REQUEST",400);
       if(history&&method==="PUT"){
         if(Object.hasOwn(body,"merge")&&body.merge!==true)return error("INVALID_REQUEST",400);
@@ -564,6 +564,11 @@ export async function handlePreparedAccountData(request,config,stores,now=Math.f
           if(!Array.isArray(body.data?.chats)||body.data.chats.some(chat=>chat?.temporary!==false))return error("INVALID_REQUEST",400);
           body.data=normalizeAccountHistory(body.data);
         }catch{return error("INVALID_REQUEST",400)}
+      }
+      if(history&&method==="DELETE"&&Object.hasOwn(body,"chatIds")){
+        if(!Array.isArray(body.chatIds)||!body.chatIds.length||body.chatIds.length>200||
+          new Set(body.chatIds).size!==body.chatIds.length)return error("INVALID_REQUEST",400);
+        try{body.chatIds=body.chatIds.map(accountDataId)}catch{return error("INVALID_REQUEST",400)}
       }
       if(memory){
         const action=body.action;
@@ -582,7 +587,15 @@ export async function handlePreparedAccountData(request,config,stores,now=Math.f
       if(!current||current.account!==session.account)return null;
       if(!write)return history?readAccountHistory(token,tx.sessions,tx.data,now):readAccountMemory(token,tx.sessions,tx.data,now);
       if(history){
-        if(method!=="PUT")return deleteAccountHistory(token,tx.sessions,tx.data,body.revision,now);
+        if(method!=="PUT"){
+          if(!body.chatIds)return deleteAccountHistory(token,tx.sessions,tx.data,body.revision,now);
+          const latest=await readAccountHistory(token,tx.sessions,tx.data,now);
+          if(latest.revision!==body.revision)throw Error("History revision conflict");
+          const ids=new Set(body.chatIds);
+          const chats=latest.data.chats.filter(chat=>!ids.has(chat.id));
+          if(latest.data.chats.length-chats.length!==ids.size)throw Error("History revision conflict");
+          return writeAccountHistory(token,tx.sessions,tx.data,body.revision,{...latest.data,chats},now);
+        }
         let data=body.data;
         if(body.merge===true){
           const latest=await readAccountHistory(token,tx.sessions,tx.data,now);

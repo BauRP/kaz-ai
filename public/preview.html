@@ -7728,10 +7728,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       if(!alive||signal.aborted)return;
       record=checkedRecord(response.data);nextChatMemory=null;renderData();report("Изменения сохранены.");
     }
-    async function changeHistory(method,data,signal,merge=false){
+    async function changeHistory(method,data,signal,merge=false,chatIds=null){
       if(!authenticated||!context||!Number.isSafeInteger(record?.revision))throw Error("AUTH_REQUIRED");
       const revision=record.revision;
-      const response=await request("/api/account/history",method,signal,{revision,confirmed:true,...(method==="PUT"?{data,...(merge?{merge:true}:{})}:{})},context);
+      const response=await request("/api/account/history",method,signal,{revision,confirmed:true,...(method==="PUT"?{data,...(merge?{merge:true}:{})}:chatIds?{chatIds}:{})},context);
       if(!alive||signal.aborted)return;
       if(response.data?.revision!==revision+1)throw Error("Invalid revision");
       record=null;content.replaceChildren();
@@ -7762,6 +7762,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
                 const checked=await request("/api/account/session","GET",signal);
                 if(!alive||signal.aborted)return;
                 if(checked.context!==context||checked.data?.authenticated!==true||checked.data?.memoryChatEnabled!==true||selected()!==chat||chat.temporary||$("#sessionTemporary")?.checked)throw Error("AUTH_REQUIRED");
+                const latest=checkedRecord((await request("/api/account/memory","GET",signal,undefined,context)).data);
+                if(!alive||signal.aborted)return;
+                if(record!==snapshot||selected()!==chat||chat.temporary||$("#sessionTemporary")?.checked)throw Error("AUTH_REQUIRED");
+                if(!latest.enabled||latest.revision!==snapshot.revision||items.some(item=>!latest.items.some(x=>x.id===item.id&&x.text===item.text)))throw Error("REVISION_CONFLICT");
                 nextChatMemory={chat,context,revision:snapshot.revision,ids:items.map(item=>item.id)};
                 renderData();report("Изменения сохранены.");
               });
@@ -7804,7 +7808,20 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       }else{
         const count=record.data.chats.length;
         content.append(make("p","media-status",uiText("Переписок в аккаунте:")+" "+count));
-        for(const chat of record.data.chats)content.append(make("p","media-status",chat.title));
+        for(const [index,chat] of record.data.chats.entries()){
+          const row=make("div","media-tool"),title=make("p","media-status",chat.title);title.dir="auto";
+          row.append(title);
+          control("historyRemove"+index,"Удалить облачную переписку",()=>{
+            const snapshot=record,sessionContext=context;
+            confirm("Удалить выбранную облачную переписку? Текущая вкладка не изменится.",signal=>{
+              if(record!==snapshot||context!==sessionContext)throw Error("REVISION_CONFLICT");
+              return changeHistory("DELETE",undefined,signal,false,[chat.id]);
+            });
+            const name=make("p","memory-consent-text",chat.title);name.dir="auto";
+            confirmation.insertBefore(name,confirmation.querySelector("#accountConfirm"));
+          },row);
+          content.append(row);
+        }
         content.append(make("p","media-status","Сохраняются только завершённые текстовые сообщения и проекты. Черновики, временные чаты и медиа не отправляются."));
         control("historySave","Сохранить текущие переписки",()=>{
           if(abort){report("Дождитесь завершения текущего запроса.");return}
@@ -7971,7 +7988,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     send.disabled=true;cancel.hidden=true;
     panel.append(question,...queryFields,prepare,review,send,cancel,status,results,saveReport,retryFailed);
     modal.insertBefore(panel,modal.querySelector(".modal-ok"));
-    let alive=true,approval=null,controller=null,lastReport=null;
+    let alive=true,approval=null,controller=null,lastReport=null,lastRetry=null;
     const report=text=>{if(alive)status.textContent=uiText(text)};
     const statusLabels={complete:"Поиск завершён.",partial:"Получен частичный результат.",empty:"Источники не найдены.",unavailable:"Поиск пока недоступен.",ok:"Поиск завершён."};
     const claimLabels={finding:"Вывод",agreement:"Согласие источников",disagreement:"Расхождение источников",uncertainty:"Неопределённость"};
@@ -7983,10 +8000,10 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       download("kaz-ai-research.txt",researchReportText(lastReport,labels),"text/plain;charset=utf-8");
     });
     retryFailed.addEventListener("click",()=>{
-      if(!alive||controller||!lastReport)return;
-      const queries=lastReport.steps.filter(step=>step.status==="unavailable").map(step=>step.query);
+      if(!alive||controller||!lastRetry)return;
+      const queries=lastRetry.steps.filter(step=>step.status==="unavailable").map(step=>step.query);
       if(!queries.length)return;
-      question.value=lastReport.question;
+      question.value=lastRetry.question;
       queryFields.forEach((field,index)=>{field.value=queries[index]||""});
       reset();question.focus();
     });
@@ -8069,10 +8086,16 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
         row.append(link,make("p","chat-media-content",source.snippet));fragment.append(row);
       }
       const synthesisUnavailable=data.code==="SYNTHESIS_UNAVAILABLE"&&data.status==="partial";
+      lastRetry={question:plan.question,steps:checkedSteps};
+      retryFailed.hidden=!checkedSteps.some(step=>step.status==="unavailable");
+      // A failed retry must not erase previously verified evidence or its export.
+      if(data.status==="unavailable"&&lastReport?.sources.length){
+        report("Поиск недоступен. Предыдущий отчёт сохранён.");
+        return;
+      }
       lastReport={question:plan.question,status:data.status,steps:checkedSteps,claims:checkedClaims,sources:[...sources.values()],synthesisUnavailable};
       results.replaceChildren(fragment);
       saveReport.hidden=!lastReport.sources.length&&!lastReport.steps.length;
-      retryFailed.hidden=!checkedSteps.some(step=>step.status==="unavailable");
       report(synthesisUnavailable?synthesisLabel:statusLabels[data.status]);
     }
     prepare.addEventListener("click",()=>{
@@ -8107,7 +8130,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       }catch{if(alive)report(attempt.signal.aborted?"Запрос отменён.":"Поиск пока недоступен.")}
       finally{clearTimeout(timer);if(controller===attempt){controller=null;if(alive)setBusy(false)}}
     });
-    mediaCleanup=()=>{alive=false;controller?.abort();approval=null;lastReport=null;question.value="";for(const el of queryFields)el.value="";results.replaceChildren();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
+    mediaCleanup=()=>{alive=false;controller?.abort();approval=null;lastReport=null;lastRetry=null;question.value="";for(const el of queryFields)el.value="";results.replaceChildren();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
     window.KazI18n?.translateRoot?.(panel);
   }
 
@@ -14079,6 +14102,9 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   dictionary["Не удалось подготовить историю."]={"en":"Could not prepare history.","kk":"Тарихты дайындау мүмкін болмады."};
   dictionary["Нет переписок для сохранения."]={"en":"No chats to save.","kk":"Сақтайтын чаттар жоқ."};
   dictionary["Заменить облачную историю текущими текстовыми переписками?"]={"en":"Replace cloud history with current text chats?","kk":"Бұлттағы тарихты ағымдағы мәтіндік чаттармен ауыстыру керек пе?"};
+  dictionary["Удалить облачную переписку"]={"en":"Delete cloud chat","kk":"Бұлттағы чатты жою","pt":"Excluir conversa na nuvem","es":"Eliminar chat de la nube","fr":"Supprimer la discussion cloud","ar":"حذف المحادثة السحابية","zh":"删除云端聊天","ko":"클라우드 채팅 삭제","ja":"クラウドチャットを削除","de":"Cloud-Chat löschen","it":"Elimina chat cloud","tr":"Bulut sohbetini sil","pl":"Usuń czat z chmury","hi":"क्लाउड चैट हटाएँ","vi":"Xóa cuộc trò chuyện đám mây","id":"Hapus chat cloud"};
+  dictionary["Удалить выбранную облачную переписку? Текущая вкладка не изменится."]={"en":"Delete the selected cloud chat? The current tab will not change.","kk":"Таңдалған бұлттық чатты жою керек пе? Ағымдағы қойынды өзгермейді.","pt":"Excluir a conversa selecionada na nuvem? A aba atual não será alterada.","es":"¿Eliminar el chat seleccionado de la nube? La pestaña actual no cambiará.","fr":"Supprimer la discussion cloud sélectionnée ? L’onglet actuel ne changera pas.","ar":"حذف المحادثة السحابية المحددة؟ لن تتغير علامة التبويب الحالية.","zh":"删除选中的云端聊天？当前标签页不会改变。","ko":"선택한 클라우드 채팅을 삭제할까요? 현재 탭은 변경되지 않습니다.","ja":"選択したクラウドチャットを削除しますか？現在のタブは変更されません。","de":"Ausgewählten Cloud-Chat löschen? Der aktuelle Tab bleibt unverändert.","it":"Eliminare la chat cloud selezionata? La scheda attuale non cambierà.","tr":"Seçili bulut sohbeti silinsin mi? Geçerli sekme değişmez.","pl":"Usunąć wybrany czat z chmury? Bieżąca karta się nie zmieni.","hi":"चुनी गई क्लाउड चैट हटाएँ? वर्तमान टैब नहीं बदलेगा।","vi":"Xóa cuộc trò chuyện đám mây đã chọn? Tab hiện tại không thay đổi.","id":"Hapus chat cloud terpilih? Tab saat ini tidak akan berubah."};
+  dictionary["Поиск недоступен. Предыдущий отчёт сохранён."]={"en":"Search unavailable. The previous report was preserved.","kk":"Іздеу қолжетімсіз. Алдыңғы есеп сақталды.","pt":"Pesquisa indisponível. O relatório anterior foi preservado.","es":"Búsqueda no disponible. Se conservó el informe anterior.","fr":"Recherche indisponible. Le rapport précédent est conservé.","ar":"البحث غير متاح. تم الاحتفاظ بالتقرير السابق.","zh":"搜索不可用。已保留上一份报告。","ko":"검색할 수 없습니다. 이전 보고서가 보존되었습니다.","ja":"検索できません。前のレポートは保持されました。","de":"Suche nicht verfügbar. Der vorherige Bericht bleibt erhalten.","it":"Ricerca non disponibile. Il rapporto precedente è conservato.","tr":"Arama kullanılamıyor. Önceki rapor korundu.","pl":"Wyszukiwanie niedostępne. Poprzedni raport zachowano.","hi":"खोज उपलब्ध नहीं है। पिछली रिपोर्ट सुरक्षित है।","vi":"Tìm kiếm không khả dụng. Báo cáo trước vẫn được giữ.","id":"Pencarian tidak tersedia. Laporan sebelumnya dipertahankan."};
   dictionary["Удалить облачную историю"]={"en":"Delete cloud history","kk":"Бұлттағы тарихты жою"};
   dictionary["Добавить переписки без замены"]={"en":"Add chats without replacing","kk":"Чаттарды ауыстырмай қосу","pt":"Adicionar conversas sem substituir","es":"Añadir chats sin reemplazar","fr":"Ajouter des discussions sans remplacer","ar":"إضافة محادثات دون استبدال","zh":"添加聊天而不替换","ko":"기존 채팅을 교체하지 않고 추가","ja":"置き換えずにチャットを追加","de":"Chats ohne Ersetzen hinzufügen","it":"Aggiungi chat senza sostituire","tr":"Sohbetleri değiştirmeden ekle","pl":"Dodaj czaty bez zastępowania","hi":"बिना बदले चैट जोड़ें","vi":"Thêm cuộc trò chuyện không thay thế","id":"Tambahkan chat tanpa mengganti"};
   dictionary["Добавить новые переписки, сохранив облачную историю?"]={"en":"Add new chats while keeping cloud history?","kk":"Бұлттағы тарихты сақтап, жаңа чаттарды қосу керек пе?","pt":"Adicionar novas conversas mantendo o histórico na nuvem?","es":"¿Añadir chats nuevos conservando el historial en la nube?","fr":"Ajouter de nouvelles discussions en conservant l’historique cloud ?","ar":"إضافة محادثات جديدة مع الاحتفاظ بالسجل السحابي؟","zh":"保留云端历史并添加新聊天？","ko":"클라우드 기록을 유지하면서 새 채팅을 추가할까요?","ja":"クラウド履歴を保持して新しいチャットを追加しますか？","de":"Neue Chats hinzufügen und Cloud-Verlauf behalten?","it":"Aggiungere nuove chat conservando la cronologia cloud?","tr":"Bulut geçmişini koruyarak yeni sohbetler eklensin mi?","pl":"Dodać nowe czaty, zachowując historię w chmurze?","hi":"क्लाउड इतिहास रखते हुए नई चैट जोड़ें?","vi":"Thêm cuộc trò chuyện mới và giữ lịch sử đám mây?","id":"Tambahkan chat baru sambil mempertahankan riwayat cloud?"};

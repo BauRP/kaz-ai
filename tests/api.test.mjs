@@ -468,7 +468,14 @@ test('prepared private data endpoints require session, same origin and consent, 
   assert.equal(merged.chats.length,2);assert.deepEqual(merged.chats[0],chat);assert.equal(merged.chats[1].title,"B");
   assert.equal((await call("history","PUT",{revision:1,confirmed:true,merge:true,data:history})).status,409);
   assert.deepEqual((await (await call("history","GET",undefined,bob)).json()).data.chats,[]);
-  assert.equal((await call("history","DELETE",{revision:2,confirmed:true})).status,200);
+  assert.equal((await call("history","DELETE",{revision:2,confirmed:true,chatIds:[]})).status,400);
+  assert.equal((await call("history","DELETE",{revision:2,confirmed:true,chatIds:["c","c"]})).status,400);
+  assert.equal((await call("history","DELETE",{revision:2,confirmed:true,chatIds:["missing"]})).status,409);
+  assert.equal((await call("history","DELETE",{revision:1,confirmed:true,chatIds:["c"]})).status,409);
+  assert.deepEqual((await (await call("history")).json()).data,merged);
+  assert.equal((await call("history","DELETE",{revision:2,confirmed:true,chatIds:[merged.chats[1].id]})).status,200);
+  assert.deepEqual((await (await call("history")).json()).data.chats,[chat]);
+  assert.equal((await call("history","DELETE",{revision:3,confirmed:true})).status,200);
   assert.deepEqual((await (await call("history")).json()).data.chats,[]);
   assert.equal((await call("memory","POST",{revision:0,confirmed:true,action:{type:"enable"}})).status,200);
   assert.equal((await call("memory","POST",{revision:1,confirmed:true,action:{type:"add",temporary:true,text:"secret"}})).status,400);

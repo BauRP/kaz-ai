@@ -4807,14 +4807,48 @@ test("partial cloud restoration reuses project and does not restore the same cha
   });
 });
 
+test("cloud chat deletion is individually confirmed and leaves local chats untouched",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),context="a".repeat(43),writes=[];
+    const data={version:1,projects:[{id:"p",name:"Folder"}],chats:["a","b"].map(id=>({id,title:"Cloud "+id,pinned:false,projectId:"p",temporary:false,messages:[{id:"m"+id,role:"user",content:"Question "+id}]}))};
+    let revision=1;
+    await page.route("https://kaz-ai.test/**",async route=>{
+      const req=route.request(),path=new URL(req.url()).pathname;
+      if(path==="/api/account/session")return route.fulfill({headers:{"x-kaz-account-context":context},json:{authenticated:true}});
+      if(path==="/api/account/history"){
+        if(req.method()==="DELETE"){
+          const body=req.postDataJSON();writes.push(body);
+          assert.deepEqual(body,{revision:1,confirmed:true,chatIds:["a"]});
+          data.chats=data.chats.filter(chat=>!body.chatIds.includes(chat.id));
+          return route.fulfill({json:{revision:++revision}});
+        }
+        return route.fulfill({json:{revision,data}});
+      }
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");
+    await page.locator('.sidebar .google-button').click();
+    await page.locator('[data-action="google-demo"]').click();
+    await page.locator("#accountRefresh").click();await page.locator("#accountHistory").click();
+    await page.locator("#accountRefresh").click();await page.locator("#historyRemove0").waitFor();
+    await page.locator("#historyRemove0").click();assert.equal(writes.length,0);
+    await page.locator("#accountCancelConfirm").click();assert.equal(writes.length,0);
+    await page.locator("#historyRemove0").click();await page.locator("#accountConfirm").click();
+    await page.waitForFunction(()=>document.querySelector("#accountContent").textContent.includes("Cloud b")&&!document.querySelector("#accountContent").textContent.includes("Cloud a"));
+    assert.equal(writes.length,1);
+    assert.equal(await page.evaluate(()=>window.KazSession.snapshot().threads.length),0);
+  });
+});
+
 test("research plan requires confirmation, never sends to an unavailable service and renders only validated source links",async()=>{
   await withDesignPreview(async page=>{
-    const html=readFileSync(resolve("public/preview.html"),"utf8"),posts=[];let enabled=false,invalid=false,failed=false;
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),posts=[];let enabled=false,invalid=false,failed=false,allFailed=false;
     await page.route("https://kaz-ai.test/**",async route=>{
       const req=route.request();
       if(new URL(req.url()).pathname==="/api/research"){
         if(req.method()==="GET")return route.fulfill({json:{enabled,modes:["search","research"]}});
         posts.push(req.postDataJSON());
+        if(allFailed)return route.fulfill({status:503,json:{status:"unavailable",steps:posts.at(-1).queries.map(query=>({query,status:"unavailable",count:0,sourceIds:[]})),sources:[],claims:[]}});
         return route.fulfill({json:{status:"partial",steps:[{query:"topic",status:"ok",count:1,sourceIds:["S1"]},{query:"other",status:failed?"unavailable":"empty",count:0,sourceIds:[]}],sources:[{id:"S1",title:"<b>Source</b>",snippet:"<img src=x onerror=alert(1)>",url:invalid?"javascript:alert(1)":"https://example.test/source"}],claims:[{kind:"finding",text:"<b>Finding</b>",sourceIds:["S1"]}]}});
       }
       return route.fulfill({contentType:"text/html",body:html});
@@ -4853,6 +4887,13 @@ test("research plan requires confirmation, never sends to an unavailable service
     assert.equal(await page.locator("#researchQuestion").inputValue(),"Question");
     assert.equal(await page.locator("#researchQuery1").inputValue(),"other");assert.equal(await page.locator("#researchQuery2").inputValue(),"");assert.equal(await page.locator("#researchSend").isDisabled(),true);
     assert.equal(await page.locator("#researchResultQuestion").textContent(),"Question");
+    allFailed=true;await page.locator("#researchPrepare").click();await page.locator("#researchSend").click();
+    await page.waitForFunction(()=>document.querySelector("#researchStatus").textContent.includes("Предыдущий отчёт сохранён"));
+    assert.equal(await page.locator("#researchResults a").getAttribute("href"),"https://example.test/source");
+    assert.equal(await page.locator("#researchDownload").isVisible(),true);
+    await page.locator("#researchRetryFailed").click();
+    assert.equal(await page.locator("#researchQuery1").inputValue(),"other");
+    assert.equal(await page.locator("#researchSend").isDisabled(),true);
     await page.locator("#modalOverlay .modal-ok").click();assert.equal(await page.locator("#researchTool").count(),0);
   });
 });

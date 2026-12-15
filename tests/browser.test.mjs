@@ -4158,6 +4158,9 @@ test("generated image can be explicitly saved in a session chat and downloaded a
     await page.locator("#modalOverlay .modal-ok").click();
     await page.locator("#chatMediaResults [data-media-prepare-edit]").click();
     await page.locator("#mediaPhotoPreview").waitFor({state:"visible"});
+    const [original]=await Promise.all([page.waitForEvent("download"),page.locator("#mediaDownloadSource").click()]);
+    assert.equal(original.suggestedFilename(),"Kaz-AI-source.png");
+    assert.deepEqual(readFileSync(await original.path()),png);
     await page.locator("#mediaTool textarea").first().fill("Make the sky blue");
     await page.locator("#mediaRun").click();
     assert.equal(await page.locator("#mediaEditReady").isVisible(),true);assert.equal(calls,3);
@@ -4181,6 +4184,10 @@ test("generated image can be explicitly saved in a session chat and downloaded a
     await page.locator("#mediaDownload").waitFor({state:"visible"});
     assert.equal(editPosts,1);assert.equal(calls,3);
     assert.equal(await page.locator("#mediaEditReady").isVisible(),false);
+    await page.locator("#mediaTool textarea").first().fill("Different draft");
+    await page.locator("#mediaPromptRestore").click();
+    assert.equal(await page.locator("#mediaTool textarea").first().inputValue(),"Make the sky blue");
+    assert.equal(await page.locator("#mediaEditReady").isVisible(),false);assert.equal(editPosts,1);
     await page.locator("#mediaNextEdit").click();
     await page.waitForFunction(data=>document.querySelector("#mediaPhotoPreview").src==="data:image/png;base64,"+data&&!document.querySelector("#mediaRun").disabled,edited);
     assert.equal(await page.locator("#mediaTool textarea").first().inputValue(),"");
@@ -4199,7 +4206,7 @@ test("generated image can be explicitly saved in a session chat and downloaded a
     await page.locator("#mediaEditSend").click();await page.locator("#mediaDownload").waitFor({state:"visible"});
     assert.equal(editPosts,2);assert.equal(calls,3);
     await page.locator("#mediaTool textarea").first().fill("More changes");await page.locator("#mediaRun").click();
-    await page.locator("#mediaClearFile").click();assert.equal(await page.locator("#mediaEditReady").isVisible(),false);
+    await page.locator("#mediaClearFile").click();assert.equal(await page.locator("#mediaEditReady").isVisible(),false);assert.equal(await page.locator("#mediaDownloadSource").isVisible(),false);
     await page.locator("#modalOverlay .modal-ok").click();
     assert.equal(await page.locator("#chatMediaResults .chat-media-card").count(),1);
     await page.locator("#chatMediaResults [data-media-analyze]").click();
@@ -4921,6 +4928,18 @@ test("manual model and automatic task chooser open existing tools without sendin
   });
 });
 
+test("manual task model transfers only a matching composer draft without submission",async()=>{
+  await withDesignPreview(async page=>{
+    const draft="Create an image of a forest";
+    await page.locator("#messageInput").fill(draft);
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-20"]').click();
+    await page.locator('#modelChooser [data-model-task="image"]').click();
+    assert.equal(await page.locator("#mediaTool textarea").first().inputValue(),draft);
+    assert.equal(await page.locator("#messageInput").inputValue(),draft);
+    assert.equal(await page.evaluate(()=>window.KazSession.usageSnapshot().requestsAttempted),0);
+  });
+});
+
 test("automatic model recommendation classifies local multilingual intent without sending a request",async()=>{
   await withDesignPreview(async page=>{
     await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-21"]').click();
@@ -4936,6 +4955,13 @@ test("automatic model recommendation classifies local multilingual intent withou
     await input.fill("Create an image of a forest");assert.ok((await hint.textContent()).includes("FLUX.1 schnell"));
     for(const phrase of ["Найди в интернете цены","Search the web for evidence","Интернеттен ізде"]){await input.fill(phrase);assert.equal(await hint.textContent(),"Поиск в интернете")}
     for(const phrase of ["Do not search the web","Не ищи в интернете","Интернеттен іздеме"]){await input.fill(phrase);assert.equal(await hint.textContent(),"Выберите тип задачи.")}
+    for(const phrase of ["Найди источники по теме","Find reliable sources","Дереккөздерді тап"]){await input.fill(phrase);assert.equal(await hint.textContent(),"Источники информации")}
+    for(const phrase of ["Do not find sources","Не найди источники","Дереккөздерді таппа","Нарисуй лес и найди источники"]){await input.fill(phrase);assert.equal(await hint.textContent(),"Выберите тип задачи.")}
+    await input.fill("Найди источники по теме");await page.locator('#modelChooser [data-model-task="sources"]').click();
+    assert.equal(await page.locator("#researchQuestion").inputValue(),"Найди источники по теме");
+    assert.equal(await page.locator("#researchSend").isDisabled(),true);
+    await page.locator("#modalOverlay .modal-ok").click();
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-21"]').click();
     await input.fill("Проведи глубокое исследование");assert.equal(await hint.textContent(),"Глубокое исследование");
     await page.locator('#modelChooser [data-model-task="research"]').click();
     assert.equal(await page.locator("#researchQuestion").inputValue(),"Проведи глубокое исследование");

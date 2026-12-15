@@ -4738,6 +4738,13 @@
     const editSend=ctrl("Отправить","mediaEditSend");editSend.hidden=true;
     const nextEdit=ctrl("Использовать результат как исходник","mediaNextEdit");nextEdit.hidden=true;
     const restoreSource=ctrl("Вернуть предыдущий исходник","mediaRestoreSource");restoreSource.hidden=true;
+    const downloadSource=ctrl("Скачать исходник","mediaDownloadSource");downloadSource.hidden=true;
+    downloadSource.addEventListener("click",()=>{
+      if(!alive||!editMode||busy||videoPreparation||downloadSource.hidden||!photoData?.file)return;
+      const file=photoData.file;
+      if(!file.size||!["image/png","image/jpeg"].includes(file.type))return;
+      report(download("Kaz-AI-source."+(file.type==="image/png"?"png":"jpg"),file,file.type)?"Файл подготовлен.":"Не удалось подготовить файл.");
+    });
     let previousEditSource=null;
     const clearPreviousSource=()=>{previousEditSource=null;restoreSource.hidden=true};
     restoreSource.addEventListener("click",async()=>{
@@ -4827,7 +4834,7 @@
     const stopRecord=()=>{try{if(recording?.state==="recording")recording.stop()}finally{release();stop.hidden=true}};
     const reset=()=>{output.value="";output.hidden=true;nextEdit.hidden=true;imageInfo.hidden=true;imageInfo.textContent="";promptRestore.hidden=true;insertCaret.hidden=true;insert.hidden=true;insertSelection.hidden=true;insertSelection.disabled=true;save.hidden=true;keep.hidden=true;editResult.hidden=true;exportResult.hidden=true;picture.hidden=true;picture.removeAttribute("src");image=null;resultEntry=null;voiceSend.disabled=true};
     mediaCleanup=()=>{alive=false;recognizeOnStop=false;token++;controller?.abort();try{stopRecord()}catch{}releaseSpeech();synth?.removeEventListener?.("voiceschanged",refreshVoices);turns=[];lastSpoken="";voiceTranscript=null;voiceHistory.replaceChildren();clearAudioPreview();clearVideoPreview();videoResults=emptyVideoResults();videoResultKind=null;recorded=null;previewToken++;videoPreparation?.abort();videoPreparation=null;photoData=null;clearPreviousSource();invalidateEdit();photoPreview.removeAttribute("src");reset();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
-    if(photoMode||kind==="image"||videoMode){panel.append(prompt);appendLengthCounter(panel,prompt);if(kind==="photo"||kind==="image")panel.append(promptRestore)}
+    if(photoMode||kind==="image"||videoMode){panel.append(prompt);appendLengthCounter(panel,prompt);if(kind==="photo"||kind==="image"||editMode)panel.append(promptRestore)}
     if(kind!=="image"&&!dictation)panel.append(input,clearFile);
     if(photoMode||videoMode)panel.append(make("p","media-status",videoMode?"Перетащите видео сюда.":"Перетащите фотографию сюда или вставьте из буфера обмена."));
     if(photoMode||videoMode)panel.append(photoPreview);if(photoMode)panel.append(sourceInfo);
@@ -4835,7 +4842,7 @@
     if(videoMode)panel.append(localVideo,videoRange);
     if(voiceMode)panel.append(voiceHistory,voiceSelect,voiceAutoLabel,voiceManual);
     if(audio)panel.append(record,stop,stopRecognize,discard,elapsed,audioPreview,audioSave);
-    panel.append(run);if(videoMode)panel.append(videoAudio,videoCombine,...Object.values(videoViews));panel.append(cancel,status,output,insert,insertSelection,insertCaret,picture,imageInfo,save,keep,editResult,exportResult);if(editMode)panel.append(nextEdit,restoreSource);
+    panel.append(run);if(videoMode)panel.append(videoAudio,videoCombine,...Object.values(videoViews));panel.append(cancel,status,output,insert,insertSelection,insertCaret,picture,imageInfo,save,keep,editResult,exportResult);if(editMode)panel.append(nextEdit,restoreSource,downloadSource);
     if(voiceMode){panel.append(voiceSend,voiceStop,voiceReplay);synth?.addEventListener?.("voiceschanged",refreshVoices);refreshVoices()}
     modal.insertBefore(panel,modal.querySelector(".modal-ok"));
     record.addEventListener("click",async()=>{
@@ -4884,7 +4891,7 @@
       videoPreparation?.abort();videoPreparation=null;
       const generation=++previewToken;clearFile.hidden=!file&&!photoData;videoAudio.disabled=true;
       if(!file){
-        clearPreviousSource();invalidateEdit();photoData=null;photoPreview.hidden=true;photoPreview.removeAttribute("src");sourceInfo.hidden=true;sourceInfo.textContent="";clearVideoPreview();clearResults();syncVideoRange();run.disabled=false;cancel.hidden=true;report("");return;
+        clearPreviousSource();invalidateEdit();photoData=null;downloadSource.hidden=true;photoPreview.hidden=true;photoPreview.removeAttribute("src");sourceInfo.hidden=true;sourceInfo.textContent="";clearVideoPreview();clearResults();syncVideoRange();run.disabled=false;cancel.hidden=true;report("");return;
       }
       run.disabled=true;clearFile.disabled=true;promptRestore.disabled=true;localVideo?.pause();
       const prep=new AbortController();videoPreparation=prep;let preparationTimedOut=false;const preparationTimer=setTimeout(()=>{preparationTimedOut=true;prep.abort()},120000);cancel.hidden=false;syncVideoRange();refreshVideoCombine();
@@ -4922,7 +4929,7 @@
         }
         if(!alive||generation!==previewToken||prep.signal.aborted)return;
         if(preparedFile!==file){try{const transfer=new DataTransfer();transfer.items.add(preparedFile);input.files=transfer.files}catch{input.value=""}}
-        clearPreviousSource();invalidateEdit();clearResults();photoData={file:preparedFile,data:preparedData};photoPreview.src=preparedSource;photoPreview.hidden=false;sourceInfo.textContent=imageDetails(preparedFile.type,width,height,preparedFile.size);sourceInfo.hidden=false;
+        clearPreviousSource();invalidateEdit();clearResults();photoData={file:preparedFile,data:preparedData};photoPreview.src=preparedSource;photoPreview.hidden=false;sourceInfo.textContent=imageDetails(preparedFile.type,width,height,preparedFile.size);sourceInfo.hidden=false;downloadSource.hidden=!editMode;
         report(preparedFile!==file?"Подготовлена уменьшенная копия для анализа. Оригинал сохранён.":"");
       }catch(error){
         if(alive&&generation===previewToken){
@@ -5080,7 +5087,7 @@
       if(approval.source!==photoData||approval.instruction!==prompt.value.trim()||promptRejected){invalidateEdit();return}
       if(!allowRemote()){report("В автономном предпросмотре ИИ недоступен.");return}
       const attempt=new AbortController();controller=attempt;busy=true;cancel.hidden=false;
-      const controls=[run,editSend,input,prompt,clearFile,save,keep,promptRestore,nextEdit,restoreSource];
+      const controls=[run,editSend,input,prompt,clearFile,save,keep,promptRestore,nextEdit,restoreSource,downloadSource];
       for(const control of controls)control.disabled=true;
       report("Обработка...");
       const timer=setTimeout(()=>attempt.abort(),150000);
@@ -5104,7 +5111,7 @@
         if(!probe.naturalWidth||!probe.naturalHeight||probe.naturalWidth>4096||probe.naturalHeight>4096)throw Error("Invalid image");
         reset();image={bytes,mime:result.mime};picture.src=source;picture.hidden=false;save.hidden=false;
         imageInfo.textContent=imageDetails(result.mime,probe.naturalWidth,probe.naturalHeight,bytes.length);imageInfo.hidden=false;
-        resultEntry={label:titles[kind],prompt:approval.instruction,image:{mime:result.mime,data:result.data}};keep.hidden=false;nextEdit.hidden=false;
+        resultEntry={label:titles[kind],prompt:approval.instruction,image:{mime:result.mime,data:result.data}};keep.hidden=false;nextEdit.hidden=false;promptRestore.hidden=false;
         invalidateEdit();report("Изображение получено.");
       }catch(error){if(alive)report(attempt.signal.aborted?"Запрос отменён.":error?.message==="Invalid image"?"Некорректное изображение.":"Запрос не выполнен.")}
       finally{clearTimeout(timer);if(controller===attempt){controller=null;if(alive){busy=false;cancel.hidden=true;for(const control of controls)control.disabled=false}}}
@@ -5758,7 +5765,7 @@
     // Quoted examples are not commands. Negated tool
     // instructions need an explicit choice rather than a guessed recommendation.
     const q=raw.replace(/«[^»]*»|“[^”]*”|"[^"]*"|`[^`]*`/gu," ");
-    if(/(?:^|[^\p{L}\p{N}])(?:не\s+(?:надо\s+|нужно\s+)?(?:нарисуй|рисуй|создавай|сгенерируй|генерируй|отредактируй|редактируй|анализируй|расшифровывай|ищи|поищи|проводи)|(?:don't|do not|never)\s+(?:draw|create|generate|edit|modify|analy[sz]e|transcribe|search|conduct)|(?:сурет\s+салма|суретті\s+өңдеме|интернеттен\s+іздеме|терең\s+зерттеу\s+жасама))(?=$|[^\p{L}\p{N}])/u.test(q))return null;
+    if(/(?:^|[^\p{L}\p{N}])(?:не\s+(?:надо\s+|нужно\s+)?(?:нарисуй|рисуй|создавай|сгенерируй|генерируй|отредактируй|редактируй|анализируй|расшифровывай|ищи|поищи|проводи|найди|подбирай)|(?:don't|do not|never)\s+(?:draw|create|generate|edit|modify|analy[sz]e|transcribe|search|conduct|find)|(?:сурет\s+салма|суретті\s+өңдеме|интернеттен\s+іздеме|терең\s+зерттеу\s+жасама|дереккөздерді\s+таппа))(?=$|[^\p{L}\p{N}])/u.test(q))return null;
     const matches=[];
     if(/(?:^|[^\p{L}\p{N}])(?:нарисуй|сгенерируй\s+(?:изображение|картинку|иллюстрацию)|создай\s+(?:изображение|картинку)|draw\s+(?:an?\s+)?(?:image|picture|illustration)|(?:generate|create)\s+(?:an?\s+)?(?:image|picture|illustration|photo)|сурет\s+сал|сурет\s+жаса)(?=$|[^\p{L}\p{N}])/u.test(q))matches.push("image");
     if(/(?:^|[^\p{L}\p{N}])(?:проанализируй\s+(?:фото|фотографию|изображение)|опиши\s+(?:фото|фотографию|изображение)|analy[sz]e\s+(?:(?:this|the|an?)\s+)?(?:photo|image|picture)|describe\s+(?:(?:this|the|an?)\s+)?(?:photo|image|picture)|суретті\s+талда|фотосуретті\s+сипатта)(?=$|[^\p{L}\p{N}])/u.test(q))matches.push("photo");
@@ -5766,6 +5773,7 @@
     if(/(?:^|[^\p{L}\p{N}])(?:отредактируй\s+(?:фото|фотографию|изображение|картинку)|измени\s+(?:фото|фотографию|изображение|картинку)|edit\s+(?:(?:this|the|an?)\s+)?(?:photo|image|picture)|modify\s+(?:(?:this|the|an?)\s+)?(?:photo|image|picture)|суретті\s+өңде|фотосуретті\s+өзгерт)(?=$|[^\p{L}\p{N}])/u.test(q))matches.push("edit");
     if(/(?:^|[^\p{L}\p{N}])(?:найди\s+в\s+интернете|поищи\s+в\s+интернете|search\s+(?:the\s+)?(?:web|internet)|интернеттен\s+ізде)(?=$|[^\p{L}\p{N}])/u.test(q))matches.push("search");
     if(/(?:^|[^\p{L}\p{N}])(?:проведи\s+глубокое\s+исследование|сделай\s+глубокое\s+исследование|(?:conduct|do)\s+(?:a\s+)?deep\s+research|терең\s+зерттеу\s+жаса)(?=$|[^\p{L}\p{N}])/u.test(q))matches.push("research");
+    if(/(?:^|[^\p{L}\p{N}])(?:найди\s+источники|подбери\s+источники|find\s+(?:reliable\s+)?sources|дереккөздерді\s+тап)(?=$|[^\p{L}\p{N}])/u.test(q))matches.push("sources");
     return matches.length===1?matches[0]:matches.length>1?null:"chat";
   }
   function openModelChooser(automatic){
@@ -5782,7 +5790,7 @@
       ["image","FLUX.1 schnell","Создать изображение","image"],
       ["audio","Whisper large-v3 turbo","Аудиозапись","audio"]
     ];
-    if(automatic)models.push(["edit",null,"Подготовить редактирование","edit"],["search",null,"Поиск в интернете","search"],["research",null,"Глубокое исследование","research"]);
+    if(automatic)models.push(["edit",null,"Подготовить редактирование","edit"],["search",null,"Поиск в интернете","search"],["research",null,"Глубокое исследование","research"],["sources",null,"Источники информации","sources"]);
     if(!automatic){
       const active=make("p","media-status");active.id="activeTextModel";active.setAttribute("role","status");
       active.textContent=uiText("Текущая модель чата:")+" "+(selectedTextModel==="gpt-oss-120b"?"GPT-OSS 120B":uiText("Авто")+" · GPT-OSS 120B");
@@ -5815,10 +5823,11 @@
       if(name){const second=make("span","",automatic?name:label);button.append(document.createTextNode(" · "),second)}
       button.addEventListener("click",()=>{
         if(!alive||!button.isConnected)return;
+        const draft=automatic?taskInput?.value:composeText();
+        const suggestedText=typeof draft==="string"&&draft.length<=2000&&task===recommendTask(draft)?draft:"";
         closeModal();
         const model=automatic?"auto":({chat:"gpt-oss-120b",photo:"gemma-4",image:"flux-1-schnell",audio:"whisper-large-v3-turbo"})[task];
-        const suggestedText=automatic&&task===recommendation?taskInput?.value:"";
-        if(kind==="search"||kind==="research"){openResearchTool(kind,suggestedText||"");return}
+        if(kind==="search"||kind==="research"||kind==="sources"){openResearchTool(kind,suggestedText||"");return}
         if(kind){openMediaTool(kind,{model,...(["image","photo","edit"].includes(task)&&suggestedText?{prompt:suggestedText}:{})});return}
         selectedTextModel=model;
         showScreen(selected()?"chat":"welcome");

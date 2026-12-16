@@ -482,7 +482,21 @@ test('prepared private data endpoints require session, same origin and consent, 
   assert.equal((await call("memory","POST",{revision:1,confirmed:true,action:{type:"add",temporary:false,text:"preference"}})).status,200);
   assert.equal((await (await call("memory")).json()).items[0].text,"preference");
   assert.deepEqual((await (await call("memory","GET",undefined,bob)).json()).items,[]);
-  assert.equal((await call("memory","POST",{revision:2,confirmed:true,action:{type:"disable"}})).status,200);
+  for(const text of ["second","third"]) {
+    const revision=(await (await call("memory")).json()).revision;
+    assert.equal((await call("memory","POST",{revision,confirmed:true,action:{type:"add",temporary:false,text}})).status,200);
+  }
+  const before=(await (await call("memory")).json()),ids=before.items.slice(1).map(x=>x.id);
+  const remove=(revision,ids,confirmed=true)=>call("memory","POST",{revision,confirmed,action:{type:"removeMany",ids}});
+  assert.equal((await remove(4,ids,false)).status,400);
+  assert.equal((await remove(4,[])).status,400);
+  assert.equal((await remove(4,[ids[0],ids[0]])).status,400);
+  assert.equal((await remove(4,[ids[0],"missing"])).status,409);
+  assert.equal((await remove(3,ids)).status,409);
+  assert.deepEqual((await (await call("memory")).json()),before);
+  assert.equal((await remove(4,ids)).status,200);
+  assert.deepEqual((await (await call("memory")).json()),{revision:5,enabled:true,items:before.items.slice(0,1)});
+  assert.equal((await call("memory","POST",{revision:5,confirmed:true,action:{type:"disable"}})).status,200);
   assert.equal((await (await call("memory")).json()).enabled,false);
   await revokeAccountSession(alice,sessions);
   assert.equal((await call("history")).status,401);

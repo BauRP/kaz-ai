@@ -4700,6 +4700,40 @@ test("account memory requires authenticated context and explicit confirmation be
   });
 });
 
+test("memory removes only selected records after explicit confirmation",async()=>{
+  await withDesignPreview(async page=>{
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),context="a".repeat(43),writes=[];
+    let revision=3,items=[{id:"m1",text:"Keep this"},{id:"m2",text:"Remove this"},{id:"m3",text:"Also remove"}];
+    await page.route("https://kaz-ai.test/**",async route=>{
+      const req=route.request(),path=new URL(req.url()).pathname;
+      if(path==="/api/account/session")return route.fulfill({headers:{"x-kaz-account-context":context},json:{authenticated:true}});
+      if(path==="/api/account/memory"){
+        assert.equal(req.headers()["x-kaz-account-context"],context);
+        if(req.method()==="POST"){
+          const body=req.postDataJSON();writes.push(body);
+          assert.deepEqual(body,{revision:3,confirmed:true,action:{type:"removeMany",ids:["m2","m3"]}});
+          items=items.filter(item=>!body.action.ids.includes(item.id));revision++;
+        }
+        return route.fulfill({json:{revision,enabled:true,items}});
+      }
+      return route.fulfill({contentType:"text/html",body:html});
+    });
+    await page.goto("https://kaz-ai.test/");
+    await page.locator('[data-screen="tools"]').first().click();await page.locator('[data-feature="tool-39"]').click();
+    await page.locator("#accountRefresh").click();await page.locator("#memoryRemoveSelected").waitFor();
+    await page.locator("#memoryRemoveSelected").click();
+    assert.equal(await page.locator("#accountConfirm").isDisabled(),true);
+    await page.locator('[data-memory-remove-id="m2"]').check();
+    await page.locator("#accountCancelConfirm").click();assert.equal(writes.length,0);
+    await page.locator("#memoryRemoveSelected").click();
+    assert.equal(await page.locator('[data-memory-remove-id="m2"]').isChecked(),false);
+    await page.locator('[data-memory-remove-id="m2"]').check();await page.locator('[data-memory-remove-id="m3"]').check();
+    await page.locator("#accountConfirm").click();
+    await page.waitForFunction(()=>document.querySelector("#memoryEdit0")&&!document.querySelector("#memoryEdit1"));
+    assert.equal(writes.length,1);assert.equal(await page.locator("#accountContent textarea").last().inputValue(),"Keep this");
+  });
+});
+
 test("chat memory needs explicit one-answer consent and never transfers automatically",async()=>{
   await withDesignPreview(async page=>{
     const html=readFileSync(resolve("public/preview.html"),"utf8"),context="a".repeat(43),chats=[];
@@ -4838,6 +4872,14 @@ test("cloud chat deletion is individually confirmed and leaves local chats untou
     await page.locator('[data-action="google-demo"]').click();
     await page.locator("#accountRefresh").click();await page.locator("#accountHistory").click();
     await page.locator("#accountRefresh").click();await page.locator("#historyRemove0").waitFor();
+    await page.locator("#historyPreview0").click();await page.locator("#historyReadOnly").waitFor();
+    assert.equal(await page.locator("#historyReadOnly pre").textContent(),"Question a");
+    assert.ok((await page.locator("#historyReadOnly").textContent()).includes("Folder"));
+    await page.locator("#historyPreview1").click();
+    await page.waitForFunction(()=>document.querySelector("#historyReadOnly pre")?.textContent==="Question b");
+    assert.equal(await page.locator("#historyReadOnly").count(),1);
+    await page.locator("#historyClosePreview").click();assert.equal(await page.locator("#historyReadOnly").count(),0);
+    assert.equal(writes.length,0);
     await page.locator("#historyRemove0").click();assert.equal(writes.length,0);
     await page.locator("#accountCancelConfirm").click();assert.equal(writes.length,0);
     await page.locator("#historyRemove0").click();await page.locator("#accountConfirm").click();

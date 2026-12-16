@@ -5426,6 +5426,25 @@
             control("memoryRemove"+index,"Удалить",()=>confirm("Удалить эту запись памяти?",signal=>changeMemory({type:"remove",id:item.id},signal)),row);
             content.append(row);
           }
+          if(record.items.length>1)control("memoryRemoveSelected","Удалить выбранные записи",()=>{
+            const snapshot=record,sessionContext=context,choices=[];
+            const chosen=()=>choices.filter(({box})=>box.checked).map(({item})=>item.id);
+            confirm("Удалить выбранные записи памяти?",signal=>{
+              if(record!==snapshot||context!==sessionContext)throw Error("REVISION_CONFLICT");
+              const ids=chosen();if(!ids.length)return;
+              return changeMemory({type:"removeMany",ids},signal);
+            });
+            const target=confirmation,button=target.querySelector("#accountConfirm"),count=make("p","media-status");
+            count.setAttribute("role","status");
+            const refresh=()=>{const n=chosen().length;count.textContent=n+" / "+choices.length;button.disabled=!n;button.dataset.accountUnavailable=String(!n)};
+            for(const item of snapshot.items){
+              const label=make("label","media-status"),box=make("input",""),value=make("span","memory-consent-text",item.text);
+              box.type="checkbox";box.dataset.memoryRemoveId=item.id;value.dir="auto";
+              label.append(box,value);target.insertBefore(label,button);
+              choices.push({box,item});box.addEventListener("change",refresh);
+            }
+            target.insertBefore(count,button);refresh();
+          });
           control("memoryClear","Очистить память",()=>confirm("Удалить все сохранённые записи памяти?",signal=>changeMemory({type:"clear"},signal)));
         }
       }else{
@@ -5434,6 +5453,29 @@
         for(const [index,chat] of record.data.chats.entries()){
           const row=make("div","media-tool"),title=make("p","media-status",chat.title);title.dir="auto";
           row.append(title);
+          control("historyPreview"+index,"Просмотреть переписку",()=>{
+            const existing=content.querySelector("#historyReadOnly");
+            if(existing?.parentElement===row){existing.remove();return}
+            existing?.remove();
+            const snapshot=record,sessionContext=context;
+            run(async signal=>{
+              const latest=checkedRecord((await request("/api/account/history","GET",signal,undefined,sessionContext)).data);
+              if(!alive||signal.aborted)return;
+              if(record!==snapshot||context!==sessionContext||latest.revision!==snapshot.revision)throw Error("REVISION_CONFLICT");
+              const current=latest.data.chats.find(x=>x.id===chat.id);
+              if(!current)throw Error("REVISION_CONFLICT");
+              const view=make("div","media-tool");view.id="historyReadOnly";
+              const folder=latest.data.projects.find(x=>x.id===current.projectId);
+              if(folder){const label=make("p","media-status",folder.name);label.dir="auto";view.append(label)}
+              for(const message of current.messages){
+                const block=make("div","media-tool");
+                const text=make("pre","memory-consent-text",message.content);text.dir="auto";text.style.whiteSpace="pre-wrap";text.style.overflowWrap="anywhere";
+                block.append(make("strong","",message.role==="user"?"Вы":"ИИ"),text);view.append(block);
+              }
+              control("historyClosePreview","Закрыть",()=>view.remove(),view);
+              row.append(view);window.KazI18n?.translateRoot?.(view);report("Данные получены.");
+            });
+          },row);
           control("historyRemove"+index,"Удалить облачную переписку",()=>{
             const snapshot=record,sessionContext=context;
             confirm("Удалить выбранную облачную переписку? Текущая вкладка не изменится.",signal=>{

@@ -506,6 +506,13 @@ export async function changeAccountMemory(token,sessions,store,expectedRevision,
   }else if(action.type==="remove"){
     const id=accountDataId(action.id);if(!record.items.some(x=>x.id===id))throw Error("Memory not found");
     record.items=record.items.filter(x=>x.id!==id);
+  }else if(action.type==="removeMany"){
+    if(action.confirmed!==true)throw Error("Explicit memory consent required");
+    if(!Array.isArray(action.ids)||!action.ids.length||action.ids.length>100||
+      new Set(action.ids).size!==action.ids.length)throw Error("Invalid memory action");
+    const ids=new Set(action.ids.map(accountDataId));
+    if(record.items.filter(item=>ids.has(item.id)).length!==ids.size)throw Error("Memory revision conflict");
+    record.items=record.items.filter(item=>!ids.has(item.id));
   }else if(action.type==="clear"){
     if(action.confirmed!==true)throw Error("Explicit memory consent required");
     record.items=[];
@@ -572,8 +579,8 @@ export async function handlePreparedAccountData(request,config,stores,now=Math.f
       }
       if(memory){
         const action=body.action;
-        if(!action||typeof action!=="object"||Array.isArray(action)||!["enable","disable","add","edit","remove","clear"].includes(action.type)||
-          Object.keys(action).some(k=>!["type","confirmed","temporary","text","id"].includes(k)))return error("INVALID_REQUEST",400);
+        if(!action||typeof action!=="object"||Array.isArray(action)||!["enable","disable","add","edit","remove","removeMany","clear"].includes(action.type)||
+          Object.keys(action).some(k=>!(action.type==="removeMany"?["type","confirmed","ids"]:["type","confirmed","temporary","text","id"]).includes(k)))return error("INVALID_REQUEST",400);
         if(["add","edit"].includes(action.type)&&action.temporary!==false)return error("INVALID_REQUEST",400);
         if(action.temporary===true)return error("INVALID_REQUEST",400);
       }

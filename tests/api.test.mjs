@@ -37,7 +37,7 @@ test('Worker connects only approved service bindings and uses the existing model
     }},
     AI:{run:async(model,opts)=>{
       models.push(model);assert.equal(opts.reasoning.effort,"medium");assert.equal(opts.stream,false);
-      const input=JSON.parse(opts.input[1].content);assert.equal(input.question,"Question");assert.equal(input.evidence[0].id,"S1");
+      const input=JSON.parse(opts.input[1].content);assert.equal(input.question,"Question");assert.equal(input.evidence[0].id,"S1");assert.deepEqual(input.steps,[{query:"Query",status:"ok",count:1,sourceIds:["S1"]}]);
       return {status:"completed",output_text:JSON.stringify({claims:[{kind:"finding",text:"Evidence",sourceIds:["S1"]}]})};
     }}
   };
@@ -311,6 +311,7 @@ test('research evidence gives each confirmed query a fair share of the global so
   for(const query of calls)assert.equal(result.sources.filter(x=>x.title.startsWith(query+" ")).length,4);
   assert.deepEqual(result.sources.map(x=>x.id),Array.from({length:12},(_,i)=>"S"+(i+1)));
   assert.deepEqual(result.steps.map(x=>x.sourceIds),[["S1","S4","S7","S10"],["S2","S5","S8","S11"],["S3","S6","S9","S12"]]);
+  assert.deepEqual(result.steps.map(x=>x.count),[4,4,4]);
   const shared=await runRetrievedSearch(["one","two"],async()=>[{url:"https://example.test/shared",title:"Shared",snippet:"Evidence"}]);
   assert.equal(shared.sources.length,1);assert.deepEqual(shared.steps.map(x=>x.sourceIds),[["S1"],["S1"]]);
 });
@@ -420,6 +421,18 @@ test('research synthesis resolves real sources and refuses invented citation IDs
   });
   assert.equal(calls,1);assert.deepEqual(report.sources.map(s=>s.url),["https://example.test/a","https://example.test/b"]);
   assert.equal(Object.hasOwn(report.claims[0],"url"),false);
+  const partial=await runRetrievedSearch(["covered","empty","failed"],async query=>{
+    if(query==="failed")throw Error("provider failed");
+    return query==="empty"?[]:[{url:"https://example.test/a",title:"A",snippet:"Evidence A"}];
+  });
+  await synthesizeRetrievedResearch("Compare coverage",partial,async input=>{
+    assert.deepEqual(input.steps,[{query:"covered",status:"ok",count:1,sourceIds:["S1"]},
+      {query:"empty",status:"empty",count:0,sourceIds:[]},{query:"failed",status:"unavailable",count:0,sourceIds:[]}]);
+    assert.match(input.instruction,/not proof/);
+    return {claims:[{kind:"uncertainty",text:"Missing evidence",sourceIds:["S1"]}]};
+  });
+  const corrupted={...partial,steps:[{...partial.steps[0],sourceIds:["S99"]},...partial.steps.slice(1)]};
+  await assert.rejects(synthesizeRetrievedResearch("topic",corrupted,async()=>{throw Error("must not call")}),/Invalid research evidence mapping/);
   const one=await synthesizeRetrievedResearch("topic",result,async()=>({claims:[{kind:"finding",text:"One",sourceIds:["S2"]}]}));
   assert.deepEqual(one.sources.map(s=>s.id),["S1","S2"]);
   const many=await synthesizeRetrievedResearch("topic",result,async()=>({claims:Array.from({length:30},()=>({kind:"finding",text:"Finding",sourceIds:["S1","S2"]}))}));

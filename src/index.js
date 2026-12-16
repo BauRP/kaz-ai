@@ -646,7 +646,10 @@ export async function runRetrievedSearch(queries,adapter,signal){
         const result=await withStageDeadline(()=>adapter(query,{signal:controller.signal,limit:8}),15000,controller.signal);
         if(signal?.aborted)throw Error("Search cancelled");
         if(!Array.isArray(result))throw Error("Invalid search response");
-        const accepted=normalizeRetrievedSources(result.slice(0,8));batches[index]=accepted;
+        const accepted=normalizeRetrievedSources(result.slice(0,8));
+        // An invalid nonempty provider response is not evidence of zero results.
+        if(result.length&&!accepted.length)throw Error("Invalid search records");
+        batches[index]=accepted;
         steps[index]={query,status:accepted.length?"ok":"empty",count:accepted.length};
       }catch{
         if(signal?.aborted)throw Error("Search cancelled");

@@ -285,6 +285,13 @@ test('bounded research retrieval handles real adapter results, duplicates, parti
   assert.deepEqual(result.steps.map(s=>s.status),["ok","unavailable"]);
   const evidence=prepareResearchEvidence(result);assert.equal(evidence.status,"partial");assert.equal(JSON.parse(evidence.evidence)[0].id,"S1");assert.equal(JSON.parse(evidence.evidence)[0].snippet,"Evidence A");
   assert.equal((await runRetrievedSearch(["Empty"],async()=>[])).status,"empty");
+  const invalid=[{url:"javascript:alert(1)",title:"Invalid",snippet:"Not evidence"}];
+  const rejected=await runRetrievedSearch(["Invalid"],async()=>invalid);
+  assert.equal(rejected.status,"unavailable");assert.deepEqual(rejected.sources,[]);
+  assert.deepEqual(rejected.steps,[{query:"Invalid",status:"unavailable",count:0,sourceIds:[]}]);
+  const mixed=await runRetrievedSearch(["Invalid","Valid"],async q=>q==="Invalid"?invalid:[{url:"https://example.test/valid",title:"Valid",snippet:"Evidence"}]);
+  assert.equal(mixed.status,"partial");assert.equal(mixed.sources.length,1);
+  assert.deepEqual(mixed.steps.map(s=>s.status),["unavailable","ok"]);
   assert.equal((await runRetrievedSearch(["Unavailable"],adapter)).status,"unavailable");
   await assert.rejects(runRetrievedSearch(["a","b","c","d"],adapter));
   const controller=new AbortController();let started=false;

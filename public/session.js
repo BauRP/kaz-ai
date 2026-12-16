@@ -5649,20 +5649,36 @@
     const status=make("p","media-status");status.id="researchStatus";status.setAttribute("role","status");
     const results=make("div","media-tool");results.id="researchResults";
     const saveReport=control("researchDownload","Скачать отчёт"),retryFailed=control("researchRetryFailed","Подготовить повтор неудачных запросов");
-    saveReport.hidden=retryFailed.hidden=true;
+    const switchReport=control("researchSwitchReport","Предыдущий отчёт");
+    const reportView=make("p","media-status");reportView.id="researchReportView";reportView.hidden=true;
+    saveReport.hidden=retryFailed.hidden=switchReport.hidden=true;
     send.disabled=true;cancel.hidden=true;
-    panel.append(question,...queryFields,prepare,review,send,cancel,status,results,saveReport,retryFailed);
+    panel.append(question,...queryFields,prepare,review,send,cancel,status,reportView,results,saveReport,switchReport,retryFailed);
     modal.insertBefore(panel,modal.querySelector(".modal-ok"));
-    let alive=true,approval=null,controller=null,lastReport=null,lastRetry=null;
+    let alive=true,approval=null,controller=null,lastReport=null,lastRetry=null,previousReport=null,displayedReport=null;
+    function displayReport(entry){
+      displayedReport=entry;
+      results.replaceChildren(...entry.nodes);
+      saveReport.hidden=!entry.data.sources.length&&!entry.data.steps.length;
+      switchReport.hidden=!previousReport;
+      reportView.hidden=!previousReport;
+      const older=entry===previousReport;
+      switchReport.textContent=uiText(older?"Последний отчёт":"Предыдущий отчёт");
+      reportView.textContent=uiText(older?"Предыдущий отчёт":"Последний отчёт")+" · "+uiText(entry.data.synthesisUnavailable?synthesisLabel:statusLabels[entry.data.status]);
+    }
+    switchReport.addEventListener("click",()=>{
+      if(!alive||controller||!lastReport||!previousReport)return;
+      displayReport(displayedReport===previousReport?lastReport:previousReport);
+    });
     const report=text=>{if(alive)status.textContent=uiText(text)};
     const statusLabels={complete:"Поиск завершён.",partial:"Получен частичный результат.",empty:"Источники не найдены.",unavailable:"Поиск пока недоступен.",ok:"Поиск завершён."};
     const claimLabels={finding:"Вывод",agreement:"Согласие источников",disagreement:"Расхождение источников",uncertainty:"Неопределённость"};
     const synthesisLabel="Синтез отчёта недоступен. Сохранены найденные источники.";
     const reset=()=>{approval=null;review.hidden=true;review.replaceChildren();send.disabled=true;report("")};
     saveReport.addEventListener("click",()=>{
-      if(!alive||controller||!lastReport)return;
+      if(!alive||controller||!displayedReport)return;
       const labels=Object.fromEntries(Object.entries({...statusLabels,...claimLabels,question:"Вопрос для исследования",query:"Поисковый запрос",status:"Статус",synthesisUnavailable:synthesisLabel}).map(([key,value])=>[key,uiText(value)]));
-      download("kaz-ai-research.txt",researchReportText(lastReport,labels),"text/plain;charset=utf-8");
+      download(displayedReport===previousReport?"kaz-ai-research-previous.txt":"kaz-ai-research.txt",researchReportText(displayedReport.data,labels),"text/plain;charset=utf-8");
     });
     retryFailed.addEventListener("click",()=>{
       if(!alive||controller||!lastRetry)return;
@@ -5686,7 +5702,7 @@
     }
     function setBusy(busy){
       for(const el of [question,...queryFields,prepare])el.disabled=busy;
-      send.disabled=busy||!approval;cancel.hidden=!busy;saveReport.disabled=retryFailed.disabled=busy;
+      send.disabled=busy||!approval;cancel.hidden=!busy;saveReport.disabled=retryFailed.disabled=switchReport.disabled=busy;
     }
     // Render only validated source links and plain text, never provider HTML.
     function renderResult(data,plan){
@@ -5754,13 +5770,16 @@
       lastRetry={question:plan.question,steps:checkedSteps};
       retryFailed.hidden=!checkedSteps.some(step=>step.status==="unavailable");
       // A failed retry must not erase previously verified evidence or its export.
-      if(data.status==="unavailable"&&lastReport?.sources.length){
+      if(data.status==="unavailable"&&(lastReport?.data.sources.length||previousReport?.data.sources.length)){
         report("Поиск недоступен. Предыдущий отчёт сохранён.");
         return;
       }
-      lastReport={question:plan.question,status:data.status,steps:checkedSteps,claims:checkedClaims,sources:[...sources.values()],synthesisUnavailable};
-      results.replaceChildren(fragment);
-      saveReport.hidden=!lastReport.sources.length&&!lastReport.steps.length;
+      const checked={question:plan.question,status:data.status,steps:checkedSteps,claims:checkedClaims,sources:[...sources.values()],synthesisUnavailable};
+      // Keep one earlier evidence-bearing report independently of the latest.
+      // Source IDs are scoped to their own DOM and export, never merged.
+      if(lastReport?.data.sources.length&&JSON.stringify(lastReport.data)!==JSON.stringify(checked))previousReport=lastReport;
+      lastReport={data:checked,nodes:Array.from(fragment.childNodes)};
+      displayReport(lastReport);
       report(synthesisUnavailable?synthesisLabel:statusLabels[data.status]);
     }
     prepare.addEventListener("click",()=>{
@@ -5795,7 +5814,7 @@
       }catch{if(alive)report(attempt.signal.aborted?"Запрос отменён.":"Поиск пока недоступен.")}
       finally{clearTimeout(timer);if(controller===attempt){controller=null;if(alive)setBusy(false)}}
     });
-    mediaCleanup=()=>{alive=false;controller?.abort();approval=null;lastReport=null;lastRetry=null;question.value="";for(const el of queryFields)el.value="";results.replaceChildren();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
+    mediaCleanup=()=>{alive=false;controller?.abort();approval=null;lastReport=null;lastRetry=null;previousReport=null;displayedReport=null;question.value="";for(const el of queryFields)el.value="";results.replaceChildren();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
     window.KazI18n?.translateRoot?.(panel);
   }
 

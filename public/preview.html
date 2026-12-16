@@ -8033,20 +8033,36 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     const status=make("p","media-status");status.id="researchStatus";status.setAttribute("role","status");
     const results=make("div","media-tool");results.id="researchResults";
     const saveReport=control("researchDownload","Скачать отчёт"),retryFailed=control("researchRetryFailed","Подготовить повтор неудачных запросов");
-    saveReport.hidden=retryFailed.hidden=true;
+    const switchReport=control("researchSwitchReport","Предыдущий отчёт");
+    const reportView=make("p","media-status");reportView.id="researchReportView";reportView.hidden=true;
+    saveReport.hidden=retryFailed.hidden=switchReport.hidden=true;
     send.disabled=true;cancel.hidden=true;
-    panel.append(question,...queryFields,prepare,review,send,cancel,status,results,saveReport,retryFailed);
+    panel.append(question,...queryFields,prepare,review,send,cancel,status,reportView,results,saveReport,switchReport,retryFailed);
     modal.insertBefore(panel,modal.querySelector(".modal-ok"));
-    let alive=true,approval=null,controller=null,lastReport=null,lastRetry=null;
+    let alive=true,approval=null,controller=null,lastReport=null,lastRetry=null,previousReport=null,displayedReport=null;
+    function displayReport(entry){
+      displayedReport=entry;
+      results.replaceChildren(...entry.nodes);
+      saveReport.hidden=!entry.data.sources.length&&!entry.data.steps.length;
+      switchReport.hidden=!previousReport;
+      reportView.hidden=!previousReport;
+      const older=entry===previousReport;
+      switchReport.textContent=uiText(older?"Последний отчёт":"Предыдущий отчёт");
+      reportView.textContent=uiText(older?"Предыдущий отчёт":"Последний отчёт")+" · "+uiText(entry.data.synthesisUnavailable?synthesisLabel:statusLabels[entry.data.status]);
+    }
+    switchReport.addEventListener("click",()=>{
+      if(!alive||controller||!lastReport||!previousReport)return;
+      displayReport(displayedReport===previousReport?lastReport:previousReport);
+    });
     const report=text=>{if(alive)status.textContent=uiText(text)};
     const statusLabels={complete:"Поиск завершён.",partial:"Получен частичный результат.",empty:"Источники не найдены.",unavailable:"Поиск пока недоступен.",ok:"Поиск завершён."};
     const claimLabels={finding:"Вывод",agreement:"Согласие источников",disagreement:"Расхождение источников",uncertainty:"Неопределённость"};
     const synthesisLabel="Синтез отчёта недоступен. Сохранены найденные источники.";
     const reset=()=>{approval=null;review.hidden=true;review.replaceChildren();send.disabled=true;report("")};
     saveReport.addEventListener("click",()=>{
-      if(!alive||controller||!lastReport)return;
+      if(!alive||controller||!displayedReport)return;
       const labels=Object.fromEntries(Object.entries({...statusLabels,...claimLabels,question:"Вопрос для исследования",query:"Поисковый запрос",status:"Статус",synthesisUnavailable:synthesisLabel}).map(([key,value])=>[key,uiText(value)]));
-      download("kaz-ai-research.txt",researchReportText(lastReport,labels),"text/plain;charset=utf-8");
+      download(displayedReport===previousReport?"kaz-ai-research-previous.txt":"kaz-ai-research.txt",researchReportText(displayedReport.data,labels),"text/plain;charset=utf-8");
     });
     retryFailed.addEventListener("click",()=>{
       if(!alive||controller||!lastRetry)return;
@@ -8070,7 +8086,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
     }
     function setBusy(busy){
       for(const el of [question,...queryFields,prepare])el.disabled=busy;
-      send.disabled=busy||!approval;cancel.hidden=!busy;saveReport.disabled=retryFailed.disabled=busy;
+      send.disabled=busy||!approval;cancel.hidden=!busy;saveReport.disabled=retryFailed.disabled=switchReport.disabled=busy;
     }
     // Render only validated source links and plain text, never provider HTML.
     function renderResult(data,plan){
@@ -8138,13 +8154,16 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       lastRetry={question:plan.question,steps:checkedSteps};
       retryFailed.hidden=!checkedSteps.some(step=>step.status==="unavailable");
       // A failed retry must not erase previously verified evidence or its export.
-      if(data.status==="unavailable"&&lastReport?.sources.length){
+      if(data.status==="unavailable"&&(lastReport?.data.sources.length||previousReport?.data.sources.length)){
         report("Поиск недоступен. Предыдущий отчёт сохранён.");
         return;
       }
-      lastReport={question:plan.question,status:data.status,steps:checkedSteps,claims:checkedClaims,sources:[...sources.values()],synthesisUnavailable};
-      results.replaceChildren(fragment);
-      saveReport.hidden=!lastReport.sources.length&&!lastReport.steps.length;
+      const checked={question:plan.question,status:data.status,steps:checkedSteps,claims:checkedClaims,sources:[...sources.values()],synthesisUnavailable};
+      // Keep one earlier evidence-bearing report independently of the latest.
+      // Source IDs are scoped to their own DOM and export, never merged.
+      if(lastReport?.data.sources.length&&JSON.stringify(lastReport.data)!==JSON.stringify(checked))previousReport=lastReport;
+      lastReport={data:checked,nodes:Array.from(fragment.childNodes)};
+      displayReport(lastReport);
       report(synthesisUnavailable?synthesisLabel:statusLabels[data.status]);
     }
     prepare.addEventListener("click",()=>{
@@ -8179,7 +8198,7 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
       }catch{if(alive)report(attempt.signal.aborted?"Запрос отменён.":"Поиск пока недоступен.")}
       finally{clearTimeout(timer);if(controller===attempt){controller=null;if(alive)setBusy(false)}}
     });
-    mediaCleanup=()=>{alive=false;controller?.abort();approval=null;lastReport=null;lastRetry=null;question.value="";for(const el of queryFields)el.value="";results.replaceChildren();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
+    mediaCleanup=()=>{alive=false;controller?.abort();approval=null;lastReport=null;lastRetry=null;previousReport=null;displayedReport=null;question.value="";for(const el of queryFields)el.value="";results.replaceChildren();panel.remove();eyebrow.textContent="В ПЛАНЕ РАЗРАБОТКИ"};
     window.KazI18n?.translateRoot?.(panel);
   }
 
@@ -14158,6 +14177,8 @@ $("#currentReason").textContent=REASONS[state.reason].name;$$("[data-reason]").f
   dictionary["Просмотреть переписку"]={"en":"View conversation","kk":"Чатты қарау","pt":"Ver conversa","es":"Ver conversación","fr":"Voir la discussion","ar":"عرض المحادثة","zh":"查看对话","ko":"대화 보기","ja":"チャットを見る","de":"Chat ansehen","it":"Visualizza conversazione","tr":"Sohbeti görüntüle","pl":"Wyświetl rozmowę","hi":"बातचीत देखें","vi":"Xem cuộc trò chuyện","id":"Lihat percakapan"};
   dictionary["Удалить облачную переписку"]={"en":"Delete cloud chat","kk":"Бұлттағы чатты жою","pt":"Excluir conversa na nuvem","es":"Eliminar chat de la nube","fr":"Supprimer la discussion cloud","ar":"حذف المحادثة السحابية","zh":"删除云端聊天","ko":"클라우드 채팅 삭제","ja":"クラウドチャットを削除","de":"Cloud-Chat löschen","it":"Elimina chat cloud","tr":"Bulut sohbetini sil","pl":"Usuń czat z chmury","hi":"क्लाउड चैट हटाएँ","vi":"Xóa cuộc trò chuyện đám mây","id":"Hapus chat cloud"};
   dictionary["Удалить выбранную облачную переписку? Текущая вкладка не изменится."]={"en":"Delete the selected cloud chat? The current tab will not change.","kk":"Таңдалған бұлттық чатты жою керек пе? Ағымдағы қойынды өзгермейді.","pt":"Excluir a conversa selecionada na nuvem? A aba atual não será alterada.","es":"¿Eliminar el chat seleccionado de la nube? La pestaña actual no cambiará.","fr":"Supprimer la discussion cloud sélectionnée ? L’onglet actuel ne changera pas.","ar":"حذف المحادثة السحابية المحددة؟ لن تتغير علامة التبويب الحالية.","zh":"删除选中的云端聊天？当前标签页不会改变。","ko":"선택한 클라우드 채팅을 삭제할까요? 현재 탭은 변경되지 않습니다.","ja":"選択したクラウドチャットを削除しますか？現在のタブは変更されません。","de":"Ausgewählten Cloud-Chat löschen? Der aktuelle Tab bleibt unverändert.","it":"Eliminare la chat cloud selezionata? La scheda attuale non cambierà.","tr":"Seçili bulut sohbeti silinsin mi? Geçerli sekme değişmez.","pl":"Usunąć wybrany czat z chmury? Bieżąca karta się nie zmieni.","hi":"चुनी गई क्लाउड चैट हटाएँ? वर्तमान टैब नहीं बदलेगा।","vi":"Xóa cuộc trò chuyện đám mây đã chọn? Tab hiện tại không thay đổi.","id":"Hapus chat cloud terpilih? Tab saat ini tidak akan berubah."};
+  dictionary["Предыдущий отчёт"]={"en":"Previous report","kk":"Алдыңғы есеп","pt":"Relatório anterior","es":"Informe anterior","fr":"Rapport précédent","ar":"التقرير السابق","zh":"上一份报告","ko":"이전 보고서","ja":"前のレポート","de":"Vorheriger Bericht","it":"Rapporto precedente","tr":"Önceki rapor","pl":"Poprzedni raport","hi":"पिछली रिपोर्ट","vi":"Báo cáo trước","id":"Laporan sebelumnya"};
+  dictionary["Последний отчёт"]={"en":"Latest report","kk":"Соңғы есеп","pt":"Relatório mais recente","es":"Último informe","fr":"Dernier rapport","ar":"أحدث تقرير","zh":"最新报告","ko":"최신 보고서","ja":"最新のレポート","de":"Neuester Bericht","it":"Ultimo rapporto","tr":"Son rapor","pl":"Najnowszy raport","hi":"नवीनतम रिपोर्ट","vi":"Báo cáo mới nhất","id":"Laporan terbaru"};
   dictionary["Поиск недоступен. Предыдущий отчёт сохранён."]={"en":"Search unavailable. The previous report was preserved.","kk":"Іздеу қолжетімсіз. Алдыңғы есеп сақталды.","pt":"Pesquisa indisponível. O relatório anterior foi preservado.","es":"Búsqueda no disponible. Se conservó el informe anterior.","fr":"Recherche indisponible. Le rapport précédent est conservé.","ar":"البحث غير متاح. تم الاحتفاظ بالتقرير السابق.","zh":"搜索不可用。已保留上一份报告。","ko":"검색할 수 없습니다. 이전 보고서가 보존되었습니다.","ja":"検索できません。前のレポートは保持されました。","de":"Suche nicht verfügbar. Der vorherige Bericht bleibt erhalten.","it":"Ricerca non disponibile. Il rapporto precedente è conservato.","tr":"Arama kullanılamıyor. Önceki rapor korundu.","pl":"Wyszukiwanie niedostępne. Poprzedni raport zachowano.","hi":"खोज उपलब्ध नहीं है। पिछली रिपोर्ट सुरक्षित है।","vi":"Tìm kiếm không khả dụng. Báo cáo trước vẫn được giữ.","id":"Pencarian tidak tersedia. Laporan sebelumnya dipertahankan."};
   dictionary["Удалить облачную историю"]={"en":"Delete cloud history","kk":"Бұлттағы тарихты жою"};
   dictionary["Добавить переписки без замены"]={"en":"Add chats without replacing","kk":"Чаттарды ауыстырмай қосу","pt":"Adicionar conversas sem substituir","es":"Añadir chats sin reemplazar","fr":"Ajouter des discussions sans remplacer","ar":"إضافة محادثات دون استبدال","zh":"添加聊天而不替换","ko":"기존 채팅을 교체하지 않고 추가","ja":"置き換えずにチャットを追加","de":"Chats ohne Ersetzen hinzufügen","it":"Aggiungi chat senza sostituire","tr":"Sohbetleri değiştirmeden ekle","pl":"Dodaj czaty bez zastępowania","hi":"बिना बदले चैट जोड़ें","vi":"Thêm cuộc trò chuyện không thay thế","id":"Tambahkan chat tanpa mengganti"};

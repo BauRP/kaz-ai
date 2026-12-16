@@ -4891,13 +4891,15 @@ test("cloud chat deletion is individually confirmed and leaves local chats untou
 
 test("research plan requires confirmation, never sends to an unavailable service and renders only validated source links",async()=>{
   await withDesignPreview(async page=>{
-    const html=readFileSync(resolve("public/preview.html"),"utf8"),posts=[];let enabled=false,invalid=false,failed=false,allFailed=false;
+    const html=readFileSync(resolve("public/preview.html"),"utf8"),posts=[];let enabled=false,invalid=false,failed=false,allFailed=false,recovered=false;
     await page.route("https://kaz-ai.test/**",async route=>{
       const req=route.request();
       if(new URL(req.url()).pathname==="/api/research"){
         if(req.method()==="GET")return route.fulfill({json:{enabled,modes:["search","research"]}});
         posts.push(req.postDataJSON());
         if(allFailed)return route.fulfill({status:503,json:{status:"unavailable",steps:posts.at(-1).queries.map(query=>({query,status:"unavailable",count:0,sourceIds:[]})),sources:[],claims:[]}});
+        if(recovered)return route.fulfill({json:{status:"complete",steps:[{query:"other",status:"ok",count:1,sourceIds:["S1"]}],sources:[{id:"S1",title:"Recovered source",snippet:"New evidence",url:"https://example.test/recovered"}],claims:[{kind:"finding",text:"Recovered finding",sourceIds:["S1"]}]}});
+
         return route.fulfill({json:{status:"partial",steps:[{query:"topic",status:"ok",count:1,sourceIds:["S1"]},{query:"other",status:failed?"unavailable":"empty",count:0,sourceIds:[]}],sources:[{id:"S1",title:"<b>Source</b>",snippet:"<img src=x onerror=alert(1)>",url:invalid?"javascript:alert(1)":"https://example.test/source"}],claims:[{kind:"finding",text:"<b>Finding</b>",sourceIds:["S1"]}]}});
       }
       return route.fulfill({contentType:"text/html",body:html});
@@ -4943,6 +4945,25 @@ test("research plan requires confirmation, never sends to an unavailable service
     await page.locator("#researchRetryFailed").click();
     assert.equal(await page.locator("#researchQuery1").inputValue(),"other");
     assert.equal(await page.locator("#researchSend").isDisabled(),true);
+    allFailed=false;recovered=true;
+    await page.locator("#researchPrepare").click();await page.locator("#researchSend").click();
+    await page.waitForFunction(()=>document.querySelector("#researchResults a")?.href==="https://example.test/recovered");
+    assert.equal(posts.length,5);
+    assert.equal(await page.locator("#researchRetryFailed").isVisible(),false);
+    assert.equal(await page.locator("#researchSwitchReport").isVisible(),true);
+    await page.locator("#researchSwitchReport").click();
+    assert.equal(await page.locator("#researchResults a").getAttribute("href"),"https://example.test/source");
+    assert.ok((await page.locator("#researchReportView").textContent()).includes("Предыдущий отчёт"));
+    await page.locator('[data-research-citation="S1"]').click();
+    assert.equal(await page.evaluate(()=>document.activeElement?.dataset.researchSource),"S1");
+    const [older]=await Promise.all([page.waitForEvent("download"),page.locator("#researchDownload").click()]);
+    assert.equal(older.suggestedFilename(),"kaz-ai-research-previous.txt");
+    const oldText=readFileSync(await older.path(),"utf8");assert.ok(oldText.includes("https://example.test/source"));assert.ok(!oldText.includes("Recovered finding"));
+    await page.locator("#researchSwitchReport").click();
+    assert.equal(await page.locator("#researchResults a").getAttribute("href"),"https://example.test/recovered");
+    const [latest]=await Promise.all([page.waitForEvent("download"),page.locator("#researchDownload").click()]);
+    const newText=readFileSync(await latest.path(),"utf8");assert.ok(newText.includes("Recovered finding"));assert.ok(!newText.includes("https://example.test/source"));
+    assert.equal(posts.length,5);
     await page.locator("#modalOverlay .modal-ok").click();assert.equal(await page.locator("#researchTool").count(),0);
   });
 });
